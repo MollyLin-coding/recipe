@@ -550,7 +550,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.10';
+const APP_VERSION='v4.11';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4504,11 +4504,32 @@ async function loadStockLedger() {
     + '</tbody></table></div>';
 }
 
+// v4.11 防呆（2026-11-30 主公指示）：同款酒近 14 天已有 Run Card 完工自動入庫時，手動入庫前先確認，避免同一批入兩次。
+// 讀取失敗不擋入庫；只提醒、不禁止（另一批或補差額仍可入）。
+async function stockInDupGuard(item, qty) {
+  let rows = [];
+  try {
+    const r = await api({ action: 'getStockLedger', client: STOCK_CLIENT, item });
+    if (r && r.ok) rows = r.list || [];
+  } catch (_e) { return true; }
+  const d = new Date(); d.setDate(d.getDate() - 14);
+  const since = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const hits = rows.filter(x => x.type === '入庫' && String(x.note || '').indexOf('完工自動入庫') >= 0 && String(x.date || '') >= since);
+  if (!hits.length) return true;
+  const lines = hits.slice(0, 5).map(x => {
+    const m = String(x.note).match(/Run Card\s+(\S+)/);
+    return '・' + x.date + '  +' + x.qty + ' 瓶  Run Card ' + (m ? m[1] : '') + (x.lot ? '（' + x.lot + '）' : '');
+  }).join('\n');
+  return confirm('⚠️ 此批已由 Run Card 入庫，確定要再入庫嗎？\n\n「' + item + '」近 14 天已有 Run Card 完工自動入庫：\n' + lines
+    + '\n\nRun Card 結單後系統會自動入庫，不需要再手動入一次。\n只有「另一批酒」或「補 Run Card 瓶數的差額」才按「確定」；\n同一批請按「取消」。\n\n本次要手動入庫：+' + qty + ' 瓶');
+}
+
 async function doStockIn() {
   const item = document.getElementById('siItem').value;
   const qty = parseInt(document.getElementById('siQty').value, 10);
   if (!item) { toast('請選酒款'); return; }
   if (!(qty > 0)) { toast('數量需為正整數'); return; }
+  if (!(await stockInDupGuard(item, qty))) return;
   const res = await api({
     action: 'stockIn', client: STOCK_CLIENT, item, qty,
     lot: document.getElementById('siLot').value || '',
