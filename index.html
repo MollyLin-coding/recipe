@@ -561,7 +561,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.14';
+const APP_VERSION='v4.15';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -7976,7 +7976,7 @@ let _ev = null, _evCur = null, _evSub = 'check', _evDraft = null, _evDirty = fal
 const _evN = v => { const n = Number(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
 const _evFmt = n => n ? Math.round(n).toLocaleString('en-US') : '—';
 const _evRoi = r => r == null ? '—' : (r >= 0 ? '+' : '') + Math.round(r * 100) + '%';
-const _evItemName = it => it.kind === 'own' ? ((it.name || '（未選酒款）') + '｜' + (it.vol || '')) : (it.name || '（未填名稱）');
+const _evItemName = it => it.kind === 'own' ? ((it.name || '（未選酒款）') + '｜' + (it.vol || '')) : it.kind === 'glass' ? ('玻璃杯｜' + (it.name || '款式＿＿＿＿＿')) : (it.name || '（未填名稱）');
 function _evCalc(e) {
   const cost = (e.costs || []).reduce((a, c) => a + _evN(c.amount), 0);
   let won = 0, pipe = 0, valid = 0, unlinked = 0;
@@ -8081,14 +8081,15 @@ async function evDelete() {
 // ── ① 點檢表 ──
 function evCheckHtml(e) {
   const L = _evDraft, done = L.filter(x => x.out).length;
-  const addBtns = { '設備': [['custom', '＋ 品項']], '酒水': [['own', '＋ 自有酒款'], ['other', '＋ 其他酒水']], '調酒器具': [['custom', '＋ 品項']], '佈置物品': [['decor', '＋ 佈置物品']] };
-  const ph = { other: '輸入酒款名稱', decor: '輸入佈置物品名稱', custom: '輸入品項名稱' };
+  const C = _ev.cats, addBtns = {};   // v4.15 類別名由後端給（酒水與Garnish／調酒器具與耗材），按鈕照順序掛
+  addBtns[C[0]] = [['custom', '＋ 品項']]; addBtns[C[1]] = [['own', '＋ 自有酒款'], ['other', '＋ 其他酒水'], ['herb', '＋ 其他香草水果'], ['custom', '＋ 品項']]; addBtns[C[2]] = [['glass', '＋ 玻璃杯'], ['custom', '＋ 品項']]; addBtns[C[3]] = [['decor', '＋ 佈置物品']];
+  const ph = { other: '輸入酒款名稱', decor: '輸入佈置物品名稱', custom: '輸入品項名稱', herb: '輸入香草／水果款式', glass: '輸入玻璃杯款式' };
   const nameCell = (it, i) => {
     if (it.kind === 'fixed') return _escf(it.name);
     if (it.kind === 'own') { const ps = _ev.products.slice(); if (it.name && !ps.includes(it.name)) ps.push(it.name);
       return `<select class="inp ev-in" style="min-width:150px;" onchange="evSet(${i},'name',this.value)"><option value="">選擇自有酒款…</option>${ps.map(p => `<option ${p === it.name ? 'selected' : ''}>${_escf(p)}</option>`).join('')}</select>
         <select class="inp ev-in" style="width:118px;margin-top:4px;" onchange="evSet(${i},'vol',this.value)">${_ev.vols.map(v => `<option ${v === it.vol ? 'selected' : ''}>${v}</option>`).join('')}</select>`; }
-    return `<input class="inp ev-in" style="min-width:150px;" value="${_escf(it.name)}" placeholder="${ph[it.kind] || ''}" onchange="evSet(${i},'name',this.value)">`;
+    return `${it.kind === 'glass' ? '<span style="margin-right:6px;">玻璃杯</span>' : ''}<input class="inp ev-in" style="min-width:150px;" value="${_escf(it.name)}" placeholder="${ph[it.kind] || ''}" onchange="evSet(${i},'name',this.value)">`;
   };
   const rows = _ev.cats.map(cat => {
     const body = L.map((it, i) => it.cat !== cat ? '' : `<tr><td>${nameCell(it, i)}${it.prev ? `<div style="font-size:11px;color:var(--gold-dk);margin-top:2px;">↺ ${_escf(it.prev)}</div>` : ''}</td>
@@ -8123,7 +8124,7 @@ async function evSaveCheck(silent) {
 }
 function evPrintHtml(e, L) {
   const x = _escf;
-  const tbl = _ev.cats.map(cat => { const its = L.filter(it => it.cat === cat && (it.kind === 'fixed' || it.name || it.qty)); if (!its.length) return '';
+  const tbl = _ev.cats.map(cat => { const its = L.filter(it => it.cat === cat && (it.kind === 'fixed' || it.kind === 'glass' || it.name || it.qty)); if (!its.length) return '';
     return `<table><tr><th style="width:36%;text-align:left;">${cat}</th><th style="width:11%;">應帶數量</th><th style="width:10%;">出發點檢</th><th style="width:10%;">回廠點檢</th><th style="width:11%;">帶回數量</th><th>備註</th></tr>
     ${its.map(it => `<tr><td>${x(_evItemName(it))}</td><td class="c">${x(it.qty)}</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td><td>${x(it.memo || it.prev || '')}</td></tr>`).join('')}
     <tr><td>&nbsp;</td><td></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td><td></td></tr></table>`; }).join('');
