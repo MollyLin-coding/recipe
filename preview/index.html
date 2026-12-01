@@ -455,6 +455,14 @@ tbody tr:hover td{background:#faf3e8;}
 .po-sub{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px;color:var(--ink3);margin-top:6px;}
 .po-sub .inp{width:auto;margin:0;padding:4px 6px;font-size:12.5px;min-height:30px;}
 .po-err{color:var(--red);font-size:13px;min-height:18px;margin:6px 0;}
+/* v4.13 外勤活動 */
+.ev-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;}
+.ev-kpi{background:var(--gold-lt);border-radius:10px;padding:9px 12px;}.ev-kpi b{display:block;font-size:19px;font-variant-numeric:tabular-nums;}.ev-kpi small{color:var(--ink3);font-size:11.5px;}
+.ev-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;}.ev-form label{font-size:12px;color:var(--ink3);display:block;margin-bottom:2px;}.ev-form .inp{margin-bottom:0;padding:8px 10px;font-size:14px;}
+.ev-scroll{overflow-x:auto;}.ev-tbl{border-collapse:collapse;width:100%;min-width:620px;font-size:13.5px;}
+.ev-tbl th,.ev-tbl td{border-bottom:1px solid var(--border);padding:6px 7px;text-align:left;vertical-align:middle;}.ev-tbl th{font-size:12px;color:var(--ink3);font-weight:600;white-space:nowrap;}
+.ev-tbl .n{text-align:right;font-variant-numeric:tabular-nums;}.ev-tbl tr.ev-cat td{background:var(--gold-lt);font-weight:700;color:var(--gold-dk);}
+.inp.ev-in{width:auto;margin:0;padding:6px 8px;font-size:13.5px;}.inp.ev-in.ev-num{width:76px;text-align:right;}
 </style>
 </head>
 <body>
@@ -509,6 +517,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab"        data-tab="po"        onclick="switchTab('po')">       <span class="ni">🛒</span><span>叫料／記帳</span></div><!-- v4.04 admin／PM／倉管／財務 -->
     <div class="nav-tab active" data-tab="recipe"    onclick="switchTab('recipe')">   <span class="ni">📋</span><span>酒譜/run card</span></div>
     <div class="nav-tab"        data-tab="meeting"   onclick="switchTab('meeting')">  <span class="ni">📝</span><span>工務/業務會議</span></div><!-- v3.58 原「📊 毛利分析」降為原料/資材庫頁內一張卡（admin／PM） -->
+    <div class="nav-tab"        data-tab="event"     onclick="switchTab('event')">    <span class="ni">🎪</span><span>外勤活動</span></div><!-- v4.13 admin／PM／倉管 -->
     <div class="nav-tab"        data-tab="inventory" onclick="switchTab('inventory')"><span class="ni">🧪</span><span>原料/資材庫</span></div>
     <div class="nav-tab admin-only" data-tab="rd"      onclick="switchTab('rd')">       <span class="ni">🔬</span><span>研發試算</span></div><!-- v3.65 admin-only：試算含客戶配方與成本（後端 ROLE_MATRIX 為準） -->
     <div class="nav-tab"        data-tab="stock"     onclick="switchTab('stock')">    <span class="ni">🗄️</span><span>成品庫存</span></div>
@@ -550,7 +559,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.12';
+const APP_VERSION='v4.13';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -614,7 +623,7 @@ document.addEventListener('wheel', function (e) {
 let _sessExpiredShown = false;
 // v3.33 寫入處理中遮罩（計數器＋延遲顯示，多個寫入重疊也只有一層）
 let _busyN = 0, _busyTimer = null;
-const BUSY_READ_RE = /^(get|bootstrap|login|checkUser|consignMe|consignDealers|consignPrices|consignOverview|consignAlerts|consignLedger|consignStatements|consignDaily|consignRestockList|perfGet|mtgList|mtgGet|expList|fixedGet|poInit|poList)/;   // v4.04 +poInit/poList   // v3.39 +perfGet；v3.40 +expList/fixedGet
+const BUSY_READ_RE = /^(get|bootstrap|login|checkUser|consignMe|consignDealers|consignPrices|consignOverview|consignAlerts|consignLedger|consignStatements|consignDaily|consignRestockList|perfGet|mtgList|mtgGet|expList|fixedGet|poInit|poList|evList)/;   // v4.04 +poInit/poList   // v3.39 +perfGet；v3.40 +expList/fixedGet
 function _busyEl() {
   let el = document.getElementById('busyOverlay');
   if (!el) { el = document.createElement('div'); el.id = 'busyOverlay'; el.innerHTML = '<div class="busy-box"><div class="busy-spin"></div><div id="busyMsg">系統處理中，請稍候…</div></div>'; document.body.appendChild(el); }
@@ -867,7 +876,7 @@ async function _bootApp(username, role) {
   // admin 才顯示審核
   document.querySelectorAll('.admin-only').forEach(el => el.style.display = role === 'admin' ? '' : 'none');
   // 角色分頁分流：倉管=run card+庫存；財務(Lulu)=只看訂單/run card(含金流總覽)；FB觀看(上海Jason)=只看酒譜；其餘角色維持原本可見範圍
-  const ROLE_TABS = { '倉管': ['batch', 'po', 'recipe', 'stock', 'inventory', 'meeting'], '財務': ['batch', 'po'], 'FB觀看': ['recipe'] };   // v4.04 倉管／財務 +po   // v3.58 倉管 +meeting（只看工務型，後端強制） // v3.3 主公指示：小李(倉管)加開 酒譜/run card
+  const ROLE_TABS = { '倉管': ['batch', 'po', 'recipe', 'stock', 'inventory', 'meeting', 'event'], '財務': ['batch', 'po'], 'FB觀看': ['recipe'] };   // v4.04 倉管／財務 +po   // v3.58 倉管 +meeting（只看工務型，後端強制） // v3.3 主公指示：小李(倉管)加開 酒譜/run card
   const allowed = ROLE_TABS[role];
   // v3.19 F5 還原到原分頁：_restoreTab 只在 _sessRestore 路徑有值；新登入維持預設分頁
   let _rt = window._restoreTab || null; window._restoreTab = null;
@@ -883,7 +892,8 @@ async function _bootApp(username, role) {
     });
     const _mtgTab = document.querySelector('#navbar .nav-tab[data-tab="meeting"]'); if (_mtgTab) _mtgTab.style.display = (role === 'admin' || role === 'PM') ? '' : 'none';   // v3.58 會議分頁：admin／PM（倉管走 ROLE_TABS）
     const _poTab = document.querySelector('#navbar .nav-tab[data-tab="po"]'); if (_poTab) _poTab.style.display = PO_ROLES.includes(role) ? '' : 'none';   // v4.04 叫料／記帳
-    const _tabsOK = ['recipe','meeting','inventory','rd','batch','po','stock','apply','consign','perf','expense'];   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
+    const _evTab = document.querySelector('#navbar .nav-tab[data-tab="event"]'); if (_evTab) _evTab.style.display = (role === 'admin' || role === 'PM') ? '' : 'none';   // v4.13 外勤活動：admin／PM（倉管走 ROLE_TABS）
+    const _tabsOK = ['recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense'];   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
     switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'rd'].includes(_rt) || role === 'admin')) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
   }
   showStockAlerts(window._bootStockAlerts);
@@ -1058,7 +1068,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage })[tab]?.(mc);
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage })[tab]?.(mc);
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
 
@@ -7950,6 +7960,264 @@ function invToggleProfit() {
   const host = document.getElementById('invProfitCard'); if (!host) return;
   host.innerHTML = invProfitCardHtml();
   if (!_invProfitFold) loadProfit();
+}
+// ════════════════════════════════════════════════════════════════════════════
+// v4.13 外勤活動（參展／地推）：點檢表（歷史＋一鍵列印）／商機／成本／ROI——主公 2026-12-01 指示；後端 v27 ev* 模組
+//   可見：admin／PM／倉管；成本與 ROI 只有 admin（後端不回 costs／orderTotal 給其他角色）
+// ════════════════════════════════════════════════════════════════════════════
+const EV_FRONT_ROLES = ['admin', 'PM', '倉管'];
+const EV_PROB = { '名片': 0.1, '會後已聯繫': 0.2, '已報價': 0.4, '已成交': 1, '流失': 0 };
+const EV_NEEDS = ['代工 ODM', '企業禮', '經銷／寄售', '婚禮酒', '零售', '其他'];
+const EV_COST_PRESET = ['攤位／報名費', '酒水成本', '耗材', '人力', '交通／停車'];
+let _ev = null, _evCur = null, _evSub = 'check', _evDraft = null, _evDirty = false, _evCosts = null, _evLeadEdit = null, _evNewOpen = false;
+const _evN = v => { const n = Number(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
+const _evFmt = n => n ? Math.round(n).toLocaleString('en-US') : '—';
+const _evRoi = r => r == null ? '—' : (r >= 0 ? '+' : '') + Math.round(r * 100) + '%';
+const _evItemName = it => it.kind === 'own' ? ((it.name || '（未選酒款）') + '｜' + (it.vol || '')) : (it.name || '（未填名稱）');
+function _evCalc(e) {
+  const cost = (e.costs || []).reduce((a, c) => a + _evN(c.amount), 0);
+  let won = 0, pipe = 0, valid = 0, unlinked = 0;
+  (e.leads || []).forEach(l => {
+    if (l.stage !== '流失') valid++;
+    if (l.stage === '已成交') { if (l.orderTotal != null && l.orderTotal !== '') won += _evN(l.orderTotal); else { won += _evN(l.won); unlinked++; } }
+    else pipe += _evN(l.est) * (EV_PROB[l.stage] || 0);
+  });
+  const rev = won + _evN(e.retail);
+  return { cost, won, pipe, valid, rev, unlinked, n: (e.leads || []).length, roi: cost ? (rev - cost) / cost : null };
+}
+function _evRerender() { const mc = document.getElementById('mainContent'); if (curTab === 'event') renderEventPage(mc); }
+async function evLoad(keep) {
+  const res = await api({ action: 'evList' });
+  if (!res.ok) { toast('讀取外勤活動失敗：' + (res.error || '')); return; }
+  _ev = res;
+  if (_evCur && !_ev.events.some(e => e.id === _evCur)) _evCur = null;
+  if (!keep) { _evDraft = null; _evDirty = false; _evCosts = null; }
+  _evRerender();
+}
+function _evGet() { return _ev && _ev.events.find(e => e.id === _evCur); }
+function renderEventPage(mc) {
+  if (!curUser || !EV_FRONT_ROLES.includes(curUser.role)) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM／倉管 可見</div></div>'; return; }
+  if (!_ev) { mc.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div>'; evLoad(); return; }
+  if (_evCur && _evGet()) { evRenderDetail(mc); return; }
+  const cs = _ev.events.map(_evCalc), T = k => cs.reduce((a, c) => a + c[k], 0), cost = T('cost'), rev = T('rev');
+  const kpi = (t, v, s) => `<div class="ev-kpi"><small>${t}</small><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
+  mc.innerHTML = `
+  <div class="card" style="margin-bottom:10px;">
+    <div class="sec-hd"><div class="card-title" style="margin:0;">🎪 外勤活動</div>
+      <div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="evLoad()" title="重新讀取">↻</button>${_ev.canEdit ? `<button class="btn btn-primary btn-sm" onclick="_evNewOpen=!_evNewOpen;_evRerender()">＋ 新增活動</button>` : ''}</div></div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;">每場參展／地推一筆：物品點檢表（可列印紙本）、現場商機、成本。新增活動時，點檢表自動沿用前一場的品項與數量。</div>
+    ${_evNewOpen ? `<div class="ev-form" style="margin-top:10px;">
+      <div><label>活動名稱 *</label><input class="inp" id="evNName"></div>
+      <div><label>類型</label><select class="inp" id="evNType">${_ev.types.map(t => `<option>${t}</option>`).join('')}</select></div>
+      <div><label>日期 *</label><input class="inp" type="date" id="evNDate"></div>
+      <div><label>地點</label><input class="inp" id="evNPlace"></div>
+      <div><label>負責人</label><input class="inp" id="evNOwner" value="${_escf(curUser.username)}"></div>
+      <div><label>點檢表沿用</label><select class="inp" id="evNCopy"><option value="">前一場（自動）</option>${_ev.events.map(e => `<option value="${_escf(e.id)}">${_escf(e.date + '｜' + e.name)}</option>`).join('')}</select></div>
+      <div style="grid-column:1/-1;"><button class="btn btn-primary btn-sm" onclick="evCreate()">建立</button></div></div>` : ''}
+  </div>
+  ${_ev.canCost ? `<div class="card" style="margin-bottom:10px;"><div class="card-title">累計 ROI（全部場次，營收口徑）</div><div class="ev-kpis">
+    ${kpi('場次', _ev.events.length)}${kpi('總成本', _evFmt(cost))}${kpi('已成交＋現場零售', _evFmt(rev))}${kpi('潛在訂單（加權）', _evFmt(T('pipe')), '預估金額 × 階段機率')}${kpi('ROI', _evRoi(cost ? (rev - cost) / cost : null), '（收益 − 成本）÷ 成本')}${kpi('每筆有效商機成本', _evFmt(T('valid') ? cost / T('valid') : 0))}</div></div>` : ''}
+  <div class="card"><div class="card-title">各場次</div>
+    ${_ev.events.length ? `<div class="ev-scroll"><table class="ev-tbl"><tr><th>日期</th><th>活動</th><th>類型</th><th>負責</th><th>狀態</th><th class="n">點檢</th><th class="n">商機</th>${_ev.canCost ? '<th class="n">成本</th><th class="n">潛在（加權）</th><th class="n">已成交＋零售</th><th class="n">ROI</th>' : ''}</tr>
+    ${_ev.events.map((e, i) => { const c = cs[i], all = e.checklist.length, done = e.checklist.filter(x => x.out).length;
+      return `<tr><td style="white-space:nowrap;">${_escf(e.date)}</td><td><a href="javascript:void(0)" onclick="evOpen('${_escf(e.id)}')" style="color:var(--gold-dk);font-weight:600;">${_escf(e.name)}</a></td><td>${_escf(e.type)}</td><td>${_escf(e.owner)}</td><td><span class="perf-chip ${e.status === '已結案' ? 'ok' : 'warn'}">${_escf(e.status)}</span></td><td class="n">${done}／${all}</td><td class="n">${c.n || '—'}</td>${_ev.canCost ? `<td class="n">${_evFmt(c.cost)}</td><td class="n">${_evFmt(c.pipe)}</td><td class="n">${_evFmt(c.rev)}</td><td class="n"><b>${_evRoi(c.roi)}</b></td>` : ''}</tr>`; }).join('')}
+    </table></div>` : '<div style="color:var(--ink3);font-size:13px;padding:8px 0;">還沒有活動。按右上「＋ 新增活動」建立第一場。</div>'}
+  </div>`;
+}
+async function evCreate() {
+  const g = id => document.getElementById(id).value.trim();
+  if (!g('evNName')) { toast('請填活動名稱'); return; }
+  if (!g('evNDate')) { toast('請選活動日期'); return; }
+  const res = await api({ action: 'evCreate', name: g('evNName'), type: g('evNType'), date: g('evNDate'), place: g('evNPlace'), owner: g('evNOwner'), copyFrom: g('evNCopy') });
+  if (!res.ok) { toast('建立失敗：' + (res.error || '')); return; }
+  _evNewOpen = false; _evCur = res.id; _evSub = 'check';
+  toast(res.copiedFrom ? '已建立，點檢表沿用 ' + res.copiedFrom + ' 的品項與數量' : '已建立（使用預設點檢表）', 3500);
+  await evLoad();
+}
+function evOpen(id) { if (!_evLeave()) return; _evCur = id; _evSub = 'check'; _evDraft = null; _evDirty = false; _evCosts = null; _evLeadEdit = null; _evRerender(); }
+function _evLeave() { return !_evDirty || confirm('點檢表有未儲存的變更，離開將捨棄，確定離開？'); }
+function evBack() { if (!_evLeave()) return; _evCur = null; _evDraft = null; _evDirty = false; _evRerender(); }
+function evSub(s) { if (s !== _evSub && !_evLeave()) return; if (s !== _evSub) { _evDraft = null; _evDirty = false; } _evSub = s; _evRerender(); }
+function evRenderDetail(mc) {
+  const e = _evGet(), c = _evCalc(e), ed = _ev.canEdit, dis = ed ? '' : 'disabled';
+  if (!_evDraft) _evDraft = JSON.parse(JSON.stringify(e.checklist));
+  const subs = [['check', '① 點檢表'], ['lead', '② 商機與成交']].concat(_ev.canCost ? [['cost', '③ 成本']] : []).concat([['review', '④ 活動後檢討']]);
+  mc.innerHTML = `
+  <div class="card" style="margin-bottom:10px;">
+    <div class="sec-hd"><div class="card-title" style="margin:0;"><a href="javascript:void(0)" onclick="evBack()" style="color:var(--ink3);">‹ 外勤活動</a>　${_escf(e.name)}</div>
+      <div style="display:flex;gap:6px;align-items:center;"><span class="perf-chip na">${_escf(e.id)}</span>${curUser.role === 'admin' ? `<button class="btn btn-ghost btn-sm" onclick="evDelete()">🗑</button>` : ''}</div></div>
+    <div class="ev-form">
+      <div><label>活動名稱</label><input class="inp" id="evFName" value="${_escf(e.name)}" ${dis}></div>
+      <div><label>類型</label><select class="inp" id="evFType" ${dis}>${_ev.types.map(t => `<option ${t === e.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div><label>日期</label><input class="inp" type="date" id="evFDate" value="${_escf(e.date)}" ${dis}></div>
+      <div><label>地點</label><input class="inp" id="evFPlace" value="${_escf(e.place)}" ${dis}></div>
+      <div><label>負責人</label><input class="inp" id="evFOwner" value="${_escf(e.owner)}" ${dis}></div>
+      <div><label>出勤人員</label><input class="inp" id="evFCrew" value="${_escf(e.crew)}" placeholder="例：Vic、阿軒"></div>
+      <div><label>狀態</label><select class="inp" id="evFStatus" ${dis}>${['籌備中', '已出發', '已結案'].map(t => `<option ${t === e.status ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div style="align-self:end;"><button class="btn btn-ghost btn-sm" onclick="evSaveInfo()">💾 儲存活動資料</button></div>
+    </div>
+    ${_ev.canCost ? `<div class="ev-kpis" style="margin-top:10px;"><div class="ev-kpi"><small>成本</small><b>${_evFmt(c.cost)}</b></div><div class="ev-kpi"><small>潛在（加權）</small><b>${_evFmt(c.pipe)}</b></div><div class="ev-kpi"><small>已成交＋零售</small><b>${_evFmt(c.rev)}</b></div><div class="ev-kpi"><small>ROI</small><b>${_evRoi(c.roi)}</b></div></div>` : ''}
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${subs.map(([k, t]) => `<span class="perf-chip ${k === _evSub ? 'ok' : 'na'}" style="cursor:pointer;font-size:13px;padding:6px 12px;" onclick="evSub('${k}')">${t}</span>`).join('')}</div>
+  <div id="evBody">${({ check: evCheckHtml, lead: evLeadHtml, cost: evCostHtml, review: evReviewHtml })[_evSub](e, c)}</div>`;
+}
+async function evSaveInfo() {
+  const g = id => document.getElementById(id).value.trim();
+  const patch = { crew: g('evFCrew') };
+  if (_ev.canEdit) Object.assign(patch, { name: g('evFName'), type: g('evFType'), date: g('evFDate'), place: g('evFPlace'), owner: g('evFOwner'), status: g('evFStatus') });
+  const res = await api({ action: 'evSave', id: _evCur, patch: JSON.stringify(patch) });
+  if (!res.ok) { toast('儲存失敗：' + (res.error || '')); return; }
+  toast('已儲存活動資料'); await evLoad(true);
+}
+async function evDelete() {
+  const e = _evGet(); if (!e || !confirm('確定刪除「' + e.name + '」？點檢表、商機、成本會一併刪除，無法復原。')) return;
+  const res = await api({ action: 'evDelete', id: e.id });
+  if (!res.ok) { toast('刪除失敗：' + (res.error || '')); return; }
+  _evCur = null; _evDirty = false; toast('已刪除'); await evLoad();
+}
+// ── ① 點檢表 ──
+function evCheckHtml(e) {
+  const L = _evDraft, done = L.filter(x => x.out).length;
+  const addBtns = { '設備': [['custom', '＋ 品項']], '酒水': [['own', '＋ 自有酒款'], ['other', '＋ 其他酒水']], '調酒器具': [['custom', '＋ 品項']], '佈置物品': [['decor', '＋ 佈置物品']] };
+  const ph = { other: '輸入酒款名稱', decor: '輸入佈置物品名稱', custom: '輸入品項名稱' };
+  const nameCell = (it, i) => {
+    if (it.kind === 'fixed') return _escf(it.name);
+    if (it.kind === 'own') { const ps = _ev.products.slice(); if (it.name && !ps.includes(it.name)) ps.push(it.name);
+      return `<select class="inp ev-in" style="min-width:150px;" onchange="evSet(${i},'name',this.value)"><option value="">選擇自有酒款…</option>${ps.map(p => `<option ${p === it.name ? 'selected' : ''}>${_escf(p)}</option>`).join('')}</select>
+        <select class="inp ev-in" style="width:118px;margin-top:4px;" onchange="evSet(${i},'vol',this.value)">${_ev.vols.map(v => `<option ${v === it.vol ? 'selected' : ''}>${v}</option>`).join('')}</select>`; }
+    return `<input class="inp ev-in" style="min-width:150px;" value="${_escf(it.name)}" placeholder="${ph[it.kind] || ''}" onchange="evSet(${i},'name',this.value)">`;
+  };
+  const rows = _ev.cats.map(cat => {
+    const body = L.map((it, i) => it.cat !== cat ? '' : `<tr><td>${nameCell(it, i)}${it.prev ? `<div style="font-size:11px;color:var(--gold-dk);margin-top:2px;">↺ ${_escf(it.prev)}</div>` : ''}</td>
+      <td class="n"><input class="inp ev-in ev-num" type="number" min="0" inputmode="decimal" value="${_escf(it.qty)}" onchange="evSet(${i},'qty',this.value,1)"></td>
+      <td style="text-align:center;"><input type="checkbox" style="width:20px;height:20px;" ${it.out ? 'checked' : ''} onchange="evSet(${i},'out',this.checked,1)"></td>
+      <td class="n"><input class="inp ev-in ev-num" type="number" min="0" inputmode="decimal" value="${_escf(it.back)}" onchange="evSet(${i},'back',this.value,1)"></td>
+      <td class="n">${(it.qty !== '' && it.back !== '') ? (_evN(it.qty) - _evN(it.back)) : '—'}</td>
+      <td><input class="inp ev-in" style="min-width:110px;" value="${_escf(it.memo)}" onchange="evSet(${i},'memo',this.value)"></td>
+      <td><select class="inp ev-in" style="width:86px;" onchange="evSet(${i},'next',this.value)">${_ev.nexts.map(n => `<option ${n === it.next ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
+      <td>${it.kind === 'fixed' && !_ev.canEdit ? '' : `<a href="javascript:void(0)" onclick="evDelItem(${i})" style="color:var(--red);text-decoration:none;" title="移除這一列">✕</a>`}</td></tr>`).join('');
+    return `<tr class="ev-cat"><td colspan="8"><span>${cat}</span>${(addBtns[cat] || []).map(([k, t]) => `<button class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;margin-left:8px;background:#fff;" onclick="evAddItem('${cat}','${k}')">${t}</button>`).join('')}</td></tr>${body}`;
+  }).join('');
+  return `<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">點檢表 <span class="perf-chip ${done === L.length && L.length ? 'ok' : 'warn'}">出發點檢 ${done}／${L.length}</span>${_evDirty ? ' <span class="perf-chip bad">尚未儲存</span>' : ''}</div>
+    <div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="evPrint()">🖨 列印點檢表</button><button class="btn btn-primary btn-sm" onclick="evSaveCheck()">💾 儲存點檢表</button></div></div>
+    <div class="ev-scroll"><table class="ev-tbl"><tr><th>品項</th><th class="n">應帶數量</th><th>出發點檢</th><th class="n">帶回數量</th><th class="n">實際用量</th><th>備註</th><th>下次</th><th></th></tr>${rows}</table></div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-top:8px;">活動前填「應帶數量」→ 列印紙本給調酒師點貨 → 出發前勾「出發點檢」→ 回廠後填「帶回數量」。「下次」與備註會帶到下一場的同一列當提醒。</div></div>`;
+}
+function evSet(i, k, v, rerender) { if (!_evDraft[i]) return; _evDraft[i][k] = v; _evDirty = true; if (rerender) _evKeepScroll(); else { const c = document.querySelector('#evBody .card-title'); if (c && !c.querySelector('.perf-chip.bad')) c.insertAdjacentHTML('beforeend', ' <span class="perf-chip bad">尚未儲存</span>'); } }
+function _evKeepScroll() { const mc = document.getElementById('mainContent'), y = mc.scrollTop, sc = document.querySelector('#evBody .ev-scroll'), x = sc ? sc.scrollLeft : 0; document.getElementById('evBody').innerHTML = evCheckHtml(_evGet()); mc.scrollTop = y; const s2 = document.querySelector('#evBody .ev-scroll'); if (s2) s2.scrollLeft = x; }
+function evAddItem(cat, kind) {
+  const it = { id: 'n' + Date.now(), cat, kind, name: '', vol: kind === 'own' ? _ev.vols[0] : '', qty: '', out: false, back: '', memo: '', next: '維持', prev: '' };
+  let at = -1; _evDraft.forEach((x, i) => { if (x.cat === cat && (kind === 'custom' || x.kind === kind)) at = i; });
+  if (at < 0) _evDraft.forEach((x, i) => { if (x.cat === cat) at = i; });
+  if (at < 0) _evDraft.push(it); else _evDraft.splice(at + 1, 0, it);
+  _evDirty = true; _evKeepScroll();
+}
+function evDelItem(i) { const it = _evDraft[i]; if (!it) return; if ((it.name || it.qty) && !confirm('移除「' + _evItemName(it) + '」這一列？')) return; _evDraft.splice(i, 1); _evDirty = true; _evKeepScroll(); }
+async function evSaveCheck(silent) {
+  const res = await api({ action: 'evSave', id: _evCur, patch: JSON.stringify({ checklist: _evDraft }) });
+  if (!res.ok) { toast('儲存失敗：' + (res.error || '')); return false; }
+  _evDirty = false; _evDraft = null; if (!silent) toast('點檢表已儲存'); await evLoad(true); return true;
+}
+function evPrintHtml(e, L) {
+  const x = _escf;
+  const tbl = _ev.cats.map(cat => { const its = L.filter(it => it.cat === cat && (it.kind === 'fixed' || it.name || it.qty)); if (!its.length) return '';
+    return `<table><tr><th style="width:36%;text-align:left;">${cat}</th><th style="width:11%;">應帶數量</th><th style="width:10%;">出發點檢</th><th style="width:10%;">回廠點檢</th><th style="width:11%;">帶回數量</th><th>備註</th></tr>
+    ${its.map(it => `<tr><td>${x(_evItemName(it))}</td><td class="c">${x(it.qty)}</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td><td>${x(it.memo || it.prev || '')}</td></tr>`).join('')}
+    <tr><td>&nbsp;</td><td></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td><td></td></tr></table>`; }).join('');
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>外勤活動物品點檢表_${x(e.name)}</title><style>
+@page{size:A4 portrait;margin:10mm}body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;font-size:12.5px;color:#000;margin:0}
+h1{font-size:19px;margin:0 0 2px;text-align:center}.co{text-align:center;margin-bottom:6px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;margin:6px 0 8px}
+table{border-collapse:collapse;width:100%;margin-bottom:8px}th,td{border:1px solid #000;padding:4px 6px;font-size:12px}th{background:#eee}td.c{text-align:center}tr{break-inside:avoid}
+.box{display:inline-block;width:13px;height:13px;border:1.3px solid #000;vertical-align:middle}.ln{margin-top:6px}.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:26px}.sign div{border-top:1px solid #000;padding-top:3px}
+.foot{margin-top:8px;font-size:10px;color:#555}</style></head><body>
+<h1>外勤活動物品點檢表</h1><div class="co">凱文南坡萬實業社</div>
+<div class="meta"><div>活動：${x(e.name)}</div><div>編號：${x(e.id)}</div><div>日期：${x(e.date)}</div><div>地點：${x(e.place)}</div><div>負責人：${x(e.owner)}</div><div>出勤人員：${x(e.crew) || '＿＿＿＿＿＿＿＿＿＿'}</div></div>
+${tbl}
+<div class="ln">現場補充／下次要調整：＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿</div>
+<div class="sign"><div>出發點檢人／時間</div><div>回廠點檢人／時間</div><div>負責人確認</div></div>
+<div class="foot">列印：${x(_localDate())}　by ${x((curUser && curUser.username) || '')}</div>
+<script>window.onload=function(){window.print();};<\/script></body></html>`;
+}
+function evPrint() {
+  const e = _evGet(); if (!e) return;
+  const w = window.open('', '_blank');
+  if (!w) { toast('瀏覽器擋下彈出視窗，請允許本站彈出視窗後再試'); return; }
+  w.document.write(evPrintHtml(e, _evDraft || e.checklist)); w.document.close();
+  toast(_evDirty ? '已開啟列印視窗（提醒：點檢表尚未儲存）' : '已開啟列印視窗', 3000);
+}
+// ── ② 商機與成交 ──
+function evLeadHtml(e) {
+  const L = e.leads || [], f = _evLeadEdit || {};
+  const fld = (label, id, val, ph) => `<div><label>${label}</label><input class="inp" id="${id}" value="${_escf(val || '')}" placeholder="${ph || ''}"></div>`;
+  return `<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">商機與成交</div><button class="btn btn-primary btn-sm" onclick="_evLeadEdit={};_evRerender()">＋ 現場快速登記</button></div>
+    ${_evLeadEdit ? `<div class="ev-form" style="background:var(--bg);padding:10px;border-radius:8px;margin-bottom:10px;">
+      ${fld('公司／品牌 *', 'evLCompany', f.company)}${fld('聯絡人', 'evLContact', f.contact)}${fld('聯絡方式（LINE／電話／Email）', 'evLInfo', f.info)}
+      <div><label>需求類型</label><select class="inp" id="evLNeed">${EV_NEEDS.map(t => `<option ${t === f.need ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      ${fld('感興趣的酒款／規格', 'evLInterest', f.interest)}${fld('預估金額（可先空白）', 'evLEst', f.est)}
+      <div><label>階段</label><select class="inp" id="evLStage">${_ev.stages.map(t => `<option ${t === (f.stage || '名片') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      ${fld('負責人', 'evLOwner', f.owner != null ? f.owner : curUser.username)}${fld('下一步＋期限', 'evLNext', f.next, '例：12/5 前寄報價')}
+      ${fld('訂單編號（成交後填）', 'evLOrder', f.orderNo, '廠務APP 訂單編號')}${fld('成交金額（沒有訂單編號時才填）', 'evLWon', f.won)}
+      <div style="grid-column:1/-1;display:flex;gap:6px;"><button class="btn btn-primary btn-sm" onclick="evLeadSave()">${f.lid ? '儲存修改' : '登記'}</button><button class="btn btn-ghost btn-sm" onclick="_evLeadEdit=null;_evRerender()">取消</button></div></div>` : ''}
+    ${L.length ? `<div class="ev-scroll"><table class="ev-tbl"><tr><th>公司／品牌</th><th>聯絡人</th><th>需求</th><th class="n">預估金額</th><th>階段</th><th>負責</th><th>訂單編號</th>${_ev.canCost ? '<th class="n">成交金額</th>' : ''}<th>下一步</th><th></th></tr>
+      ${L.map((l, i) => `<tr><td>${_escf(l.company)}${l.interest ? `<div style="font-size:11px;color:var(--ink3);">${_escf(l.interest)}</div>` : ''}</td><td>${_escf(l.contact)}${l.info ? `<div style="font-size:11px;color:var(--ink3);">${_escf(l.info)}</div>` : ''}</td><td>${_escf(l.need)}</td><td class="n">${_evFmt(_evN(l.est))}</td>
+        <td><span class="perf-chip ${l.stage === '已成交' ? 'ok' : l.stage === '流失' ? 'bad' : l.stage === '已報價' ? 'warn' : 'na'}">${_escf(l.stage)}</span></td><td>${_escf(l.owner)}</td>
+        <td>${l.orderNo ? _escf(l.orderNo) : '<span style="color:var(--ink3);">—</span>'}</td>${_ev.canCost ? `<td class="n">${l.stage === '已成交' ? ((l.orderTotal != null && l.orderTotal !== '') ? _evFmt(_evN(l.orderTotal)) : (_evFmt(_evN(l.won)) + (l.orderNo ? ' <span class="perf-chip bad" title="訂單列表找不到這個編號">查無訂單</span>' : ' <span class="perf-chip warn">未掛訂單</span>'))) : '—'}</td>` : ''}
+        <td>${_escf(l.next)}</td><td style="white-space:nowrap;"><a href="javascript:void(0)" onclick="evLeadEditOpen(${i})">✏️</a>${_ev.canEdit ? ` <a href="javascript:void(0)" onclick="evLeadDel(${i})">🗑</a>` : ''}</td></tr>`).join('')}</table></div>`
+      : '<div style="color:var(--ink3);font-size:13px;padding:6px 0;">尚無商機。活動現場用手機開這一頁，按「＋ 現場快速登記」。</div>'}
+    <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap;"><span style="font-size:13px;">現場零售金額</span><input class="inp" id="evRetail" type="number" min="0" inputmode="decimal" style="width:130px;margin:0;" value="${_escf(e.retail)}"><button class="btn btn-ghost btn-sm" onclick="evSaveRetail()">儲存</button></div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-top:8px;">潛在訂單＝預估金額 × 階段機率（名片 10%、會後已聯繫 20%、已報價 40%）。成交後請填廠務APP 訂單編號，成交金額直接讀訂單總金額。</div></div>`;
+}
+function evLeadEditOpen(i) { const e = _evGet(); _evLeadEdit = Object.assign({}, e.leads[i]); _evRerender(); }
+async function evLeadSave() {
+  const g = id => document.getElementById(id).value.trim();
+  const lead = Object.assign({}, _evLeadEdit || {}, { company: g('evLCompany'), contact: g('evLContact'), info: g('evLInfo'), need: g('evLNeed'), interest: g('evLInterest'), est: g('evLEst'), stage: g('evLStage'), owner: g('evLOwner'), next: g('evLNext'), orderNo: g('evLOrder'), won: g('evLWon') });
+  delete lead.orderTotal;
+  if (!lead.company && !lead.contact) { toast('請至少填公司／品牌或聯絡人'); return; }
+  const res = await api({ action: 'evLeadSave', id: _evCur, lead: JSON.stringify(lead) });
+  if (!res.ok) { toast('儲存失敗：' + (res.error || '')); return; }
+  _evLeadEdit = null; toast('商機已儲存'); await evLoad(true);
+}
+async function evLeadDel(i) {
+  const e = _evGet(), l = e.leads[i]; if (!l || !confirm('刪除商機「' + (l.company || l.contact) + '」？')) return;
+  const res = await api({ action: 'evLeadDelete', id: _evCur, lid: l.lid });
+  if (!res.ok) { toast('刪除失敗：' + (res.error || '')); return; }
+  toast('已刪除'); await evLoad(true);
+}
+async function evSaveRetail() {
+  const res = await api({ action: 'evSave', id: _evCur, patch: JSON.stringify({ retail: document.getElementById('evRetail').value }) });
+  if (!res.ok) { toast('儲存失敗：' + (res.error || '')); return; }
+  toast('已儲存現場零售金額'); await evLoad(true);
+}
+// ── ③ 成本（admin）──
+function evCostHtml(e) {
+  if (!_ev.canCost) return '';
+  if (!_evCosts) _evCosts = JSON.parse(JSON.stringify(e.costs || []));
+  const sum = _evCosts.reduce((a, c) => a + _evN(c.amount), 0);
+  return `<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">成本（僅 admin 可見）</div><button class="btn btn-primary btn-sm" onclick="evSaveCost()">💾 儲存成本</button></div>
+    <div class="ev-scroll"><table class="ev-tbl"><tr><th>項目</th><th class="n">金額</th><th>備註</th><th></th></tr>
+    ${_evCosts.map((c, i) => `<tr><td><input class="inp ev-in" style="min-width:140px;" value="${_escf(c.item)}" onchange="_evCosts[${i}].item=this.value"></td><td class="n"><input class="inp ev-in" type="number" min="0" inputmode="decimal" style="width:110px;text-align:right;" value="${_escf(c.amount)}" onchange="_evCosts[${i}].amount=this.value;document.getElementById('evCostSum').textContent=_evFmt(_evCosts.reduce((a,c)=>a+_evN(c.amount),0))"></td><td><input class="inp ev-in" style="min-width:140px;" value="${_escf(c.note)}" onchange="_evCosts[${i}].note=this.value"></td><td><a href="javascript:void(0)" onclick="_evCosts.splice(${i},1);_evRerender()" style="color:var(--red);text-decoration:none;">✕</a></td></tr>`).join('')}
+    <tr><td><b>合計</b></td><td class="n"><b id="evCostSum">${_evFmt(sum)}</b></td><td colspan="2"></td></tr></table></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${EV_COST_PRESET.map(t => `<button class="btn btn-ghost btn-sm" style="font-size:12px;padding:4px 10px;" onclick="_evCosts.push({item:'${t}',amount:'',note:''});_evRerender()">＋ ${t}</button>`).join('')}<button class="btn btn-ghost btn-sm" style="font-size:12px;padding:4px 10px;" onclick="_evCosts.push({item:'',amount:'',note:''});_evRerender()">＋ 其他</button></div></div>`;
+}
+async function evSaveCost() {
+  const res = await api({ action: 'evSave', id: _evCur, patch: JSON.stringify({ costs: _evCosts }) });
+  if (!res.ok) { toast('儲存失敗：' + (res.error || '')); return; }
+  _evCosts = null; toast('成本已儲存'); await evLoad(true);
+}
+// ── ④ 活動後檢討 ──
+function evReviewHtml(e) {
+  const ch = e.checklist.filter(i => i.next && i.next !== '維持');
+  return `<div class="card"><div class="card-title">活動後檢討</div>
+    <textarea class="inp" id="evReview" rows="4" placeholder="這場學到什麼（給下一場看）">${_escf(e.review)}</textarea>
+    <button class="btn btn-primary btn-sm" onclick="evSaveReview()">💾 儲存檢討</button>
+    <div class="card-title" style="margin-top:14px;">下一場要調整的品項</div>
+    ${ch.length ? `<table class="ev-tbl"><tr><th>品項</th><th>調整</th><th>備註</th></tr>${ch.map(i => `<tr><td>${_escf(_evItemName(i))}</td><td><span class="perf-chip warn">${_escf(i.next)}</span></td><td>${_escf(i.memo)}</td></tr>`).join('')}</table>
+      <div style="font-size:12px;color:var(--ink3);margin-top:6px;">新增下一場活動時，數量先沿用本場，這些調整會以「↺ 上次建議」顯示在同一列。</div>` : '<div style="color:var(--ink3);font-size:13px;">點檢表「下次」欄都是「維持」。</div>'}</div>`;
+}
+async function evSaveReview() {
+  const res = await api({ action: 'evSave', id: _evCur, patch: JSON.stringify({ review: document.getElementById('evReview').value }) });
+  if (!res.ok) { toast('儲存失敗：' + (res.error || '')); return; }
+  toast('檢討已儲存'); await evLoad(true);
 }
 </script>
 </body>
