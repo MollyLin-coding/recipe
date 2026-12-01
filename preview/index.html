@@ -561,7 +561,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.16';
+const APP_VERSION='v4.17';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -878,7 +878,7 @@ async function _bootApp(username, role) {
   // admin 才顯示審核
   document.querySelectorAll('.admin-only').forEach(el => el.style.display = role === 'admin' ? '' : 'none');
   // 角色分頁分流：倉管=run card+庫存；財務(Lulu)=只看訂單/run card(含金流總覽)；FB觀看(上海Jason)=只看酒譜；其餘角色維持原本可見範圍
-  const ROLE_TABS = { '倉管': ['batch', 'po', 'recipe', 'stock', 'inventory', 'meeting', 'event'], '財務': ['batch', 'po'], 'FB觀看': ['recipe'] };   // v4.04 倉管／財務 +po   // v3.58 倉管 +meeting（只看工務型，後端強制） // v3.3 主公指示：小李(倉管)加開 酒譜/run card
+  const ROLE_TABS = { '倉管': ['batch', 'po', 'recipe', 'stock', 'inventory', 'meeting', 'event'], '財務': ['batch', 'po', 'event'], 'FB觀看': ['recipe'] };   // v4.04 倉管／財務 +po   // v3.58 倉管 +meeting（只看工務型，後端強制） // v3.3 主公指示：小李(倉管)加開 酒譜/run card
   const allowed = ROLE_TABS[role];
   // v3.19 F5 還原到原分頁：_restoreTab 只在 _sessRestore 路徑有值；新登入維持預設分頁
   let _rt = window._restoreTab || null; window._restoreTab = null;
@@ -895,7 +895,7 @@ async function _bootApp(username, role) {
     });
     const _mtgTab = document.querySelector('#navbar .nav-tab[data-tab="meeting"]'); if (_mtgTab) _mtgTab.style.display = (role === 'admin' || role === 'PM') ? '' : 'none';   // v3.58 會議分頁：admin／PM（倉管走 ROLE_TABS）
     const _poTab = document.querySelector('#navbar .nav-tab[data-tab="po"]'); if (_poTab) _poTab.style.display = PO_ROLES.includes(role) ? '' : 'none';   // v4.04 叫料／記帳
-    const _evTab = document.querySelector('#navbar .nav-tab[data-tab="event"]'); if (_evTab) _evTab.style.display = (role === 'admin' || role === 'PM') ? '' : 'none';   // v4.13 外勤活動：admin／PM（倉管走 ROLE_TABS）
+    const _evTab = document.querySelector('#navbar .nav-tab[data-tab="event"]'); if (_evTab) _evTab.style.display = '';   // v4.17 外勤活動開放全員（倉管／財務走 ROLE_TABS；FB觀看不含）
     const _tabsOK = ['recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense'];   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
     switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'rd'].includes(_rt) || role === 'admin')) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
   }
@@ -7968,7 +7968,7 @@ function invToggleProfit() {
 // v4.13 外勤活動（參展／地推）：點檢表（歷史＋一鍵列印）／商機／成本／ROI——主公 2026-12-01 指示；後端 v27 ev* 模組
 //   可見：admin／PM／倉管；成本與 ROI 只有 admin（後端不回 costs／orderTotal 給其他角色）
 // ════════════════════════════════════════════════════════════════════════════
-const EV_FRONT_ROLES = ['admin', 'PM', '倉管'];
+const EV_FRONT_ROLES = ['admin', 'PM', '倉管', '財務', 'user'];   // v4.17 全員（內部同仁）；成本頁仍只有 admin
 const EV_PROB = { '名片': 0.1, '會後已聯繫': 0.2, '已報價': 0.4, '已成交': 1, '流失': 0 };
 const EV_NEEDS = ['代工 ODM', '企業禮', '經銷／寄售', '婚禮酒', '零售', '其他'];
 const EV_COST_PRESET = ['攤位／報名費', '耗材', '交通／停車'];   // v4.16 酒水成本、人力成本改自動帶入（後端 v30 e.liquor／e.labor）
@@ -7999,7 +7999,7 @@ async function evLoad(keep) {
 }
 function _evGet() { return _ev && _ev.events.find(e => e.id === _evCur); }
 function renderEventPage(mc) {
-  if (!curUser || !EV_FRONT_ROLES.includes(curUser.role)) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM／倉管 可見</div></div>'; return; }
+  if (!curUser || !EV_FRONT_ROLES.includes(curUser.role)) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅南坡萬同仁可見</div></div>'; return; }
   if (!_ev) { mc.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div>'; evLoad(); return; }
   if (_evCur && _evGet()) { evRenderDetail(mc); return; }
   const cs = _ev.events.map(_evCalc), T = k => cs.reduce((a, c) => a + c[k], 0), cost = T('cost'), rev = T('rev');
