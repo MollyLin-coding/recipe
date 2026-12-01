@@ -455,6 +455,8 @@ tbody tr:hover td{background:#faf3e8;}
 .po-sub{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px;color:var(--ink3);margin-top:6px;}
 .po-sub .inp{width:auto;margin:0;padding:4px 6px;font-size:12.5px;min-height:30px;}
 .po-err{color:var(--red);font-size:13px;min-height:18px;margin:6px 0;}
+/* v4.14 主公 2026-12-01：「工務/業務會議」「審核」兩顆導覽鈕先隱藏（少用；功能與程式保留，要恢復刪掉這一行） */
+#navbar .nav-tab[data-tab="meeting"],#navbar .nav-tab[data-tab="apply"]{display:none!important;}
 /* v4.13 外勤活動 */
 .ev-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;}
 .ev-kpi{background:var(--gold-lt);border-radius:10px;padding:9px 12px;}.ev-kpi b{display:block;font-size:19px;font-variant-numeric:tabular-nums;}.ev-kpi small{color:var(--ink3);font-size:11.5px;}
@@ -559,7 +561,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.13';
+const APP_VERSION='v4.14';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -880,6 +882,7 @@ async function _bootApp(username, role) {
   const allowed = ROLE_TABS[role];
   // v3.19 F5 還原到原分頁：_restoreTab 只在 _sessRestore 路徑有值；新登入維持預設分頁
   let _rt = window._restoreTab || null; window._restoreTab = null;
+  if (_rt === 'meeting' || _rt === 'apply') _rt = null;   // v4.14 兩顆導覽鈕已隱藏，F5 不還原到這兩頁
   if (_rt === 'profit') _rt = 'inventory';   // v3.58 毛利分析已併入原料/資材庫頁
   if (allowed) {
     document.querySelectorAll('#navbar .nav-tab').forEach(el =>
