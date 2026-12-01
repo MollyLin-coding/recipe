@@ -346,7 +346,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
     document.body.appendChild(b);
   });
 }
-const APP_VERSION='v4.17';
+const APP_VERSION='v4.18';
 window.addEventListener('DOMContentLoaded', function () { const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION; });
 // 開頁暖機：趁使用者打密碼時吃掉 GAS 冷啟動
 window.addEventListener('DOMContentLoaded', function () { api({ action: 'getEnvInfo' }, true); });
@@ -876,7 +876,7 @@ function termsCardHtml(d, me) {
       <div class="terms-grid">
         <div><div class="tlb">經銷折扣</div>牌價 ${pct(d.discount)}</div>
         <div><div class="tlb">結帳日</div>每月 ${d.closeDay} 日（對上月帳）</div>
-        <div><div class="tlb">每次最低叫貨量</div>${VOLS.map(v => `${v} ≥ ${(d.moq && d.moq[v]) || MOQ_DEFAULT[v]} 瓶`).join('<br>')}</div>
+        <div><div class="tlb">每次最低叫貨量</div>${VOLS.map(v => `${v} ≥ ${(d.moq && d.moq[v]) || MOQ_DEFAULT[v]} 瓶`).join('<br>')}${d.moq ? Object.keys(d.moq).filter(v => !VOLS.includes(v) && Number(d.moq[v]) > 0).map(v => `<br>${v} ≥ ${d.moq[v]} ${v.replace(/\d+/g,'').trim() || '份'}`).join('') : ''}</div>
         ${d.contractStart ? `<div><div class="tlb">合作起日</div>${esc(d.contractStart)}</div>` : ''}
       </div>
       <div style="margin-top:10px;"><div class="tlb">可經銷品項${limited ? `（限定 ${Object.keys(byProd).length} 款）` : `（全部 ${Object.keys(byProd).length} 款）`}</div><div style="font-size:13px;line-height:1.8;">${names.join('') || '<span class="muted">尚未建立，請聯絡南坡萬</span>'}</div></div>
@@ -886,21 +886,39 @@ function termsCardHtml(d, me) {
     </div>
   </div>`;
 }
+// v4.18 叫貨目錄支援非瓶裝品項（規格非 100ml/500ml/700ml 者，如「1組」），獨立列表呈現
 function restockCardHtml(me) {
   const cat = me.catalog || [];
-  const byProd = {};
-  cat.forEach(c => { (byProd[c.product] = byProd[c.product] || { pubName: c.pubName, v: {} }).v[c.volume] = c; });
-  const prods = Object.keys(byProd).sort();
-  const rows = prods.map((p, i) => `<tr><td style="min-width:120px;"><div style="font-weight:600;">${esc(byProd[p].pubName)}</div></td>${VOLS.map(v => {
-    const c = byProd[p].v[v];
+  const stdByProd = {}, otherItems = [];
+  cat.forEach(c => {
+    if (VOLS.includes(c.volume)) { (stdByProd[c.product] = stdByProd[c.product] || { pubName: c.pubName, v: {} }).v[c.volume] = c; }
+    else otherItems.push(c);
+  });
+  const stdProds = Object.keys(stdByProd).sort();
+  const rows = stdProds.map((p, i) => `<tr><td style="min-width:120px;"><div style="font-weight:600;">${esc(stdByProd[p].pubName)}</div></td>${VOLS.map(v => {
+    const c = stdByProd[p].v[v];
     if (!c) return '<td class="tr muted">—</td>';
     return `<td class="tr"><input type="number" inputmode="numeric" min="0" step="1" placeholder="0" id="rq_${i}_${v}" data-product="${esc(p)}" data-volume="${v}" data-foq="${c.foq}" oninput="updateRestockSum()" style="width:58px;padding:6px 4px;text-align:right;border:1.5px solid var(--border);border-radius:6px;font-size:14px;"><div class="muted" style="font-size:10px;white-space:nowrap;">NT$${c.unitPrice}・≥${c.foq}</div></td>`;
   }).join('')}</tr>`).join('');
+  const otherRowsHtml = otherItems.map((c, idx) => {
+    const unit = c.volume.replace(/\d+/g, '').trim() || c.volume;
+    return `<div class="sale-row">
+      <div class="sale-name"><div class="nm">${esc(c.pubName || c.product)}</div><div class="sub">${esc(c.volume)}・單價 NT$${c.unitPrice}・≥${c.foq} ${esc(unit)}</div></div>
+      <div class="qty-ctl">
+        <button type="button" onclick="bumpRq('rq_ot${idx}',-1)">−</button>
+        <input type="number" inputmode="numeric" min="0" step="1" placeholder="0" id="rq_ot${idx}" data-product="${esc(c.product)}" data-volume="${esc(c.volume)}" data-foq="${c.foq}" oninput="updateRestockSum()" style="width:58px;padding:6px 4px;text-align:right;border:1.5px solid var(--border);border-radius:6px;font-size:14px;">
+        <button type="button" class="plus" onclick="bumpRq('rq_ot${idx}',1)">＋</button>
+      </div>
+    </div>`;
+  }).join('');
   const hist = (me.restocks || []);
+  const hasAnyCat = stdProds.length || otherItems.length;
   const badge = s => ({ '待放行': 'bg-yellow', '已放行': 'bg-green', '部分出貨': 'bg-blue', '已出貨': 'bg-blue', '已駁回': 'bg-red' }[s] || 'bg-brown');
   return `<div class="card">
     <div class="sec-hd"><div class="card-title" style="margin:0;">📦 叫貨補貨</div><span class="muted">最低叫貨量：${moqLine(me.dealer)}</span></div>
-    ${prods.length ? `<div class="tbl-wrap"><table><thead><tr><th>酒款</th>${VOLS.map(v => `<th class="tr">${v}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="muted" style="padding:10px;">目錄尚未建立，請聯絡南坡萬</div>'}
+    ${!hasAnyCat ? '<div class="muted" style="padding:10px;">目錄尚未建立，請聯絡南坡萬</div>' : ''}
+    ${stdProds.length ? `<div class="tbl-wrap"><table><thead><tr><th>酒款</th>${VOLS.map(v => `<th class="tr">${v}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+    ${otherItems.length ? `<div style="margin-top:${stdProds.length ? '10' : '0'}px;border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 10px;">${otherRowsHtml}</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
       <label class="muted" style="white-space:nowrap;">希望到貨日</label><input class="inp" id="rqDate" type="date" min="${me.today}" style="margin:0;width:auto;padding:6px 10px;font-size:13px;">
       <input class="inp" id="rqNote" placeholder="備註（選填，例：週末活動）" style="margin:0;flex:1;min-width:160px;padding:6px 10px;font-size:13px;">
@@ -920,23 +938,30 @@ function _restockLines() {
   document.querySelectorAll('input[id^="rq_"]').forEach(el => {
     const q = parseInt(el.value, 10) || 0; if (q <= 0) return;
     const foq = Number(el.dataset.foq) || 0;
-    if (q < foq) bad.push(`${el.dataset.product} ${el.dataset.volume} 至少 ${foq} 瓶`);
+    const unit = VOLS.includes(el.dataset.volume) ? '瓶' : (el.dataset.volume.replace(/\d+/g,'').trim() || '份');
+    if (q < foq) bad.push(`${el.dataset.product} ${el.dataset.volume} 至少 ${foq} ${unit}`);
     lines.push({ product: el.dataset.product, volume: el.dataset.volume, qty: q });
   });
   return { lines, bad };
+}
+// v4.18 非瓶裝品項的 ＋/－ 按鈕（restock catalog 用）
+function bumpRq(id, d) {
+  const el = document.getElementById(id); if (!el || el.disabled) return;
+  let v = (parseInt(el.value, 10) || 0) + d;
+  v = Math.max(0, v); el.value = v; updateRestockSum();
 }
 function updateRestockSum() {
   const { lines, bad } = _restockLines();
   const n = lines.reduce((a, l) => a + l.qty, 0);
   const el = document.getElementById('rqSum'), b = document.getElementById('rqBtn');
-  if (el) el.innerHTML = bad.length ? `<span style="color:var(--red);font-weight:700;">${esc(bad[0])}</span>` : (n ? `共 <b>${n}</b> 瓶・${lines.length} 款` : '尚未選擇');
+  if (el) el.innerHTML = bad.length ? `<span style="color:var(--red);font-weight:700;">${esc(bad[0])}</span>` : (n ? `共 <b>${n}</b> 項・${lines.length} 款` : '尚未選擇');
   if (b) b.disabled = !n || bad.length > 0;
 }
 async function submitRestock() {
   const { lines, bad } = _restockLines();
   if (!lines.length || bad.length) { toast(bad[0] || '請先填叫貨數量'); return; }
   const n = lines.reduce((a, l) => a + l.qty, 0);
-  if (!confirm(`確認送出叫貨申請？共 ${n} 瓶、${lines.length} 款。`)) return;
+  if (!confirm(`確認送出叫貨申請？共 ${n} 項、${lines.length} 款。`)) return;
   const p = { action: 'consignRestockCreate', lines: JSON.stringify(lines), wishDate: document.getElementById('rqDate').value || '', note: document.getElementById('rqNote').value || '' };
   if (curUser.role !== '經銷商') p.dealer = curUser.dealer;
   const res = await api(p);

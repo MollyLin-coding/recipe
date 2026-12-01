@@ -4273,7 +4273,7 @@ var CONSIGN_CFG_HEADERS = ['經銷商鍵', '顯示名', '折扣率', '結帳日'
 var CCF = { key: 0, label: 1, discount: 2, closeDay: 3, contact: 4, enabled: 5, note: 6, updatedBy: 7, updatedAt: 8,
   company: 9, taxId: 10, address: 11, phone: 12, email: 13, moq100: 14, moq500: 15, moq700: 16, productsJson: 17, defaultVolume: 18, sampleTerms: 19, specialTerms: 20, contractStart: 21 };
 var CONSIGN_VOLS = ['100ml', '500ml', '700ml'];
-var CONSIGN_MOQ_DEFAULT = { '100ml': 25, '500ml': 12, '700ml': 12 };   // 未個別談定時的預設（Molly 202609 報價單 FOQ）
+var CONSIGN_MOQ_DEFAULT = { '100ml': 25, '500ml': 12, '700ml': 12, '1組': 1 };   // 未個別談定時的預設（Molly 202609 報價單 FOQ；v4.18 加 1組 預設 1）
 // 舊「經銷商設定」分頁只有 9 欄：欄數不足先補欄，再補空白表頭（冪等）
 function _consignCfgEnsureHeaders_(ws) {
   if (ws.getMaxColumns() < CONSIGN_CFG_HEADERS.length) ws.insertColumnsAfter(ws.getMaxColumns(), CONSIGN_CFG_HEADERS.length - ws.getMaxColumns());
