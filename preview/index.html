@@ -561,7 +561,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.15';
+const APP_VERSION='v4.16';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -7971,14 +7971,14 @@ function invToggleProfit() {
 const EV_FRONT_ROLES = ['admin', 'PM', '倉管'];
 const EV_PROB = { '名片': 0.1, '會後已聯繫': 0.2, '已報價': 0.4, '已成交': 1, '流失': 0 };
 const EV_NEEDS = ['代工 ODM', '企業禮', '經銷／寄售', '婚禮酒', '零售', '其他'];
-const EV_COST_PRESET = ['攤位／報名費', '酒水成本', '耗材', '人力', '交通／停車'];
+const EV_COST_PRESET = ['攤位／報名費', '耗材', '交通／停車'];   // v4.16 酒水成本、人力成本改自動帶入（後端 v30 e.liquor／e.labor）
 let _ev = null, _evCur = null, _evSub = 'check', _evDraft = null, _evDirty = false, _evCosts = null, _evLeadEdit = null, _evNewOpen = false;
 const _evN = v => { const n = Number(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
 const _evFmt = n => n ? Math.round(n).toLocaleString('en-US') : '—';
 const _evRoi = r => r == null ? '—' : (r >= 0 ? '+' : '') + Math.round(r * 100) + '%';
 const _evItemName = it => it.kind === 'own' ? ((it.name || '（未選酒款）') + '｜' + (it.vol || '')) : it.kind === 'glass' ? ('玻璃杯｜' + (it.name || '款式＿＿＿＿＿')) : (it.name || '（未填名稱）');
 function _evCalc(e) {
-  const cost = (e.costs || []).reduce((a, c) => a + _evN(c.amount), 0);
+  const cost = (e.costs || []).reduce((a, c) => a + _evN(c.amount), 0) + ((e.liquor && e.liquor.total) || 0) + ((e.labor && e.labor.total) || 0);
   let won = 0, pipe = 0, valid = 0, unlinked = 0;
   (e.leads || []).forEach(l => {
     if (l.stage !== '流失') valid++;
@@ -8196,11 +8196,21 @@ async function evSaveRetail() {
 function evCostHtml(e) {
   if (!_ev.canCost) return '';
   if (!_evCosts) _evCosts = JSON.parse(JSON.stringify(e.costs || []));
-  const sum = _evCosts.reduce((a, c) => a + _evN(c.amount), 0);
+  const lq = e.liquor || { total: 0, lines: [], est: false, missing: 0 }, lb = e.labor || { n: 0, rate: 2500, total: 0 }, sum = _evCosts.reduce((a, c) => a + _evN(c.amount), 0) + lq.total + lb.total;
+  window._evLq = lq.total + lb.total;
   return `<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">成本（僅 admin 可見）</div><button class="btn btn-primary btn-sm" onclick="evSaveCost()">💾 儲存成本</button></div>
-    <div class="ev-scroll"><table class="ev-tbl"><tr><th>項目</th><th class="n">金額</th><th>備註</th><th></th></tr>
-    ${_evCosts.map((c, i) => `<tr><td><input class="inp ev-in" style="min-width:140px;" value="${_escf(c.item)}" onchange="_evCosts[${i}].item=this.value"></td><td class="n"><input class="inp ev-in" type="number" min="0" inputmode="decimal" style="width:110px;text-align:right;" value="${_escf(c.amount)}" onchange="_evCosts[${i}].amount=this.value;document.getElementById('evCostSum').textContent=_evFmt(_evCosts.reduce((a,c)=>a+_evN(c.amount),0))"></td><td><input class="inp ev-in" style="min-width:140px;" value="${_escf(c.note)}" onchange="_evCosts[${i}].note=this.value"></td><td><a href="javascript:void(0)" onclick="_evCosts.splice(${i},1);_evRerender()" style="color:var(--red);text-decoration:none;">✕</a></td></tr>`).join('')}
-    <tr><td><b>合計</b></td><td class="n"><b id="evCostSum">${_evFmt(sum)}</b></td><td colspan="2"></td></tr></table></div>
+    <div style="background:var(--bg);border-radius:8px;padding:10px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;"><b style="font-size:13.5px;">酒水成本（自動帶入）${lq.est ? ' <span class="perf-chip warn">預估：尚未填帶回數量</span>' : ''}${lq.missing ? ` <span class="perf-chip bad">${lq.missing} 款查無成本</span>` : ''}</b><b>${_evFmt(lq.total)}</b></div>
+      ${_ev.liquorErr ? `<div style="color:var(--red);font-size:12.5px;margin-top:4px;">讀不到酒款成本：${_escf(_ev.liquorErr)}</div>` : ''}
+      ${lq.lines.length ? `<div class="ev-scroll"><table class="ev-tbl" style="min-width:480px;margin-top:6px;"><tr><th>自有酒款</th><th>規格</th><th class="n">用量</th><th class="n">單瓶成本</th><th class="n">小計</th></tr>
+        ${lq.lines.map(l => `<tr><td>${_escf(l.name)}</td><td>${_escf(l.vol)}</td><td class="n">${l.used}${l.est ? '（預估）' : ''}</td><td class="n">${l.unit == null ? '—' : l.unit.toFixed(2)}</td><td class="n">${l.sub == null ? '—' : _evFmt(l.sub)}</td></tr>`).join('')}</table></div>` : '<div style="color:var(--ink3);font-size:12.5px;margin-top:4px;">點檢表的自有酒款還沒填數量。</div>'}
+      <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-top:6px;">用量＝點檢表自有酒款的「應帶 − 帶回」（還沒填帶回時先用應帶數量預估）；單瓶成本＝原料/資材庫頁毛利分析的含稅總成本。其他酒水、氣泡水等不在此列，要計入請在下方手動加一筆。</div></div>
+    <div style="background:var(--bg);border-radius:8px;padding:10px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;"><b style="font-size:13.5px;">人力成本（自動帶入）${lb.n ? '' : ' <span class="perf-chip warn">尚未填出勤人員</span>'}</b><b>${_evFmt(lb.total)}</b></div>
+      <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-top:4px;">出勤 ${lb.n} 人 × ${lb.rate.toLocaleString('en-US')} 元／人。人數取上方「出勤人員」欄的人名數（用頓號或逗號分隔，例：Vic、阿軒），改完按「儲存活動資料」。</div></div>
+    <div class="ev-scroll"><table class="ev-tbl"><tr><th>其他成本項目</th><th class="n">金額</th><th>備註</th><th></th></tr>
+    ${_evCosts.map((c, i) => `<tr><td><input class="inp ev-in" style="min-width:140px;" value="${_escf(c.item)}" onchange="_evCosts[${i}].item=this.value"></td><td class="n"><input class="inp ev-in" type="number" min="0" inputmode="decimal" style="width:110px;text-align:right;" value="${_escf(c.amount)}" onchange="_evCosts[${i}].amount=this.value;document.getElementById('evCostSum').textContent=_evFmt(_evCosts.reduce((a,c)=>a+_evN(c.amount),0)+(window._evLq||0))"></td><td><input class="inp ev-in" style="min-width:140px;" value="${_escf(c.note)}" onchange="_evCosts[${i}].note=this.value"></td><td><a href="javascript:void(0)" onclick="_evCosts.splice(${i},1);_evRerender()" style="color:var(--red);text-decoration:none;">✕</a></td></tr>`).join('')}
+    <tr><td><b>合計（含酒水與人力）</b></td><td class="n"><b id="evCostSum">${_evFmt(sum)}</b></td><td colspan="2"></td></tr></table></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${EV_COST_PRESET.map(t => `<button class="btn btn-ghost btn-sm" style="font-size:12px;padding:4px 10px;" onclick="_evCosts.push({item:'${t}',amount:'',note:''});_evRerender()">＋ ${t}</button>`).join('')}<button class="btn btn-ghost btn-sm" style="font-size:12px;padding:4px 10px;" onclick="_evCosts.push({item:'',amount:'',note:''});_evRerender()">＋ 其他</button></div></div>`;
 }
 async function evSaveCost() {
