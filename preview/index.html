@@ -561,7 +561,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.17';
+const APP_VERSION='v4.19';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -5609,6 +5609,18 @@ function qcFormSync() {
       : `<div style="font-size:12px;">系統判定預覽：${_qcVerdictBadge(j.verdict)}</div>${j.why.length ? `<ul style="font-size:12px;margin:4px 0 0 18px;padding:0;">${j.why.map(w => '<li>' + rcEsc(w) + '</li>').join('')}</ul>` : '<div style="font-size:12px;color:var(--green);margin-top:3px;">各項皆在標準範圍內，可以出貨。</div>'}`;
   return miss;
 }
+// v4.19 黃金樣品提醒：按「已留存」才送出，並在備註留下記號；按「還沒」回到表單、不存檔
+const QC_GOLD_MARK = '［黃金樣品已留存冰箱］';
+function qcGoldAsk() {
+  return new Promise(resolve => {
+    const g = makeModal('<div class="modal-title">🥇 黃金樣品確認</div>'
+      + '<div style="font-size:15px;line-height:1.8;padding:12px;background:#fbf1dc;border:1px solid #e6cf95;border-radius:8px;font-weight:700;">本批訂單是否有留存黃金樣品於冰箱？</div>'
+      + '<div style="font-size:12px;color:var(--ink3);margin-top:6px;line-height:1.6;">每款酒請留一瓶貼好客戶、酒款、Lot 與日期，冷藏保存，日後客訴與下一批比對都靠它。</div>'
+      + '<div class="fe" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="qg_yes">✔ 已留存，送出品管單</button><button class="btn btn-sm" id="qg_no">還沒，先回去留樣</button></div>', { locked: true });
+    g.querySelector('#qg_yes').onclick = () => { g.remove(); resolve(true); };
+    g.querySelector('#qg_no').onclick = () => { g.remove(); resolve(false); };
+  });
+}
 async function qcSubmit() {
   const f = window._qcForm, m = f.m, miss = qcFormSync();
   if (miss.length) { reqWarn('品管單還沒填完', '請補：' + miss.join('、')); return; }
@@ -5623,6 +5635,10 @@ async function qcSubmit() {
   if (qcIsAdmin() && m.querySelector('#qc_final')) {
     const fin = m.querySelector('#qc_final').value, rs = m.querySelector('#qc_reason').value.trim();
     if (fin) { if (!rs) { reqWarn('覆寫判定需要理由', '請在「覆寫理由」寫明為什麼（例如：客戶當面試飲接受）。', m.querySelector('#qc_reason')); return; } params.final = fin; params.reason = rs; }
+  }
+  if (!(f.o && f.o._rd)) {   // v4.19 主公 2026-12-05：品管單存檔前提醒留存黃金樣品（研發品鑑不問）
+    if (!(await qcGoldAsk())) return;
+    if (params.note.indexOf(QC_GOLD_MARK) < 0) params.note = (params.note ? params.note + ' ' : '') + QC_GOLD_MARK;
   }
   const r = await api(params);
   if (!r || !r.ok) { reqWarn('儲存失敗', (r && r.error) || '網路錯誤，請再按一次儲存'); return; }
