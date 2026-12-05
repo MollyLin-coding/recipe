@@ -5065,6 +5065,7 @@ const QC_INST = [
 const QC_VCOLOR = { '放行': 'var(--green)', '待試飲': '#b7791f', '退回': '#c0392b', '紀錄': '#4a6fa5' };   // v3.90 '紀錄'＝研發品鑑不判定
 const QC_VBG = { '放行': '#e8f2ea', '待試飲': '#fbf1dc', '退回': '#fbe9e7', '紀錄': '#e9eef7' };
 const QC_VICON = { '放行': '✔', '待試飲': '⏳', '退回': '✖', '紀錄': '📝' };
+const QC_VLABEL = v => v === '待試飲' ? '待主公試飲' : v;   // v4.19 主公 2026-12-05：只改顯示文字，資料與判定值仍是「待試飲」
 function qcCanUse() { return !!(curUser && curUser.role !== 'FB觀看' && curUser.role !== '經銷商'); }
 function qcIsAdmin() { return !!(curUser && curUser.role === 'admin'); }
 function _qcIdxApply(r) {
@@ -5087,7 +5088,7 @@ function qcBtnHtml(o, it, i, compact) {
   if (st === undefined) return `<button class="btn btn-sm" style="${common}border:1px solid var(--border);background:transparent;color:var(--ink3);" onclick="${click}">🔬 ${nm}出貨品管</button>`;
   if (!st) return `<button class="btn btn-sm" style="${common}border:1px dashed #c0392b;background:transparent;color:#c0392b;" onclick="${click}">🔬 ${nm}出貨品管（未做）</button>`;
   const v = st.verdict || '待試飲';
-  return `<button class="btn btn-sm" style="${common}border:1px solid ${QC_VCOLOR[v]};background:${QC_VBG[v]};color:${QC_VCOLOR[v]};font-weight:600;" onclick="${click}">🔬 ${nm}${QC_VICON[v]} ${v}${st.date ? ' ' + String(st.date).slice(5) : ''}${st.n > 1 ? '（' + st.n + '張）' : ''}</button>`;
+  return `<button class="btn btn-sm" style="${common}border:1px solid ${QC_VCOLOR[v]};background:${QC_VBG[v]};color:${QC_VCOLOR[v]};font-weight:600;" onclick="${click}">🔬 ${nm}${QC_VICON[v]} ${QC_VLABEL(v)}${st.date ? ' ' + String(st.date).slice(5) : ''}${st.n > 1 ? '（' + st.n + '張）' : ''}</button>`;
 }
 function qcBtnsFor(o) { return (o.items || []).map((it, i) => qcBtnHtml(o, it, i, false)).join(''); }
 // v3.88 研發試算記錄的「🔬 風味品鑑」鈕：鍵＝'RD-'+記錄id || 記錄名稱，三態燈號與訂單列表一致
@@ -5100,7 +5101,7 @@ function rdQcBtnHtml(r) {
   if (st === undefined) return `<button class="btn btn-sm" style="${common}border:1px solid var(--border);background:transparent;color:var(--ink3);" onclick="${click}">🔬 風味品鑑</button>`;
   if (!st) return `<button class="btn btn-sm" style="${common}border:1px dashed #c0392b;background:transparent;color:#c0392b;" onclick="${click}">🔬 風味品鑑（未做）</button>`;
   const v = st.verdict || '待試飲';
-  return `<button class="btn btn-sm" style="${common}border:1px solid ${QC_VCOLOR[v]};background:${QC_VBG[v]};color:${QC_VCOLOR[v]};font-weight:600;" onclick="${click}">🔬 ${QC_VICON[v]} ${v}${st.date ? ' ' + String(st.date).slice(5) : ''}${st.n > 1 ? '（' + st.n + '張）' : ''}</button>`;
+  return `<button class="btn btn-sm" style="${common}border:1px solid ${QC_VCOLOR[v]};background:${QC_VBG[v]};color:${QC_VCOLOR[v]};font-weight:600;" onclick="${click}">🔬 ${QC_VICON[v]} ${QC_VLABEL(v)}${st.date ? ' ' + String(st.date).slice(5) : ''}${st.n > 1 ? '（' + st.n + '張）' : ''}</button>`;
 }
 // ════════════════════════════════════════════════
 // v3.83 🥃 基酒品評（主公 2026-10-30 指示）
@@ -5343,7 +5344,7 @@ function qcCompress(file) {
 }
 function _qcFmt(v) { return (v == null || v === '') ? '—' : v; }
 function _qcLampDot(l) { return l === 'g' ? '<span title="容許差內" style="color:var(--green);">●</span>' : l === 'y' ? '<span title="略超容許差" style="color:#b7791f;">●</span>' : l === 'r' ? '<span title="超出容許差 2 倍" style="color:#c0392b;">●</span>' : '<span style="color:#ccc;">○</span>'; }
-function _qcVerdictBadge(v, small) { v = v || '待試飲'; return `<span style="display:inline-block;padding:${small ? '1px 6px' : '3px 10px'};border-radius:999px;font-size:${small ? 10 : 13}px;font-weight:700;color:${QC_VCOLOR[v]};background:${QC_VBG[v]};border:1px solid ${QC_VCOLOR[v]};">${QC_VICON[v]} ${v}</span>`; }
+function _qcVerdictBadge(v, small) { v = v || '待試飲'; return `<span style="display:inline-block;padding:${small ? '1px 6px' : '3px 10px'};border-radius:999px;font-size:${small ? 10 : 13}px;font-weight:700;color:${QC_VCOLOR[v]};background:${QC_VBG[v]};border:1px solid ${QC_VCOLOR[v]};">${QC_VICON[v]} ${QC_VLABEL(v)}</span>`; }
 
 // 入口：某單某款 → 品管單清單＋標準樣
 // v3.88 研發試算記錄也能開品管單（主公 2026-11-07 拍板 A 案）：orderNo 以 'RD-' 開頭＝研發記錄 id，
@@ -5379,7 +5380,7 @@ async function qcOpen(orderNo, ii) {
   const stdBox = std
     ? `<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#faf8f3;font-size:12px;">⭐ <b>標準樣</b>：${rcEsc(std.date)}（${rcEsc(std.orderNo)}${std.lot ? ' Lot' + rcEsc(std.lot) : ''}・${rcEsc(std.inspector)}）　Brix ${_qcFmt(std.inst.brix)}・pH ${_qcFmt(std.inst.ph)}
         <a href="#" style="margin-left:6px;" onclick="event.preventDefault();qcView('${std.id}')">查看</a></div>`
-    : `<div style="padding:8px 10px;border:1px dashed #b7791f;border-radius:8px;background:#fbf1dc;font-size:12px;color:#7a5a12;">⚠ 此酒款<b>尚無標準樣</b>。第一張品管單會判「待試飲」；請在客戶核可的打樣（或主公試飲認可的批次）那張單按「⭐ 設為標準」，之後的批次才有東西可以比。</div>`;
+    : `<div style="padding:8px 10px;border:1px dashed #b7791f;border-radius:8px;background:#fbf1dc;font-size:12px;color:#7a5a12;">⚠ 此酒款<b>尚無標準樣</b>。第一張品管單會判「待主公試飲」（要請主公試飲後按放行或設為標準，PM 自己改不了）；請在客戶核可的打樣（或主公試飲認可的批次）那張單按「⭐ 設為標準」，之後的批次才有東西可以比。</div>`;
   const rows = (r.list || []).map(x => {
     const v = x.final || x.sys;
     return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 8px;border:1px solid var(--border);border-radius:8px;margin-top:5px;font-size:12px;">
@@ -5404,7 +5405,7 @@ async function qcOpen(orderNo, ii) {
       <button class="btn btn-primary btn-sm" onclick="qcEdit('${o.orderNo}',${ii},'')">＋ 新增品管單</button>
     </div>
     ${rows || ('<div style="color:var(--ink3);font-size:12px;padding:10px;text-align:center;">' + (o._rd ? '尚無品鑑紀錄——試作後做一張，第二版會自動疊上這一版的雷達。' : '尚無品管單——出貨前請先做一張。') + '</div>')}
-    <div style="font-size:11px;color:var(--ink3);margin-top:10px;line-height:1.6;">${o._rd ? '研發品鑑：每張只記錄儀器、感官雷達、色澤照片與備註，<b>不判定放行／退回</b>；主公核可的那一版按「⭐ 設為標準」，之後各版自動疊前一版雷達並顯示面積差供參考。' : ''}${o._rd ? '' : '判定規則：'}任一異味／任一感官或色澤給 1、5 分／<b>感官雷達面積與前一批（無前批則與標準樣）相差超過 ${QC_AREA_TOL * 100}%</b>／任一儀器超出容許差 2 倍 → <b style="color:#c0392b;">退回</b>；儀器略超、3 項以上感官 2 或 4 分、混濁沉澱、尚無標準樣 → <b style="color:#b7791f;">待試飲</b>；其餘 <b style="color:var(--green);">放行</b>。容許差：Brix ±${QC_TOL.brix}、pH ±${QC_TOL.ph}、相對酒精度 ±${QC_TOL.abv}。</div>`);
+    <div style="font-size:11px;color:var(--ink3);margin-top:10px;line-height:1.6;">${o._rd ? '研發品鑑：每張只記錄儀器、感官雷達、色澤照片與備註，<b>不判定放行／退回</b>；主公核可的那一版按「⭐ 設為標準」，之後各版自動疊前一版雷達並顯示面積差供參考。' : ''}${o._rd ? '' : '判定規則：'}任一異味／任一感官或色澤給 1、5 分／<b>感官雷達面積與前一批（無前批則與標準樣）相差超過 ${QC_AREA_TOL * 100}%</b>／任一儀器超出容許差 2 倍 → <b style="color:#c0392b;">退回</b>；儀器略超、3 項以上感官 2 或 4 分、混濁沉澱、尚無標準樣 → <b style="color:#b7791f;">待主公試飲</b>；其餘 <b style="color:var(--green);">放行</b>。容許差：Brix ±${QC_TOL.brix}、pH ±${QC_TOL.ph}、相對酒精度 ±${QC_TOL.abv}。</div>`);
   m.classList.add('qc-modal');
   m.querySelector('.modal-box').style.maxWidth = '720px';
   window._qcCtx = { o, ii, it, std, list: r.list || [], hist: r.hist || [] };
@@ -5437,7 +5438,7 @@ async function qcView(id) {
       <button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">關閉</button>
     </div>
     <div style="font-size:12px;color:var(--ink3);margin:4px 0 8px;">${rcEsc(x.orderNo)}${x.lot ? ' · Lot' + rcEsc(x.lot) : ''} · ${rcEsc(x.date)} · 檢驗人 ${rcEsc(x.inspector)} · ${rcEsc(x.source || '')}${x.isStd ? ' · <b style="color:var(--gold-dk);">⭐ 標準樣</b>' : ''}</div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">${_qcVerdictBadge(v)}${x.final && x.final !== x.sys ? `<span style="font-size:12px;color:#7a4f9b;">系統判定「${x.sys}」→ 主公覆寫：${rcEsc(x.reason)}</span>` : ''}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">${_qcVerdictBadge(v)}${x.final && x.final !== x.sys ? `<span style="font-size:12px;color:#7a4f9b;">系統判定「${QC_VLABEL(x.sys)}」→ 主公覆寫：${rcEsc(x.reason)}</span>` : ''}</div>
     ${(j.why || []).length ? `<ul style="font-size:12px;margin:6px 0 0 18px;padding:0;color:var(--ink);">${j.why.map(w => '<li>' + rcEsc(w) + '</li>').join('')}</ul>` : ''}
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;">
       <div style="flex:1 1 300px;">${qcRadarSvg(x.sens, { size: 280, color: QC_VCOLOR[v] === 'var(--green)' ? '#2e7d4f' : QC_VCOLOR[v], prev: prev && prev.sens, prevLabel: prev ? (prev.orderNo + (prev.lot ? ' Lot' + prev.lot : '')) : '' })}${qcAreaLine(j.areaDiff, prev)}</div>
@@ -5516,7 +5517,7 @@ function qcEdit(orderNo, ii, id) {
     <div class="fg" style="margin-top:8px;"><label>備註（處理方式、補正、客戶意見、品飲描述…）</label><textarea class="inp" id="qc_note" maxlength="500" rows="5" wrap="soft" style="margin:0;min-height:120px;height:auto;line-height:1.5;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;">${rcEsc(cur ? cur.note : '')}</textarea></div>
 
     <div id="qc_verdict" style="margin-top:10px;padding:10px;border-radius:10px;"></div>
-    ${qcIsAdmin() && !o._rd ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:12px;"><b>主公覆寫判定</b><select class="inp" id="qc_final" style="margin:0;width:auto;"><option value="">（照系統判定）</option>${['放行', '待試飲', '退回'].map(v => `<option ${cur && cur.final !== cur.sys && cur.final === v ? 'selected' : ''}>${v}</option>`).join('')}</select><input class="inp" id="qc_reason" placeholder="覆寫理由（必填）" value="${rcEsc(cur && cur.final !== cur.sys ? cur.reason : '')}" style="margin:0;flex:1;min-width:160px;"></div>` : ''}
+    ${qcIsAdmin() && !o._rd ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:12px;"><b>主公覆寫判定</b><select class="inp" id="qc_final" style="margin:0;width:auto;"><option value="">（照系統判定）</option>${['放行', '待試飲', '退回'].map(v => `<option value="${v}" ${cur && cur.final !== cur.sys && cur.final === v ? 'selected' : ''}>${QC_VLABEL(v)}</option>`).join('')}</select><input class="inp" id="qc_reason" placeholder="覆寫理由（必填）" value="${rcEsc(cur && cur.final !== cur.sys ? cur.reason : '')}" style="margin:0;flex:1;min-width:160px;"></div>` : ''}
     <div class="fe" style="margin-top:10px;gap:6px;">
       <button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button>
       <button class="btn btn-primary btn-sm" id="qc_save">💾 儲存品管單</button>
@@ -5644,7 +5645,7 @@ async function qcSubmit() {
   if (!r || !r.ok) { reqWarn('儲存失敗', (r && r.error) || '網路錯誤，請再按一次儲存'); return; }
   m.remove();
   const v = r.report.final || r.report.sys;
-  toast('🔬 品管單已存：' + v, 3000);
+  toast('🔬 品管單已存：' + QC_VLABEL(v), 3000);
   await ensureQcIndex(true);
   _qcAfterSave(f.o);
   qcOpen(f.o.orderNo, f.ii);
