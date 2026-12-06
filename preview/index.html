@@ -595,7 +595,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.23';
+const APP_VERSION='v4.24';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -659,7 +659,7 @@ document.addEventListener('wheel', function (e) {
 let _sessExpiredShown = false;
 // v3.33 寫入處理中遮罩（計數器＋延遲顯示，多個寫入重疊也只有一層）
 let _busyN = 0, _busyTimer = null;
-const BUSY_READ_RE = /^(get|bootstrap|login|checkUser|consignMe|consignDealers|consignPrices|consignOverview|consignAlerts|consignLedger|consignStatements|consignDaily|consignRestockList|perfGet|mtgList|mtgGet|expList|fixedGet|poInit|poList|evList|hrMe|hrBoard)/;   // v4.04 +poInit/poList   // v3.39 +perfGet；v3.40 +expList/fixedGet
+const BUSY_READ_RE = /^(get|bootstrap|login|checkUser|consignMe|consignDealers|consignPrices|consignOverview|consignAlerts|consignLedger|consignStatements|consignDaily|consignRestockList|perfGet|mtgList|mtgGet|expList|fixedGet|poInit|poList|evList|hrMe|hrBoard|hrReqList)/;   // v4.04 +poInit/poList   // v3.39 +perfGet；v3.40 +expList/fixedGet
 function _busyEl() {
   let el = document.getElementById('busyOverlay');
   if (!el) { el = document.createElement('div'); el.id = 'busyOverlay'; el.innerHTML = '<div class="busy-box"><div class="busy-spin"></div><div id="busyMsg">系統處理中，請稍候…</div></div>'; document.body.appendChild(el); }
@@ -935,6 +935,7 @@ async function _bootApp(username, role) {
     switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'rd'].includes(_rt) || role === 'admin')) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
   }
   showStockAlerts(window._bootStockAlerts);
+  hrRemind();   // v4.24 今天還沒打上班卡的提醒
   showShipDateAlerts(window._bootOrders);   // v3.14.4 與訂單列表共用同一份，不再重複打 getOrders
   _consignApplyBoot(_b);                    // v3.28 經銷商設定快取＋結帳日到期提醒（一天一次）
   showStockNotices(_b && _b.stockNotices);   // v4.09 庫存異動通知（後端只給名單內的人帶這包）
@@ -8026,25 +8027,26 @@ function invToggleProfit() {
 // ════════════════════════════════════════════════
 const HR_FRONT_ROLES = ['admin', 'PM', '倉管', '財務', 'user'];
 const HR_FRONT_ADMINS = ['Kevin'];
-let _hrMe = null, _hrBoard = null, _hrBUser = '', _hrEdit = '';
+let _hrMe = null, _hrBoard = null, _hrBUser = '', _hrEdit = '', _hrReq = null, _hrForm = '';
 const _hrIsAdmin = () => !!(curUser && HR_FRONT_ADMINS.includes(curUser.username));
 function _hrDev() { try { let d = localStorage.getItem('npw_dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); localStorage.setItem('npw_dev', d); } return d; } catch (e) { return ''; } }
 function _hrLoc() { return new Promise(res => { if (!navigator.geolocation) return res(null);
   navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }), () => res(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }); }); }
 const _hrHm = m => (m === '' || m == null) ? '—' : (Math.floor(m / 60) + ' 小時' + (m % 60 ? ' ' + (m % 60) + ' 分' : ''));
-const _hrBadge = v => `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;white-space:nowrap;background:${v === '廠內' ? '#e3f1e5' : (v === '外勤' ? '#e6eefb' : '#fdf0d3')};color:${v === '廠內' ? '#1f6b34' : (v === '外勤' ? '#234f95' : '#8a5a00')};">${v}</span>`;
+const _hrBadge = v => !v ? '' : v === '補登' ? '<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;white-space:nowrap;background:#eee;color:#555;">補登</span>' : `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;white-space:nowrap;background:${v === '廠內' ? '#e3f1e5' : (v === '外勤' ? '#e6eefb' : '#fdf0d3')};color:${v === '廠內' ? '#1f6b34' : (v === '外勤' ? '#234f95' : '#8a5a00')};">${v}</span>`;
 function _hrDaysTable(days) {
   if (!days || !days.length) return '<div style="color:var(--ink3);font-size:13px;padding:8px 0;">這個月還沒有打卡紀錄</div>';
   return `<div class="ev-scroll"><table class="ev-tbl" style="min-width:560px;"><thead><tr style="text-align:left;color:var(--ink3);font-size:12px;"><th style="padding:6px 4px;">日期</th><th>上班</th><th>下班</th><th>工時</th><th>遲到</th><th>早退</th><th>驗證</th><th>備註</th></tr></thead><tbody>${
     days.map(d => `<tr style="border-top:1px solid var(--border);"><td style="padding:7px 4px;white-space:nowrap;">${_escf(d.date.slice(5))}</td><td>${_escf(d.inTs || '—')}</td><td>${_escf(d.outTs || '—')}</td><td>${_hrHm(d.workMin)}</td>
       <td style="${d.late ? 'color:#b3261e;font-weight:600;' : ''}">${d.late ? d.late + ' 分' : ''}</td><td style="${d.early ? 'color:#b3261e;font-weight:600;' : ''}">${d.early ? d.early + ' 分' : ''}</td>
-      <td>${_hrBadge(d.verify)}</td><td style="font-size:12px;color:var(--ink3);">${_escf([d.company, d.flags.join('、')].filter(Boolean).join('｜'))}</td></tr>`).join('')}</tbody></table></div>`;
+      <td>${_hrBadge(d.verify)}</td><td style="font-size:12px;color:var(--ink3);">${_escf([d.company, d.leave ? '請假：' + d.leave : '', d.otHours ? '加班 ' + d.otHours + ' 小時' : '', d.flags.join('、')].filter(Boolean).join('｜'))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function _hrMonthInput(id, val, fn) { return `<input class="inp" type="month" id="${id}" value="${_escf(val)}" onchange="${fn}" style="width:auto;margin:0;padding:6px 8px;font-size:13px;">`; }
 async function hrMeLoad(month) {
   const res = await api({ action: 'hrMe', month: month || (_hrMe && _hrMe.month) || '' });
   if (!res.ok) { toast('讀取出勤資料失敗：' + (res.error || '')); return; }
   _hrMe = res;
+  const rq = await api({ action: 'hrReqList' }, true); if (rq && rq.ok) _hrReq = rq;
   if (curTab === 'me') renderMePage(document.getElementById('mainContent'));
 }
 function renderMePage(mc) {
@@ -8066,10 +8068,11 @@ function renderMePage(mc) {
     <div style="margin-top:10px;">${line('上班', ins[0])}${line('下班', outs.length ? outs[outs.length - 1] : null)}${tp.length > 2 ? `<div style="font-size:12px;color:var(--ink3);">今天共打了 ${tp.length} 次卡（上班取最早一筆、下班取最晚一筆）</div>` : ''}</div>
     ${_hrMe.site && !_hrMe.site.set ? '<div style="margin-top:8px;font-size:12px;color:#8a5a00;">廠區位置還沒設定，目前的打卡都會先標「待確認」。</div>' : ''}
   </div>
+  ${_hrReqCard()}
   <div class="card">
     <div class="sec-hd"><div class="card-title" style="margin:0;">我的出勤</div>${_hrMonthInput('hrMeMonth', _hrMe.month, 'hrMeLoad(this.value)')}</div>
     ${_hrDaysTable(_hrMe.days)}
-    <div style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.6;">驗證：廠內＝手機定位與廠區網路都符合；待確認＝只符合一項，主公每週確認；外勤＝不在廠區，需填事由。請假、加班與漏打卡補登功能下一段上線。</div>
+    <div style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.6;">驗證：廠內＝手機定位與廠區網路都符合；待確認＝只符合一項，主公每週確認；外勤＝不在廠區，需填事由。請假、加班核准後會顯示在備註欄。</div>
   </div>`;
 }
 async function hrDoPunch(kind) {
@@ -8109,6 +8112,7 @@ function renderHrPage(mc) {
   const ed = _hrEdit ? (st.filter(s => s.username === _hrEdit)[0] || { username: _hrEdit, name: _hrEdit, workStart: '09:30', workEnd: '18:30', lunchStart: '12:00', lunchEnd: '13:00', graceMin: '15', punchRequired: true, status: '在職' }) : null;
   const free = (b.accounts || []).filter(a => !st.some(s => s.username === a));
   mc.innerHTML = `
+  ${_hrReviewCard((b.requests || []).filter(x => x.status === '待審'), true)}
   <div class="card" style="margin-bottom:10px;">
     <div class="sec-hd"><div class="card-title" style="margin:0;">🧑‍💼 今日出勤（${_escf(today)}）</div><button class="btn btn-ghost btn-sm" onclick="hrBoardLoad()" title="重新讀取">↻</button></div>
     ${act.length ? `<div class="ev-scroll"><table class="ev-tbl" style="min-width:480px;"><thead><tr style="text-align:left;color:var(--ink3);font-size:12px;"><th style="padding:6px 4px;">同仁</th><th>上班</th><th>下班</th><th>驗證</th><th>狀況</th><th>公司</th></tr></thead><tbody>${act.map(tRow).join('')}</tbody></table></div>` : '<div style="color:var(--ink3);font-size:13px;">還沒有設定任何打卡同仁，請到下方「同仁設定」新增。</div>'}
@@ -8128,12 +8132,12 @@ function renderHrPage(mc) {
     ${(b.shared || []).length ? `<div style="margin-top:10px;font-size:13px;color:#b3261e;line-height:1.7;">⚠ 同一支手機 10 分鐘內替兩個帳號打卡：<br>${b.shared.map(s => _escf(s.date + ' ' + s.users[0] + '（' + s.at[0] + '）、' + s.users[1] + '（' + s.at[1] + '）')).join('<br>')}</div>` : ''}
   </div>
   <div class="card" style="margin-bottom:10px;">
-    <div class="sec-hd"><div class="card-title" style="margin:0;">個人月表</div><select class="inp" style="width:auto;margin:0;padding:6px 26px 6px 8px;font-size:13px;" onchange="_hrBUser=this.value;renderHrPage(document.getElementById('mainContent'))">${st.map(s => `<option value="${_escf(s.username)}"${s.username === _hrBUser ? ' selected' : ''}>${_escf(s.name || s.username)}</option>`).join('')}</select></div>
+    <div class="sec-hd"><div class="card-title" style="margin:0;">個人月表</div><button class="btn btn-ghost btn-sm" onclick="hrExportCsv()" title="全員本月出勤與申請單">⬇ 匯出本月 CSV</button><select class="inp" style="width:auto;margin:0;padding:6px 26px 6px 8px;font-size:13px;" onchange="_hrBUser=this.value;renderHrPage(document.getElementById('mainContent'))">${st.map(s => `<option value="${_escf(s.username)}"${s.username === _hrBUser ? ' selected' : ''}>${_escf(s.name || s.username)}</option>`).join('')}</select></div>
     ${cur ? _hrDaysTable(cur.days) : ''}
   </div>
   <div class="card">
     <div class="card-title">同仁設定</div>
-    <div class="ev-scroll"><table class="ev-tbl" style="min-width:560px;"><thead><tr style="text-align:left;color:var(--ink3);font-size:12px;"><th style="padding:6px 4px;">帳號</th><th>到職日</th><th>上下班</th><th>午休</th><th>寬限</th><th>選公司</th><th>狀態</th><th></th></tr></thead><tbody>${st.map(s => `<tr style="border-top:1px solid var(--border);"><td style="padding:7px 4px;">${_escf(s.username)}</td><td>${_escf(s.hireDate || '—')}</td><td>${_escf(s.workStart)}〜${_escf(s.workEnd)}</td><td>${_escf(s.lunchStart)}〜${_escf(s.lunchEnd)}</td><td>${_escf(s.graceMin)} 分</td><td>${s.multiCompany ? '是' : ''}</td><td>${_escf(s.status)}</td><td><button class="btn btn-ghost btn-sm" onclick="_hrEdit='${_escf(s.username)}';renderHrPage(document.getElementById('mainContent'))">改</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="ev-scroll"><table class="ev-tbl" style="min-width:560px;"><thead><tr style="text-align:left;color:var(--ink3);font-size:12px;"><th style="padding:6px 4px;">帳號</th><th>到職日</th><th>上下班</th><th>午休</th><th>寬限</th><th>選公司</th><th>特休剩餘</th><th>狀態</th><th></th></tr></thead><tbody>${st.map(s => `<tr style="border-top:1px solid var(--border);"><td style="padding:7px 4px;">${_escf(s.username)}</td><td>${_escf(s.hireDate || '—')}</td><td>${_escf(s.workStart)}〜${_escf(s.workEnd)}</td><td>${_escf(s.lunchStart)}〜${_escf(s.lunchEnd)}</td><td>${_escf(s.graceMin)} 分</td><td>${s.multiCompany ? '是' : ''}</td><td>${s.annual ? s.annual.leftHours + ' 小時' : '—'}</td><td>${_escf(s.status)}</td><td><button class="btn btn-ghost btn-sm" onclick="_hrEdit='${_escf(s.username)}';renderHrPage(document.getElementById('mainContent'))">改</button></td></tr>`).join('')}</tbody></table></div>
     ${free.length ? `<div style="display:flex;gap:8px;align-items:center;margin-top:10px;"><select class="inp" id="hrAddUser" style="width:auto;margin:0;padding:6px 26px 6px 8px;font-size:13px;">${free.map(a => `<option>${_escf(a)}</option>`).join('')}</select><button class="btn btn-ghost btn-sm" onclick="_hrEdit=document.getElementById('hrAddUser').value;renderHrPage(document.getElementById('mainContent'))">＋ 加入打卡名單</button></div>` : ''}
     ${ed ? `<div class="ev-form" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);">
       <div><label>帳號</label><input class="inp" value="${_escf(ed.username)}" disabled></div>
@@ -8144,13 +8148,14 @@ function renderHrPage(mc) {
       <div><label>午休結束</label><input class="inp" type="time" id="hrELe" value="${_escf(ed.lunchEnd)}"></div>
       <div><label>遲到寬限（分鐘）</label><input class="inp" type="number" id="hrEGrace" value="${_escf(ed.graceMin)}"></div>
       <div><label>打卡時選公司（同時做兩家公司的事）</label><select class="inp" id="hrEMulti"><option value="0">否</option><option value="1"${ed.multiCompany ? ' selected' : ''}>是</option></select></div>
+      <div><label>系統上線前、本期已休的特休（小時）</label><input class="inp" type="number" id="hrEInit" min="0" value="${_escf(ed.annualUsedInit || '')}"></div>
       <div><label>狀態</label><select class="inp" id="hrEStatus"><option>在職</option><option${ed.status === '停用' ? ' selected' : ''}>停用</option></select></div>
       <div style="grid-column:1/-1;display:flex;gap:8px;"><button class="btn btn-primary btn-sm" onclick="hrStaffSave()">儲存</button><button class="btn btn-ghost btn-sm" onclick="_hrEdit='';renderHrPage(document.getElementById('mainContent'))">取消</button></div></div>` : ''}
   </div>`;
 }
 async function hrStaffSave() {
   const g = id => (document.getElementById(id) || {}).value || '';
-  const r = await api({ action: 'hrStaffSave', username: _hrEdit, hireDate: g('hrEHire'), workStart: g('hrEWs'), workEnd: g('hrEWe'), lunchStart: g('hrELs'), lunchEnd: g('hrELe'), graceMin: g('hrEGrace'), multiCompany: g('hrEMulti'), status: g('hrEStatus') });
+  const r = await api({ action: 'hrStaffSave', username: _hrEdit, hireDate: g('hrEHire'), workStart: g('hrEWs'), workEnd: g('hrEWe'), lunchStart: g('hrELs'), lunchEnd: g('hrELe'), graceMin: g('hrEGrace'), multiCompany: g('hrEMulti'), status: g('hrEStatus'), annualUsedInit: g('hrEInit') });
   if (!r.ok) { toast('❌ ' + (r.error || '儲存失敗'), 4000); return; }
   toast('✅ 已儲存 ' + _hrEdit); _hrEdit = ''; _hrMe = null; hrBoardLoad();
 }
@@ -8168,6 +8173,121 @@ async function hrSaveRadius() {
   const r = await api({ action: 'hrSiteSet', radius: (document.getElementById('hrRadius') || {}).value || '' });
   if (!r.ok) { toast('❌ ' + (r.error || '設定失敗'), 4000); return; }
   toast('✅ 半徑已更新'); hrBoardLoad();
+}
+
+// ── v4.24（後端 v33）：請假／加班／漏打卡補登申請與審核、特休餘額、月表匯出、登入後未打卡提醒 ──
+const _hrMc = () => document.getElementById('mainContent');
+const _hrStBadge = s => `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;white-space:nowrap;background:${s === '核准' ? '#e3f1e5' : (s === '待審' ? '#fdf0d3' : '#eee')};color:${s === '核准' ? '#1f6b34' : (s === '待審' ? '#8a5a00' : (s === '退回' ? '#b3261e' : '#666'))};">${_escf(s)}</span>`;
+function _hrReqText(x) {
+  const md = d => String(d || '').slice(5);
+  if (x.type === '請假') return `${x.leaveKind} ${md(x.dateFrom)} ${x.timeFrom}〜${x.dateTo !== x.dateFrom ? md(x.dateTo) + ' ' : ''}${x.timeTo}（${x.hours} 小時）`;
+  if (x.type === '加班') return `加班 ${md(x.dateFrom)} ${x.timeFrom}〜${x.timeTo}（${x.hours} 小時）｜${x.orderNo ? '訂單 ' + x.orderNo : '非訂單'}｜${x.comp}${x.isRework ? '｜品質事件重工' : ''}`;
+  return `補登${x.fixKind}卡 ${md(x.dateFrom)} ${x.timeFrom}`;
+}
+function _hrReviewCard(list, admin) {
+  if (!list || !list.length) return admin ? '' : '';
+  return `<div class="card" style="margin-bottom:10px;border:1.5px solid #e7c47d;">
+    <div class="card-title">📝 待我審核（${list.length}）</div>
+    ${list.map(x => `<div style="padding:9px 0;border-top:1px solid var(--border);font-size:13.5px;line-height:1.6;">
+      <div><b>${_escf(x.user)}</b>｜${_escf(_hrReqText(x))}${x.overdue ? ' <span style="color:#b3261e;font-weight:600;">⚠ Molly 逾三個工作天未審</span>' : ''}${admin && x.route !== '主公' && !x.overdue ? ` <span style="color:var(--ink3);font-size:12px;">（由 ${_escf(x.route)} 審）</span>` : ''}</div>
+      ${x.reason ? `<div style="color:var(--ink3);font-size:12.5px;">事由：${_escf(x.reason)}</div>` : ''}
+      <div style="display:flex;gap:8px;margin-top:6px;"><button class="btn btn-primary btn-sm" onclick="hrReqDecide('${_escf(x.id)}',1)">核准</button><button class="btn btn-ghost btn-sm" onclick="hrReqDecide('${_escf(x.id)}',0)">退回</button></div></div>`).join('')}
+  </div>`;
+}
+function _hrReqCard() {
+  const q = _hrReq; if (!q) return '';
+  const a = q.annual, f = _hrForm, today = q.today;
+  const btn = (t, label) => `<button class="btn ${f === t ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="hrFormOpen('${t}')">${label}</button>`;
+  let form = '';
+  if (f === '請假') form = `<div class="ev-form" style="margin-top:10px;">
+      <div><label>假別 *</label><select class="inp" id="hrFKind">${q.leaveKinds.map(k => `<option>${_escf(k)}</option>`).join('')}</select></div>
+      <div><label>開始日期 *</label><input class="inp" type="date" id="hrFD1" value="${today}" onchange="document.getElementById('hrFD2').value=this.value;hrLeaveAuto()"></div>
+      <div><label>開始時間 *</label><input class="inp" type="time" id="hrFT1" value="${_escf(_hrMe.me.workStart)}" onchange="hrLeaveAuto()"></div>
+      <div><label>結束日期 *</label><input class="inp" type="date" id="hrFD2" value="${today}" onchange="hrLeaveAuto()"></div>
+      <div><label>結束時間 *</label><input class="inp" type="time" id="hrFT2" value="${_escf(_hrMe.me.workEnd)}" onchange="hrLeaveAuto()"></div>
+      <div><label>時數 *（以 1 小時為單位；跨日請自行確認）</label><input class="inp" type="number" id="hrFHours" min="1" step="1" value="8"></div>
+      <div style="grid-column:1/-1;"><label>事由</label><input class="inp" id="hrFReason"></div>
+      <div style="grid-column:1/-1;"><button class="btn btn-primary btn-sm" onclick="hrReqSubmit()">送出請假單</button></div></div>`;
+  if (f === '加班') form = `<div class="ev-form" style="margin-top:10px;">
+      <div><label>加班日期 *</label><input class="inp" type="date" id="hrFD1" value="${today}"></div>
+      <div><label>開始時間 *</label><input class="inp" type="time" id="hrFT1" value="${_escf(_hrMe.me.workEnd)}"></div>
+      <div><label>結束時間 *</label><input class="inp" type="time" id="hrFT2" value=""></div>
+      <div><label>時數 *（以 0.5 小時為單位）</label><input class="inp" type="number" id="hrFHours" min="0.5" step="0.5" value=""></div>
+      <div><label>為了哪一張訂單 *</label><select class="inp" id="hrFOrder"><option value="">不是為了訂單（要填事由）</option>${(q.orders || []).map(o => `<option value="${_escf(o.no)}">${_escf(o.no + '｜' + o.client)}</option>`).join('')}</select></div>
+      <div><label>領加班費或換補休</label><select class="inp" id="hrFComp"><option>領費</option><option>補休</option></select></div>
+      <div><label>是否因品質事件重工</label><select class="inp" id="hrFRework"><option value="">否</option><option value="1">是</option></select></div>
+      <div style="grid-column:1/-1;"><label>加班事由（不是為了訂單時必填）</label><input class="inp" id="hrFReason" placeholder="例：盤點、設備清潔、活動備料"></div>
+      <div style="grid-column:1/-1;font-size:12px;color:var(--ink3);">訂單加班由主公核准；不是為了訂單的加班由 Molly 審核。一次做兩張訂單請分兩張單填。</div>
+      <div style="grid-column:1/-1;"><button class="btn btn-primary btn-sm" onclick="hrReqSubmit()">送出加班單</button></div></div>`;
+  if (f === '補登') form = `<div class="ev-form" style="margin-top:10px;">
+      <div><label>補哪一種卡 *</label><select class="inp" id="hrFFix"><option>上班</option><option>下班</option></select></div>
+      <div><label>日期 *</label><input class="inp" type="date" id="hrFD1" value="${today}" max="${today}"></div>
+      <div><label>實際時間 *</label><input class="inp" type="time" id="hrFT1" value=""></div>
+      <div style="grid-column:1/-1;"><label>漏打卡的原因 *</label><input class="inp" id="hrFReason"></div>
+      <div style="grid-column:1/-1;"><button class="btn btn-primary btn-sm" onclick="hrReqSubmit()">送出補登申請</button></div></div>`;
+  return `${q.canReview && !_hrIsAdmin() ? _hrReviewCard(q.review, false) : ''}
+  <div class="card" style="margin-bottom:10px;">
+    <div class="card-title">📝 請假・加班・補登</div>
+    ${a ? `<div style="font-size:13px;margin-bottom:8px;">特休：本期 ${a.days} 天（${_escf(a.from)}〜${_escf(a.to)}），已休 ${a.usedHours} 小時，<b>剩 ${a.leftHours} 小時</b></div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">${btn('請假', '🌴 請假')}${btn('加班', '🌙 加班申請')}${btn('補登', '🩹 漏打卡補登')}</div>
+    ${form}
+    ${(q.mine || []).length ? `<div style="margin-top:12px;font-size:12px;color:var(--ink3);">我的申請單</div>${q.mine.slice(0, 12).map(x => `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--border);font-size:13px;line-height:1.5;">
+      <div style="flex:1;">${_escf(_hrReqText(x))}${x.reason ? `<div style="font-size:12px;color:var(--ink3);">${_escf(x.reason)}</div>` : ''}${x.status === '退回' && x.decideNote ? `<div style="font-size:12px;color:#b3261e;">退回原因：${_escf(x.decideNote)}</div>` : ''}${x.status === '待審' ? `<div style="font-size:12px;color:var(--ink3);">等 ${_escf(x.route)} 審核</div>` : ''}</div>
+      ${_hrStBadge(x.status)}${x.status === '待審' ? `<button class="btn btn-ghost btn-sm" onclick="hrReqCancel('${_escf(x.id)}')">取消</button>` : ''}</div>`).join('')}` : ''}
+  </div>`;
+}
+function hrFormOpen(t) { _hrForm = _hrForm === t ? '' : t; renderMePage(_hrMc()); }
+function hrLeaveAuto() {   // 同一天的請假：時數＝起訖相減、扣掉午休重疊、無條件進位到整數小時
+  const g = id => (document.getElementById(id) || {}).value || '', mm = t => { const m = String(t).match(/^(\d{2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : NaN; };
+  if (g('hrFD1') !== g('hrFD2')) return;
+  const s = mm(g('hrFT1')), e = mm(g('hrFT2')), ls = mm(_hrMe.me.lunchStart), le = mm(_hrMe.me.lunchEnd);
+  if (!(e > s)) return;
+  let m = e - s; if (isFinite(ls) && isFinite(le)) m -= Math.max(0, Math.min(e, le) - Math.max(s, ls));
+  const el = document.getElementById('hrFHours'); if (el) el.value = Math.max(1, Math.ceil(m / 60));
+}
+async function hrReqSubmit() {
+  const g = id => (document.getElementById(id) || {}).value || '';
+  const send = { action: 'hrReqSave', type: _hrForm, dateFrom: g('hrFD1'), timeFrom: g('hrFT1'), reason: g('hrFReason').trim() };
+  if (_hrForm === '請假') Object.assign(send, { leaveKind: g('hrFKind'), dateTo: g('hrFD2'), timeTo: g('hrFT2'), hours: g('hrFHours') });
+  if (_hrForm === '加班') Object.assign(send, { timeTo: g('hrFT2'), hours: g('hrFHours'), orderNo: g('hrFOrder'), comp: g('hrFComp'), isRework: g('hrFRework') });
+  if (_hrForm === '補登') Object.assign(send, { fixKind: g('hrFFix') });
+  const r = await api(send);
+  if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || '送出失敗'), 4500); return; }
+  toast(`✅ 已送出，等 ${r.route} 審核`, 3500); _hrForm = ''; hrMeLoad();
+}
+async function hrReqDecide(id, pass) {
+  let note = '';
+  if (!pass) { note = prompt('退回原因（必填）：', ''); if (!note || !note.trim()) return; note = note.trim(); }
+  const r = await api({ action: 'hrReqDecide', id, approve: pass ? '1' : '0', note });
+  if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || '審核失敗'), 4500); return; }
+  toast(pass ? '✅ 已核准' : '已退回'); _hrMe = null;
+  if (curTab === 'hr') hrBoardLoad(); else hrMeLoad();
+}
+async function hrReqCancel(id) {
+  if (!confirm('取消這張申請單？')) return;
+  const r = await api({ action: 'hrReqCancel', id });
+  if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || '取消失敗'), 4000); return; }
+  toast('已取消'); hrMeLoad();
+}
+function hrExportCsv() {
+  const b = _hrBoard; if (!b) return;
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['同仁', '日期', '上班', '下班', '工時(分)', '遲到(分)', '早退(分)', '驗證', '請假', '加班(小時)', '公司', '備註']];
+  (b.staff || []).forEach(s => (s.days || []).forEach(d => rows.push([s.name || s.username, d.date, d.inTs, d.outTs, d.workMin, d.late || '', d.early || '', d.verify, d.leave, d.otHours || '', d.company, d.flags.join('、')])));
+  rows.push([]); rows.push(['申請單', '同仁', '類型', '內容', '事由', '狀態', '審核人', '審核時間']);
+  (b.requests || []).filter(x => x.dateFrom.slice(0, 7) === b.month).forEach(x => rows.push(['', x.user, x.type, _hrReqText(x), x.reason, x.status, x.decidedBy, x.decidedAt]));
+  const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '南坡萬出勤_' + b.month + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+async function hrRemind() {   // 登入後：在打卡名單內、平日、今天還沒有上班卡 → 提醒一次
+  try {
+    if (!curUser || !HR_FRONT_ROLES.includes(curUser.role)) return;
+    const r = await api({ action: 'hrMe' }, true);
+    if (!r || !r.ok || !r.me || r.me.status === '停用' || !r.me.punchRequired) return;
+    const wd = new Date(r.today + 'T00:00:00').getDay();
+    if (wd === 0 || wd === 6) return;
+    if (!(r.todayPunches || []).some(x => x.kind === '上班')) toast('⏰ 今天還沒打上班卡，請到「👤 我的」打卡', 6000);
+  } catch (e) {}
 }
 
 const EV_FRONT_ROLES = ['admin', 'PM', '倉管', '財務', 'user'];   // v4.17 全員（內部同仁）；成本頁仍只有 admin
