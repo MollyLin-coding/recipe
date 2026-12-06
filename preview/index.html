@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="南坡萬廠務">
-<meta name="theme-color" content="#5c4422">
+<meta name="theme-color" content="#0e2415">
 <link rel="manifest" href="/recipe/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
@@ -465,6 +465,35 @@ tbody tr:hover td{background:#faf3e8;}
 .ev-tbl th,.ev-tbl td{border-bottom:1px solid var(--border);padding:6px 7px;text-align:left;vertical-align:middle;}.ev-tbl th{font-size:12px;color:var(--ink3);font-weight:600;white-space:nowrap;}
 .ev-tbl .n{text-align:right;font-variant-numeric:tabular-nums;}.ev-tbl tr.ev-cat td{background:var(--gold-lt);font-weight:700;color:var(--gold-dk);}
 .inp.ev-in{width:auto;margin:0;padding:6px 8px;font-size:13.5px;}.inp.ev-in.ev-num{width:76px;text-align:right;}
+
+/* THEME-NPW-BEGIN v4.20（主公 2026-12-06）：綠金配色＋台式窗花點綴，與官網呼應（官網實測色：深綠 #0E2415、金 #E7C47D／#B8893A、米 #F6EFDD）。
+   只覆寫顏色與裝飾，不動版面與功能；整段刪除即還原。變數名沿用舊名：--gold-dk 現在是主色深綠。 */
+:root{
+  --bg:#f6f1e4;--border:#e2d8c0;
+  --gold:#b8893a;--gold-lt:#f3ead2;--gold-dk:#17402b;
+  --npw-green:#0e2415;--npw-green-2:#1f4d36;--npw-gold:#e7c47d;--npw-gold-2:#b8893a;
+}
+/* 頂欄：深綠底＋金字，右側淡淡的窗花，下緣一條金線 */
+#topbar{background-color:var(--npw-green);background-image:linear-gradient(90deg,var(--npw-green) 0%,var(--npw-green) 38%,rgba(14,36,21,.72) 100%),url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22 viewBox=%220 0 48 48%22 fill=%22none%22 stroke=%22%23E7C47D%22 stroke-width=%221.4%22%3E%3Ccircle cx=%220%22 cy=%220%22 r=%2224%22/%3E%3Ccircle cx=%2248%22 cy=%220%22 r=%2224%22/%3E%3Ccircle cx=%220%22 cy=%2248%22 r=%2224%22/%3E%3Ccircle cx=%2248%22 cy=%2248%22 r=%2224%22/%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%225%22/%3E%3Cpath d=%22M24 14 L34 24 L24 34 L14 24 Z%22/%3E%3C/svg%3E");background-size:auto,32px 32px;background-position:0 0,right center;border-bottom:2px solid var(--npw-gold-2);}
+#topbar .topbar-title{color:var(--npw-gold);letter-spacing:.04em;}
+#topbar .btn{border-color:rgba(231,196,125,.55)!important;color:var(--npw-gold)!important;}
+/* 內容區：米色底上極淡的窗花，只在卡片之間的留白看得到 */
+#mainContent{background-color:var(--bg);background-image:linear-gradient(rgba(246,241,228,.93),rgba(246,241,228,.93)),url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22 viewBox=%220 0 48 48%22 fill=%22none%22 stroke=%22%23B8893A%22 stroke-width=%221%22%3E%3Ccircle cx=%220%22 cy=%220%22 r=%2224%22/%3E%3Ccircle cx=%2248%22 cy=%220%22 r=%2224%22/%3E%3Ccircle cx=%220%22 cy=%2248%22 r=%2224%22/%3E%3Ccircle cx=%2248%22 cy=%2248%22 r=%2224%22/%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%225%22/%3E%3Cpath d=%22M24 14 L34 24 L24 34 L14 24 Z%22/%3E%3C/svg%3E");background-size:auto,48px 48px;}
+/* 卡片：標題左側一小段金線 */
+.card{border-color:var(--border);}
+.card-title{color:var(--gold-dk);border-left:3px solid var(--npw-gold-2);padding-left:8px;}
+/* 按鈕：主按鈕深綠底金字，滑過變亮一階的綠 */
+.btn-primary{background:var(--gold-dk);color:#fbf3dc;box-shadow:inset 0 0 0 1px rgba(231,196,125,.45);}
+.btn-primary:hover{background:var(--npw-green-2);}
+/* 底部導覽：選中的分頁深綠字、金色上緣 */
+#navbar{border-top:2px solid var(--npw-gold-2);}
+.nav-tab.active{color:var(--gold-dk);border-top-color:var(--npw-gold-2);background:var(--gold-lt);font-weight:600;}
+/* 登入頁：整面淡窗花，登入卡上緣一條綠金雙線 */
+#loginWrap{background-color:var(--bg);background-image:linear-gradient(rgba(246,241,228,.86),rgba(246,241,228,.86)),url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22 viewBox=%220 0 48 48%22 fill=%22none%22 stroke=%22%23B8893A%22 stroke-width=%221%22%3E%3Ccircle cx=%220%22 cy=%220%22 r=%2224%22/%3E%3Ccircle cx=%2248%22 cy=%220%22 r=%2224%22/%3E%3Ccircle cx=%220%22 cy=%2248%22 r=%2224%22/%3E%3Ccircle cx=%2248%22 cy=%2248%22 r=%2224%22/%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%225%22/%3E%3Cpath d=%22M24 14 L34 24 L24 34 L14 24 Z%22/%3E%3C/svg%3E");background-size:auto,48px 48px;}
+.login-card{border-top:4px solid var(--npw-green);box-shadow:0 -2px 0 var(--npw-gold-2) inset,var(--sh);}
+.modal-title{color:var(--gold-dk);}
+.busy-spin{border-top-color:var(--npw-green-2);}
+/* THEME-NPW-END */
 </style>
 </head>
 <body>
