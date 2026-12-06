@@ -4,8 +4,8 @@
   "start_url": "/recipe/index.html",
   "scope": "/recipe/",
   "display": "standalone",
-  "background_color": "#f7f4ee",
-  "theme_color": "#5c4422",
+  "background_color": "#f6f1e4",
+  "theme_color": "#0e2415",
   "icons": [
     { "src": "/recipe/knb_head.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
