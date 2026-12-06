@@ -595,7 +595,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.24';
+const APP_VERSION='v4.25';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -659,7 +659,7 @@ document.addEventListener('wheel', function (e) {
 let _sessExpiredShown = false;
 // v3.33 寫入處理中遮罩（計數器＋延遲顯示，多個寫入重疊也只有一層）
 let _busyN = 0, _busyTimer = null;
-const BUSY_READ_RE = /^(get|bootstrap|login|checkUser|consignMe|consignDealers|consignPrices|consignOverview|consignAlerts|consignLedger|consignStatements|consignDaily|consignRestockList|perfGet|mtgList|mtgGet|expList|fixedGet|poInit|poList|evList|hrMe|hrBoard|hrReqList)/;   // v4.04 +poInit/poList   // v3.39 +perfGet；v3.40 +expList/fixedGet
+const BUSY_READ_RE = /^(get|bootstrap|login|checkUser|consignMe|consignDealers|consignPrices|consignOverview|consignAlerts|consignLedger|consignStatements|consignDaily|consignRestockList|perfGet|mtgList|mtgGet|expList|fixedGet|poInit|poList|evList|hrMe|hrBoard|hrReqList|orderQuoteMissing)/;   // v4.04 +poInit/poList   // v3.39 +perfGet；v3.40 +expList/fixedGet
 function _busyEl() {
   let el = document.getElementById('busyOverlay');
   if (!el) { el = document.createElement('div'); el.id = 'busyOverlay'; el.innerHTML = '<div class="busy-box"><div class="busy-spin"></div><div id="busyMsg">系統處理中，請稍候…</div></div>'; document.body.appendChild(el); }
@@ -936,6 +936,7 @@ async function _bootApp(username, role) {
   }
   showStockAlerts(window._bootStockAlerts);
   hrRemind();   // v4.24 今天還沒打上班卡的提醒
+  orderQuoteRemind();   // v4.25 代工訂單漏填報價單號的警示
   showShipDateAlerts(window._bootOrders);   // v3.14.4 與訂單列表共用同一份，不再重複打 getOrders
   _consignApplyBoot(_b);                    // v3.28 經銷商設定快取＋結帳日到期提醒（一天一次）
   showStockNotices(_b && _b.stockNotices);   // v4.09 庫存異動通知（後端只給名單內的人帶這包）
@@ -3710,6 +3711,7 @@ function showOrderDetail(orderNo) {
     ${row('實際出貨日', o.shipDateConfirmed ? (o.actualDeliveryDate || '—') : (o.actualDeliveryDate || '—') + '（待確認）')}
     ${row('PM', o.pm || '—')}
     ${row('Lot批號', o.lot || '—')}
+    ${(o.orderType === TYPE_OEM || o.qsQuoteNo) ? row('報價單號', `<span id="od_quote_${o.orderNo}">${_escf(o.qsQuoteNo || '—')}</span>` + ((o.orderType === TYPE_OEM && (!o.qsQuoteNo || isAdmin) && !isFbViewer()) ? ` <a href="javascript:void(0)" style="margin-left:8px;" onclick="orderQuoteEdit('${o.orderNo}', document.getElementById('od_quote_${o.orderNo}').textContent === '—' ? '' : document.getElementById('od_quote_${o.orderNo}').textContent)">${o.qsQuoteNo ? '更正' : '補填'}</a>` : '')) : ''}
     <div style="margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">酒款明細（共 ${(o.items || []).length} 款）</div>
     ${items}
     ${moneyHtml}
@@ -4050,7 +4052,7 @@ function showOrderModal(edit) {
     <div class="form-row">
       <div class="fg"><label>PM</label><input class="inp" id="om_pm" value="${isEdit ? (edit.pm || '') : ((curUser && curUser.username) || '')}" style="margin:0;"></div>
       <div class="fg"><label>Lot批號（選填）</label><input class="inp" id="om_lot" type="text" inputmode="numeric" value="${isEdit ? (edit.lot || '') : ''}" ${isEdit ? 'data-user-edited="1"' : ''} oninput="this.dataset.userEdited='1'" placeholder="純數字，可留空（同客戶自動遞增）" style="margin:0;"></div>
-      <div class="fg"><label>建單人員</label><select class="inp" id="om_creator" style="margin:0;">${creatorOpts}</select></div>
+      <div class="fg"><label>建單人員</label><select class="inp" id="om_creator" style="margin:0;">${creatorOpts}</select></div>${isEdit ? '' : '<div class="fg"><label>報價單號（代工訂單請填，可先留空）</label><input class="inp" id="om_quote" type="text" placeholder="例：20261206-01" style="margin:0;"></div>'}
     </div>
     <div style="margin:4px 0 6px;font-size:13px;font-weight:600;color:var(--gold-dk);">酒款明細（已 key <span id="olineCount">0</span> 款）</div>
     <div id="orderItemLines"></div>
@@ -4152,6 +4154,8 @@ function showOrderModal(edit) {
     if (lot && !/^\d+$/.test(lot)) { toast('Lot批號需為純數字（可留空）'); return; }
     if ((document.getElementById('om_type') || {}).value === TYPE_CONSIGN_UI && !isConsignDealer(client)) { toast('「' + client + '」不是啟用中的寄售經銷商，請先至「經銷商寄售」新增或啟用', 4500); return; }   // v3.39
     // v3.3.1 主公拍板：庫存出貨建單不再硬擋超量（保留 checkShipStockWarn 紅字警示；實際出貨前會補庫存，shipOrder 確認出貨仍擋負）
+    const _omQ = isEdit ? '' : ((document.getElementById('om_quote') || {}).value || '').trim();   // v4.25 報價單號（可留空；漏填每次登入提醒）
+    if (_omQ && !/^\d{8}-\d{2,3}$/.test(_omQ)) { toast('報價單號格式不對，應該像 20261206-01（也可以先留空，之後再補）', 4500); return; }
     const res = await api({
       action: isEdit ? 'updateOrder' : 'createOrder',
       ...(isEdit ? { orderNo: edit.orderNo, user: (curUser && curUser.username) || '' } : {}),
@@ -4164,6 +4168,7 @@ function showOrderModal(edit) {
       orderCreator: (document.getElementById('om_creator') || {}).value || '',
       ...(_isConsignForm() ? _blankFinanceFields() : collectFinanceFields()), ...collectDeliveryFields()   // v3.28 寄售單金流一律空白
     });
+    if (res.ok && _omQ) { const rq = await api({ action: 'orderQuoteSet', orderNo: res.orderNo, quoteNo: _omQ }, true); if (!rq || !rq.ok) reqWarn('訂單已建立，但報價單號沒有寫入', _escf((rq && rq.error) || '未知錯誤') + '<br>訂單 ' + _escf(res.orderNo) + ' 已經建好，請到訂單詳情補填報價單號。'); }
     if (res.ok) { if (!isEdit) orderDraftClear(); toast(isEdit ? ('訂單已更新 ' + edit.orderNo) : ('已建立訂單 ' + res.orderNo)); modal.remove(); loadOrderMgmt(); if (isFinanceUser()) loadFinanceSummary(); }
     else if (res.error !== 'SESSION_EXPIRED') {
       // v3.77 B2（主公 10/26 核可）：失敗改紅色阻斷視窗（原本只閃 2.2 秒 toast、又被遮罩蓋住＝看不到原因）；表單保留。逾時走 forceLogin，不另開視窗。
@@ -8287,6 +8292,43 @@ async function hrRemind() {   // 登入後：在打卡名單內、平日、今�
     const wd = new Date(r.today + 'T00:00:00').getDay();
     if (wd === 0 || wd === 6) return;
     if (!(r.todayPunches || []).some(x => x.kind === '上班')) toast('⏰ 今天還沒打上班卡，請到「👤 我的」打卡', 6000);
+  } catch (e) {}
+}
+
+// ── v4.25（後端 v34）：代工訂單綁報價單——建單可先留空，漏填的每次登入跳警示（建單人、該單 PM、主公）──
+async function orderQuoteSave(orderNo, quoteNo) {
+  quoteNo = String(quoteNo || '').trim();
+  if (!/^\d{8}-\d{2,3}$/.test(quoteNo)) { toast('報價單號格式不對，應該像 20261206-01', 4500); return false; }
+  const r = await api({ action: 'orderQuoteSet', orderNo, quoteNo });
+  if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || '寫入失敗'), 5000); return false; }
+  const o = (window._mgmtOrders || []).find(x => x.orderNo === orderNo); if (o) o.qsQuoteNo = quoteNo;
+  toast('✅ ' + orderNo + ' 已對應報價單 ' + quoteNo, 3500);
+  return true;
+}
+async function orderQuoteEdit(orderNo, cur) {
+  const v = prompt((cur ? '更正' : '補填') + '訂單 ' + orderNo + ' 的報價單號（例：20261206-01）：', cur || '');
+  if (v == null || !v.trim() || v.trim() === cur) return;
+  if (await orderQuoteSave(orderNo, v)) { const el = document.getElementById('od_quote_' + orderNo); if (el) el.textContent = v.trim(); }
+}
+async function orderQuoteRowSave(orderNo) {
+  const inp = document.getElementById('oq_in_' + orderNo); if (!inp) return;
+  if (!(await orderQuoteSave(orderNo, inp.value))) return;
+  const row = document.getElementById('oq_row_' + orderNo); if (row) row.remove();
+  if (!document.querySelector('#oqList [id^="oq_row_"]')) { const m = document.getElementById('oqList'); if (m) m.closest('.modal-bg').remove(); }
+}
+async function orderQuoteRemind() {
+  try {
+    if (!curUser || !HR_FRONT_ROLES.includes(curUser.role)) return;
+    const r = await api({ action: 'orderQuoteMissing' }, true);
+    if (!r || !r.ok || !(r.list || []).length) return;
+    const old = document.getElementById('oqList'); if (old) old.closest('.modal-bg').remove();
+    makeModal(`<div class="modal-title" style="color:var(--red);">⚠ 有 ${r.list.length} 張代工訂單還沒填報價單號</div>
+      <div style="font-size:13px;line-height:1.7;padding:8px 10px;background:#fbeaea;border:1px solid #f0c0c0;border-radius:8px;">代工訂單都要對應一張報價單，金額與訂金尾款才會和報價單一致。請在下面補上單號；還沒有報價單的，請先請 Molly 開單。沒補之前，每次登入都會出現這個提醒。</div>
+      <div id="oqList" style="margin-top:10px;">${r.list.map(o => `<div id="oq_row_${_escf(o.orderNo)}" style="padding:9px 0;border-top:1px solid var(--border);font-size:13px;line-height:1.6;">
+        <div><b>${_escf(o.orderNo)}</b>｜${_escf(clientLabel(o.client))}${o.lot ? '｜Lot ' + _escf(o.lot) : ''}</div>
+        <div style="font-size:12px;color:var(--ink3);">PM ${_escf(o.pm || '—')}｜建單 ${_escf(o.creator || '—')}${o.deliveryDate ? '｜出貨 ' + _escf(o.deliveryDate) : ''}</div>
+        <div style="display:flex;gap:8px;margin-top:5px;"><input class="inp" id="oq_in_${_escf(o.orderNo)}" placeholder="例：20261206-01" style="margin:0;padding:7px 10px;font-size:14px;flex:1;"><button class="btn btn-primary btn-sm" onclick="orderQuoteRowSave('${_escf(o.orderNo)}')">儲存</button></div></div>`).join('')}</div>
+      <div class="fe" style="margin-top:12px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">稍後再補</button></div>`, { locked: true });
   } catch (e) {}
 }
 
