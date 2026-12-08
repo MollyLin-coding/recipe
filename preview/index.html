@@ -595,7 +595,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.26';
+const APP_VERSION='v4.27';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3192,6 +3192,8 @@ const ORDER_TYPES = [TYPE_OEM_CUSTOM_UI, TYPE_OEM_RELABEL_UI, '南坡萬自有�
 const TYPE_NO_FINANCE = '南坡萬自有酒款投產單，無金流'; // 投產單：建單隱藏金流＋配送區塊
 function _isShipType(t) { return t === TYPE_SHIP || t === TYPE_SHIP_OLD || t === TYPE_CONSIGN_UI; }   // v3.39 表單偽類型視同出貨單
 function _isOwnStockOutType(t) { return _isShipType(t) || t === TYPE_SAMPLE; } // 出貨/樣品：皆出自有成品庫存（比對庫存、帶自有全酒款、不佔玻璃瓶）
+function _isProdDone(o) { return !!o && o.orderType === TYPE_NO_FINANCE && o.status === '已完成'; }   // v4.27 已完成投產的自有品牌投產單
+const PROD_DONE_LABEL = '此單已完成投產';
 function _isNoFinanceType(t) { return t === TYPE_NO_FINANCE || t === TYPE_SAMPLE; } // 無金流型：投產單＋樣品
 // 各類型的客戶名稱選單：[資料鍵(存訂單B欄), 顯示文字]；未列類型＝沿用完整客戶清單（樣品未列＝全客戶＋可自行輸入新試飲對象）
 const TYPE_CLIENTS = {
@@ -3599,10 +3601,10 @@ function renderMonthOrders(orders) {
       if (rcSt.done) return `<button class="btn btn-sm" style="${common}border:1px solid var(--green);background:#e8f2ea;color:var(--green);font-weight:600;" onclick="event.stopPropagation();rcShowHistoryByNo('${o.orderNo}',${i})">✔ ${nm}（已完成）</button>`;
       return `<button class="btn btn-sm" style="${common}border:1px solid var(--yellow);background:#faf0dc;color:var(--yellow);font-weight:600;" onclick="event.stopPropagation();rcShowHistoryByNo('${o.orderNo}',${i})">📋 ${nm}（進行中）</button>`;
     }).join('') + accBtnsFor(o) + qcBtnsFor(o) + tsBtnHtml(o) : '';   // v3.80 🔬 出貨品管鈕   // v3.83 🥃 基酒品評鈕
-    return `<div onclick="showOrderDetail('${o.orderNo}')" style="cursor:pointer;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:var(--card);">
+    return `<div onclick="showOrderDetail('${o.orderNo}')" style="cursor:pointer;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:${_isProdDone(o) ? '#e3f3e6' : 'var(--card)'};">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="flex:1;min-width:0;">
-        <div style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> <span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${o.orderCreator ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
+        <div style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${o.orderCreator ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
         <div style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
         ${shipLine}
         ${o.orderNote ? `<div style="font-size:11px;margin-top:2px;color:var(--gold-dk);font-weight:600;">📝 客戶備註：${_escf(o.orderNote)}</div>` : ''}
@@ -3610,7 +3612,7 @@ function renderMonthOrders(orders) {
       </div>
       <div style="text-align:right;flex:0 0 auto;">
         <div style="font-size:12px;font-weight:600;">${o.deliveryDate || '—'}</div>
-        <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${o.status || '製作中'}</span>
+        <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span>
       </div>
       </div>
       ${rcBtns ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);" onclick="event.stopPropagation()">${rcBtns}</div>` : ''}
@@ -3705,8 +3707,8 @@ function showOrderDetail(orderNo) {
     ${row('公司統編', o.taxId || '—')}
     ${row('發票/驗收單', (o.invoiceSent ? '✅ 已隨貨寄出' : '—') + (o.invoiceLast5 ? '｜發票後五碼 ' + o.invoiceLast5 : ''))}`;
   makeModal(`
-    <div class="modal-title">📦 ${o.orderNo}</div>
-    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">${clientLabel(o.client)}${o.orderType ? (' · ' + o.orderType) : ''} <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${o.status || '製作中'}</span></div>
+    <div class="modal-title">📦 ${o.orderNo}${_isProdDone(o) ? ` <span style="color:var(--green);font-size:14px;">✅ ${PROD_DONE_LABEL}</span>` : ''}</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">${clientLabel(o.client)}${o.orderType ? (' · ' + o.orderType) : ''} <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span></div>
     ${row('表訂出貨日', o.deliveryDate || '—')}
     ${row('實際出貨日', o.shipDateConfirmed ? (o.actualDeliveryDate || '—') : (o.actualDeliveryDate || '—') + '（待確認）')}
     ${row('PM', o.pm || '—')}
@@ -3727,7 +3729,7 @@ function showOrderDetail(orderNo) {
       ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:#c0392b;border:1px solid #e74c3c;" onclick="deleteOrderFromDetail('${o.orderNo}')">🗑 刪除訂單</button>` : ''}
       ${isAdmin ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showDeliveryModal('${o.orderNo}')">🚚 編輯配送</button>` : ''}
       ${(isAdmin && !isConsignOrder(o)) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showFinanceModal(${idx})">💰 金流</button>` : ''}
-      ${((canAct || isPM()) && o.orderType !== TYPE_CONSIGN_SETTLE) ? `<button class="btn btn-sm" style="background:var(--green);color:#fff;border:1px solid var(--green);font-weight:700;" onclick="this.closest('.modal-bg').remove();showShipModal(${idx})">🚚 實際出貨紀錄（可分批出貨）</button>` : ''}   <!-- v3.76 PM 也可登記出貨（後端 addShipment 同步開放；刪除仍 admin） -->
+      ${((canAct || isPM()) && o.orderType !== TYPE_CONSIGN_SETTLE && !_isProdDone(o)) ? `<button class="btn btn-sm" style="background:var(--green);color:#fff;border:1px solid var(--green);font-weight:700;" onclick="this.closest('.modal-bg').remove();showShipModal(${idx})">🚚 實際出貨紀錄（可分批出貨）</button>` : ''}   <!-- v3.76 PM 也可登記出貨（後端 addShipment 同步開放；刪除仍 admin） -->
       ${isConsignOrder(o) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();switchTab('consign')">🤝 經銷商寄售統計</button>` : ''}
       <button class="btn btn-primary btn-sm" onclick="this.closest('.modal-bg').remove()">關閉</button>
     </div>`);
