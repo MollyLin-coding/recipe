@@ -595,7 +595,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.27';
+const APP_VERSION='v4.28';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3678,7 +3678,7 @@ function showOrderDetail(orderNo) {
   const items = (o.items || []).map((it, i) =>
     `<div style="display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:6px;margin-top:4px;font-size:12px;">
       <span style="color:var(--gold-dk);font-weight:700;">${i + 1}.</span>
-      <span style="flex:1;">${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${it.shipped != null ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} 瓶${(+it.remainStock || 0) > 0 ? ('・寄倉 ' + (+it.remainStock || 0) + ' 瓶') : '・已出清'}</div>` : ''}</span>
+      <span style="flex:1;">${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${(it.shipped != null && !_isProdDone(o)) ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} 瓶${(+it.remainStock || 0) > 0 ? ('・寄倉 ' + (+it.remainStock || 0) + ' 瓶') : '・已出清'}</div>` : ''}</span>
       <span class="badge ${it.status === '完成' ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${it.status || '待製作'}</span>
       ${_isOwnStockOutType(o.orderType) ? '' : `<button class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px;" onclick="rcShowHistory(${idx},${i})">📋 Run Card</button>`}
       ${accMatch(o, it) && accCanUse() ? `<button class="btn btn-sm" style="padding:3px 7px;font-size:11px;border:1px solid #7a4f9b;background:#f3ecf8;color:#7a4f9b;font-weight:600;" onclick="accOpen('${o.orderNo}',${i})">🧮 酸度補正試算</button>` : ''}
@@ -3718,7 +3718,7 @@ function showOrderDetail(orderNo) {
     ${items}
     ${moneyHtml}
     ${dlvHtml}
-    ${o.orderType === TYPE_CONSIGN_SETTLE ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（寄倉分批出貨）</div>
+    ${(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o)) ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（寄倉分批出貨）</div>
     <div id="shipRecArea" style="font-size:11px;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div>`}
     <div style="margin:10px 0 2px;">
       <button class="btn btn-ghost btn-sm" id="ordHistBtn" style="font-size:12px;" onclick="toggleOrderHistory('${o.orderNo}')">📜 查看訂單歷史修改紀錄</button>
