@@ -595,7 +595,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.25';
+const APP_VERSION='v4.26';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4851,8 +4851,100 @@ function selectLoginUser(btn) {
 // 入口①酒譜頁「生成run card」②訂單詳情各酒款「📋 Run Card」歷史
 // 一張訂單多酒款＝每酒款一張卡；同酒款多次生產＝多張卡（歷史）
 // ════════════════════════════════════════════════
-const RC_STATIONS_DEFAULT = ['調和','反光目檢','填充','3抽1目檢','鎖瓶','背光目檢','巴殺','貼標','防漏測試','裝箱'];
+const RC_STATIONS_DEFAULT = ['調和','反光目檢','填充','鎖瓶','背光目檢','巴殺','貼標','防漏測試','裝箱'];   // v4.26 取消「3抽1目檢」
 let rcState = null;
+// ── v4.26（2026-12-08 主公指示）Run Card 站點五項 ──
+// ① 取消「3抽1目檢」站：新卡不再帶；舊卡該站資料保留但不顯示、不列印。
+function rcHiddenSta(s){ return !!s && s.type!=='final' && String(s.name||'').replace(/\s/g,'')==='3抽1目檢'; }
+// ② 從「填充」站起（最終統計站除外）每站多「進站瓶數」「出站瓶數」。
+function rcFillIdx(st){ const a=(st&&st.stations)||[]; for(let i=0;i<a.length;i++){ if(a[i]&&a[i].type!=='final'&&String(a[i].name||'').indexOf('填充')>=0) return i; } return -1; }
+function rcHasQty(st,i){ const s=st.stations[i], f=rcFillIdx(st); return !!s && s.type!=='final' && !rcHiddenSta(s) && f>=0 && i>=f; }
+// ③ 巴殺站預設溫度：一律 68°C，只有「泰奶烏龍蘭姆酒」64°C；欄位可手改。尚未完成的站才帶預設（舊卡已完成的不補寫）。
+function rcIsPast(s){ return !!s && s.type!=='final' && String(s.name||'').indexOf('巴殺')>=0; }
+function rcPastDefault(st){ return String((st&&st.product)||'').indexOf('泰奶烏龍蘭姆')>=0 ? 64 : 68; }
+function rcPastApply(st){
+  if(!st||!Array.isArray(st.stations)) return;
+  const d=rcPastDefault(st);
+  st.stations.forEach(function(s){
+    if(!rcIsPast(s)) return;
+    const empty=(s.temp==null||String(s.temp).trim()==='');
+    if((empty&&!s.done&&s.tempAuto!==false)||(s.tempAuto===true&&!s.done)){ s.temp=d; s.tempAuto=true; }
+  });
+}
+// ④ 最終統計站按「完成」→ 問「要入庫多少瓶？」→ 存檔入庫 → 顯示入庫前後庫存。只有自有品牌投產單的卡會入庫（由後端 rcStockInInfo 判定）。
+const _rcElig={};   // 訂單編號 → 這張訂單的卡會不會入庫
+function rcFinalSta(st){ return ((st&&st.stations)||[]).find(function(x){ return x&&x.type==='final'; })||null; }
+function rcStockPending(st){   // 還沒問過入庫瓶數、而且存檔就會入庫
+  const f=rcFinalSta(st);
+  return !!(st&&st.orderNo&&f&&f.done&&!st.autoStockedIn&&(f.stockInQty==null||String(f.stockInQty).trim()==='')&&_rcElig[st.orderNo]!==false);
+}
+// 回傳 'na'（這張卡不入庫，不用問）／'asked'（已填入庫瓶數）／'cancel'（按了取消）／false（資料不足，已提示）
+async function rcStockAsk(){
+  const st=rcState, f=rcFinalSta(st); if(!st||!f) return 'na';
+  if(!st.orderNo||st.autoStockedIn) return 'na';
+  const info=await api({action:'rcStockInInfo',orderNo:st.orderNo,product:String(st.product||'').trim()},true);
+  if(!info||!info.ok){ toast('讀不到成品庫存，請再按一次「完成」'); return false; }
+  _rcElig[st.orderNo]=!!info.eligible;
+  if(!info.eligible) return 'na';
+  const cnt=Math.floor(Number(f.count));
+  if(!(cnt>0)){ toast('請先填「最終產出瓶數」，再按完成'); return false; }
+  return await new Promise(function(resolve){
+    const m=makeModal('<div class="modal-title">📦 成品入庫</div>'
+      +'<div style="font-size:16px;font-weight:700;line-height:1.7;padding:10px 12px;background:#fbf1dc;border:1px solid #e6cf95;border-radius:8px;">請問要入庫多少瓶？</div>'
+      +'<div style="font-size:13px;line-height:1.9;margin-top:8px;">酒款：<b>'+rcEsc(info.item)+'</b><br>最終產出瓶數：<b>'+cnt+'</b> 瓶<br>目前成品庫存：<b>'+info.stock+'</b> 瓶</div>'
+      +'<div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><label style="font-size:13px;font-weight:700;">入庫瓶數</label><input type="number" id="rsa_qty" min="0" step="1" value="'+cnt+'" style="width:110px;padding:6px 8px;font-size:18px;font-weight:700;text-align:right;border:1px solid var(--border);border-radius:6px;"><span style="font-size:13px;">瓶</span></div>'
+      +'<div style="font-size:12px;color:var(--ink3);margin-top:6px;line-height:1.6;">預設帶最終產出瓶數，留樣或不入庫的瓶數請自行扣掉。按「確認入庫」後成品庫存會立刻更新。</div>'
+      +'<div class="fe" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="rsa_ok">✔ 確認入庫</button><button class="btn btn-sm" id="rsa_no">取消</button></div>',{locked:true});
+    const inp=m.querySelector('#rsa_qty'); try{ inp.focus(); inp.select(); }catch(e){}
+    m.querySelector('#rsa_ok').onclick=function(){
+      const raw=String(inp.value).trim(), n=Number(raw);
+      if(raw===''||!(n>=0)||Math.floor(n)!==n){ toast('入庫瓶數請填 0 以上的整數'); return; }
+      if(n>cnt&&!confirm('入庫 '+n+' 瓶比最終產出瓶數 '+cnt+' 瓶還多，確定嗎？')) return;
+      f.stockInQty=n; m.remove(); resolve('asked');
+    };
+    m.querySelector('#rsa_no').onclick=function(){ m.remove(); resolve('cancel'); };
+  });
+}
+async function rcFinalToggle(i,cb){
+  const st=rcState, s=st&&st.stations[i]; if(!s) return;
+  const row=document.getElementById('rcT_'+i);
+  s.done=cb.checked; if(row) row.classList.toggle('fed',cb.checked);
+  if(!cb.checked) return;
+  const r=await rcStockAsk();
+  if(r===false||r==='cancel'){ s.done=false; cb.checked=false; if(row) row.classList.remove('fed'); return; }
+  if(r==='asked') rcSave();
+}
+// 存檔回應的後續：入庫前後數字、投產單自動結單。回傳要接在 toast 後面的字。
+function rcAfterSave(res,st){
+  let tail='';
+  const a=res&&res.autoStockIn;
+  if(a){
+    st.autoStockedIn=a.skipped?{qty:0,skipped:true}:{qty:a.qty,before:a.before,after:a.after};
+    if(a.skipped) tail+=a.zero?'｜這張卡不入庫（入庫瓶數 0）':'｜已手動入庫，這次不再自動入庫';
+    else tail+='｜📦 成品入庫 '+a.item+'×'+a.qty;
+  }
+  const od=res&&res.orderDone;
+  if(od){
+    tail+='｜訂單 '+od.orderNo+' 已完成';
+    const o=(window._mgmtOrders||[]).find(function(x){ return x.orderNo===od.orderNo; });
+    if(o){ o.status='已完成'; (o.items||[]).forEach(function(it){ it.status='完成'; }); }
+  }
+  if((a&&!a.skipped&&a.before!=null)||od){
+    let h='';
+    if(a&&!a.skipped&&a.before!=null) h+='<div class="modal-title">📦 入庫完成</div>'
+      +'<div style="font-size:14px;margin-bottom:6px;">'+rcEsc(a.item)+'</div>'
+      +'<div style="display:flex;gap:8px;align-items:stretch;text-align:center;">'
+      +'<div style="flex:1;padding:10px 6px;border:1px solid var(--border);border-radius:8px;"><div style="font-size:12px;color:var(--ink3);">入庫前</div><div style="font-size:24px;font-weight:800;">'+a.before+'</div><div style="font-size:11px;color:var(--ink3);">瓶</div></div>'
+      +'<div style="flex:1;padding:10px 6px;border:1px solid #e6cf95;background:#fbf1dc;border-radius:8px;"><div style="font-size:12px;color:var(--ink3);">本次入庫</div><div style="font-size:24px;font-weight:800;">+'+a.qty+'</div><div style="font-size:11px;color:var(--ink3);">瓶</div></div>'
+      +'<div style="flex:1;padding:10px 6px;border:2px solid var(--green);background:#e8f2ea;border-radius:8px;"><div style="font-size:12px;color:var(--ink3);">入庫後</div><div style="font-size:24px;font-weight:800;color:var(--green);">'+a.after+'</div><div style="font-size:11px;color:var(--ink3);">瓶</div></div>'
+      +'</div>';
+    if(od) h+='<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--green);background:#e8f2ea;border-radius:8px;font-size:14px;font-weight:700;line-height:1.7;">✅ 訂單 '+rcEsc(od.orderNo)+' 的 Run Card 已全數完成，訂單狀態已改為「已完成」。</div>';
+    h+='<div class="fe" style="margin-top:12px;"><button class="btn btn-primary btn-sm" id="rsd_ok">知道了</button></div>';
+    const m=makeModal(h,{locked:true}); m.querySelector('#rsd_ok').onclick=function(){ m.remove(); };
+    if(a&&!a.skipped) rcRenderBody();   // 最終站補上「已入庫」註記
+  }
+  return tail;
+}
 
 function rcEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
 function rcToday(){ const d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
@@ -4862,7 +4954,7 @@ function rcNewState(){
     totalVol:0, bottles:'', labelFrontOk:false, labelBackOk:false, processNote:'',
     liquids:[], solids:[],
     stations:RC_STATIONS_DEFAULT.map((n,i)=>({no:i+1,name:n,note:'',operator:'',done:false}))
-      .concat([{no:11,name:'統計此酒款之最終產出瓶數',type:'final',count:'',note:'',operator:'',done:false}]) };
+      .concat([{no:RC_STATIONS_DEFAULT.length+1,name:'統計此酒款之最終產出瓶數',type:'final',count:'',note:'',operator:'',done:false}]) };
 }
 // 複合原料子料 → 結構化 subs（成本欄不進 run card）
 function rcSubs(ing){
@@ -5941,7 +6033,11 @@ function rcRenderBody(){
       <input type="text" style="flex:1 1 100%;" value="${rcEsc(g.note||'')}" oninput="rcState.solids[${i}].note=this.value" placeholder="備註（製法）">
     </div>`).join('');
   const opNames=rcOperators();
+  rcPastApply(st);   // v4.26 巴殺站預設溫度
+  let _rcVis=0;
   const sta=st.stations.map((s,i)=>{
+    if(rcHiddenSta(s)) return '';   // v4.26 舊卡的「3抽1目檢」保留資料、不顯示
+    _rcVis++;
     if(!s.operator) s.operator=(curUser&&curUser.username)||'';
     const opList=[''].concat(opNames.slice());
     if(s.operator&&opList.indexOf(s.operator)<0) opList.push(s.operator);
@@ -5949,18 +6045,33 @@ function rcRenderBody(){
     return `
     <div class="rc-station${s.done?' fed':''}" id="rcT_${i}">
       <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;width:100%;">
-        <span class="rc-sno">${i+1}</span>
+        <span class="rc-sno">${_rcVis}</span>
         <input type="text" style="width:96px;" value="${rcEsc(s.name)}" oninput="rcState.stations[${i}].name=this.value" placeholder="站點">
         <select style="width:112px;padding:4px 6px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--ink1);" onchange="rcState.stations[${i}].operator=this.value">${opOpts}</select>
-        <label class="rc-chk"><input type="checkbox" ${s.done?'checked':''} onchange="rcState.stations[${i}].done=this.checked;document.getElementById('rcT_${i}').classList.toggle('fed',this.checked)">完成</label>
+        <label class="rc-chk"><input type="checkbox" ${s.done?'checked':''} onchange="${s.type==='final'?`rcFinalToggle(${i},this)`:`rcState.stations[${i}].done=this.checked;document.getElementById('rcT_${i}').classList.toggle('fed',this.checked)`}">完成</label>
         <button class="del-btn" style="font-size:13px;" onclick="rcState.stations.splice(${i},1);rcRenderBody()">🗑</button>
       </div>
+      ${rcIsPast(s)?`
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;margin-top:4px;padding:6px 8px;background:#fdecea;border:1px solid #f0c0c0;border-radius:6px;">
+        <label style="font-size:12px;font-weight:700;color:#c0392b;">巴殺溫度</label>
+        <input type="number" class="rc-num" style="width:76px;color:#c0392b;font-weight:800;border-color:#c0392b;" value="${s.temp!=null?s.temp:''}" step="0.5" oninput="rcState.stations[${i}].temp=this.value;rcState.stations[${i}].tempAuto=false">
+        <span style="font-size:12px;color:#c0392b;font-weight:700;">°C</span>
+        <span style="font-size:12px;color:#c0392b;font-weight:700;">⚠ 此酒款預設巴殺溫度 ${rcPastDefault(st)}°C（可手改）</span>
+      </div>`:''}
+      ${rcHasQty(st,i)?`
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;margin-top:4px;font-size:12px;">
+        <label style="font-weight:700;color:var(--ink2);">進站瓶數</label>
+        <input type="number" class="rc-num" style="width:76px;" value="${s.inQty!=null?s.inQty:''}" min="0" oninput="rcState.stations[${i}].inQty=this.value"><span>瓶</span>
+        <label style="font-weight:700;color:var(--ink2);margin-left:8px;">出站瓶數</label>
+        <input type="number" class="rc-num" style="width:76px;" value="${s.outQty!=null?s.outQty:''}" min="0" oninput="rcState.stations[${i}].outQty=this.value"><span>瓶</span>
+      </div>`:''}
       ${s.type==='final'?`
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;margin-top:4px;padding:6px 8px;background:var(--gold-lt);border-radius:6px;">
         <label style="font-size:12px;font-weight:700;color:var(--gold-dk);">最終產出瓶數</label>
         <input type="number" class="rc-num" style="width:84px;" value="${s.count!=null?s.count:''}" min="0" oninput="rcState.stations[${i}].count=this.value">
         <span style="font-size:12px;">瓶</span>
         <span style="font-size:11px;color:#c0392b;font-weight:700;">⚠ 提醒 PM：請留一瓶 100ml 自主留樣樣品</span>
+        ${st.autoStockedIn?`<span style="flex:1 1 100%;font-size:12px;font-weight:700;color:var(--green);">${st.autoStockedIn.skipped?'📦 這張卡未自動入庫':('📦 已入庫 '+st.autoStockedIn.qty+' 瓶'+(st.autoStockedIn.before!=null?('（入庫前 '+st.autoStockedIn.before+' → 入庫後 '+st.autoStockedIn.after+'）'):''))}</span>`:''}
       </div>`:''}
       <textarea class="rc-snote" rows="1" style="width:100%;margin-top:4px;padding:4px 6px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--ink1);resize:none;overflow:hidden;line-height:1.5;" oninput="rcState.stations[${i}].note=this.value;this.style.height='auto';this.style.height=this.scrollHeight+'px';" placeholder="備註（可多行，自動展開）">${rcEsc(s.note||'')}</textarea>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;margin-top:6px;font-size:12px;color:var(--ink3);">
@@ -6144,15 +6255,16 @@ function rcPrintHtml(st){
       <td class="c big">${chk(g.fed)}</td><td class="wr">${e(g.note||'')}</td>
     </tr>`).join('')
     :'<tr><td class="c">—</td><td colspan="4" style="color:#888;">（無固體原料）</td></tr>';
-  const sta=st.stations.map((s,i)=>`<tr>
-      <td class="c">${i+1}</td>
-      <td>${e(s.name)}${s.type==='final'?`<div class="finalbox">最終產出瓶數：${s.count!==''&&s.count!=null?e(s.count)+' 瓶':line+' 瓶'}　⚠ 請留一瓶 100ml 自主留樣</div>`:''}</td>
+  rcPastApply(st);
+  const sta=st.stations.map((s,i)=>({s:s,i:i})).filter(x=>!rcHiddenSta(x.s)).map((x,n)=>{ const s=x.s; return `<tr>
+      <td class="c">${n+1}</td>
+      <td>${e(s.name)}${rcIsPast(s)?`<div class="finalbox">巴殺溫度：${s.temp!=null&&String(s.temp).trim()!==''?e(s.temp):line} °C（預設 ${rcPastDefault(st)}°C）</div>`:''}${rcHasQty(st,x.i)?`<div style="margin-top:3px;font-size:11px;">進站 ${s.inQty!=null&&String(s.inQty).trim()!==''?e(s.inQty):line} 瓶　出站 ${s.outQty!=null&&String(s.outQty).trim()!==''?e(s.outQty):line} 瓶</div>`:''}${s.type==='final'?`<div class="finalbox">最終產出瓶數：${s.count!==''&&s.count!=null?e(s.count)+' 瓶':line+' 瓶'}　⚠ 請留一瓶 100ml 自主留樣</div>`:''}</td>
       <td class="c">${e(s.operator||'')||line}</td>
       <td class="c">${e(s.inAt?String(s.inAt).slice(5):'')||line}</td>
       <td class="c">${e(s.outAt?String(s.outAt).slice(5):'')||line}</td>
       <td class="c big">${chk(s.done)}</td>
       <td class="wr">${e(s.note||'')}</td>
-    </tr>`).join('');
+    </tr>`; }).join('');
   const now=rcNowMin(), by=(curUser&&curUser.username)||'';
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>Run Card ${e(st.id||'（未儲存）')}</title>
 <style>
@@ -6222,6 +6334,7 @@ function rcPrint(){
 }
 // v3.8 saveRunCard 參數統一組裝（手動儲存與自動回存共用）
 function _rcPayload(st){
+  rcPastApply(st);   // v4.26 沒開過畫面重繪就改酒款時，巴殺預設溫度仍跟著酒款
   const data={ totalVol:st.totalVol, bottles:st.bottles, labelFrontOk:!!st.labelFrontOk, labelBackOk:!!st.labelBackOk,
     processNote:st.processNote, liquids:st.liquids, solids:st.solids, stations:st.stations,
     printLog:st.printLog||[] }; // v3.11 紙本列印歷史隨卡片 JSON 入庫
@@ -6256,6 +6369,11 @@ async function rcSave(){
     if(g.origPct==null&&((+g.pct||0)>0||(+g.vol||0)>0)) g.origPct=Math.round((+g.pct||0)*10)/10;
     if(g.origName==null&&String(g.name||'').trim()) g.origName=String(g.name).trim();
   });
+  if(rcStockPending(st)){   // v4.26 最終站已完成但還沒問入庫瓶數（例如先勾完成、後補產出瓶數）
+    const _ra=await rcStockAsk();
+    if(_ra==='cancel') toast('還沒確認入庫瓶數，這次沒有儲存');
+    if(_ra===false||_ra==='cancel') return;
+  }
   _rcSaving=true;
   try{
     let res=await api(_rcPayload(st));
@@ -6272,7 +6390,8 @@ async function rcSave(){
       rcDraftClear(); _rcLastSnap=JSON.stringify(rcState);
       _rcSrvSnap=_rcLastSnap; _rcSrvAt=Date.now(); // v3.8 自動回存基準點
       const di=document.getElementById('rcDraftInfo'); if(di) di.textContent='';
-      toast('已儲存 '+st.id+(res.autoStockIn?(res.autoStockIn.skipped?'｜已手動入庫，這次不再自動入庫':('｜📦 成品自動入庫 '+res.autoStockIn.item+'×'+res.autoStockIn.qty)):''));
+      toast('已儲存 '+st.id+rcAfterSave(res,st));
+      _rcLastSnap=JSON.stringify(rcState); _rcSrvSnap=_rcLastSnap;
       ensureRcIndex(true).then(() => { if (window._mgmtOrders) renderMonthOrders(window._mgmtOrders); }); // v2.9.3 新卡即時亮鈕
     } else toast('儲存失敗：'+(res.error||''));
   } finally { _rcSaving=false; }
@@ -6282,11 +6401,13 @@ async function rcSrvAutoSave(snap){
   const st=rcState; if(!st||!st.id||_rcSaving) return;
   if(!String(st.client||'').trim()||!String(st.product||'').trim()) return;
   if(st.liquids.some(g=>rcAnyDev(g)&&!String(g.note||'').trim())) return; // 驗證不過→留給手動儲存提示(自動回存不蓋基準)
+  if(rcStockPending(st)) return; // v4.26 還沒問入庫瓶數→不靜默入庫，留給手動儲存
   _rcSaving=true;
   try{
     const res=await api(_rcPayload(st), true);
     if(res&&res.ok){
       _rcSrvSnap=snap; _rcSrvAt=Date.now(); rcDraftClear(); _rcLastSnap=snap;
+      if(res.autoStockIn||res.orderDone){ rcAfterSave(res,st); ensureRcIndex(true).then(() => { if (window._mgmtOrders) renderMonthOrders(window._mgmtOrders); }); }
       const el=document.getElementById('rcDraftInfo');
       if(el){ const d=new Date(); el.textContent='☁ 已自動儲存 '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
     }
