@@ -595,7 +595,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.28';
+const APP_VERSION='v4.29';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -887,6 +887,7 @@ async function _bootApp(username, role) {
     if (_b.bottles && _b.bottles.ok) { window._bottleOv = _b.bottles.list || []; window._bottleOvAt = Date.now(); }
     if (_b.runCardIndex && _b.runCardIndex.ok) _rcIdxApply(_b.runCardIndex);
     window._bootStockAlerts = (_b.stockAlerts && _b.stockAlerts.ok) ? _b.stockAlerts : null;
+    window._npPast = (_b.pastTemps && _b.pastTemps.ok) ? _b.pastTemps : null;   // v4.29 階段 1：巴殺預設溫度看酒款主檔
   } else {
     // bootstrap 失敗 → 退回舊路徑，開機絕不因新機制而掛掉
     lr = await api({ action: 'getRecipeList' }, true);
@@ -4861,9 +4862,19 @@ function rcHiddenSta(s){ return !!s && s.type!=='final' && String(s.name||'').re
 // ② 從「填充」站起（最終統計站除外）每站多「進站瓶數」「出站瓶數」。
 function rcFillIdx(st){ const a=(st&&st.stations)||[]; for(let i=0;i<a.length;i++){ if(a[i]&&a[i].type!=='final'&&String(a[i].name||'').indexOf('填充')>=0) return i; } return -1; }
 function rcHasQty(st,i){ const s=st.stations[i], f=rcFillIdx(st); return !!s && s.type!=='final' && !rcHiddenSta(s) && f>=0 && i>=f; }
-// ③ 巴殺站預設溫度：一律 68°C，只有「泰奶烏龍蘭姆酒」64°C；欄位可手改。尚未完成的站才帶預設（舊卡已完成的不補寫）。
+// ③ 巴殺站預設溫度：欄位可手改。尚未完成的站才帶預設（舊卡已完成的不補寫）。
+//   v4.29（2026-12-09 階段 1，Kevin 拍板）：改看酒款主檔——三款泰奶（公版、Babyface、Chubby）62°C，其他 68°C。
+//   同名酒先看這張卡的客戶自己的酒（例：昭和浪漫的泰奶是 68°C），找不到才看公版。主檔沒載到時，酒名含「泰奶」給 62°C。
 function rcIsPast(s){ return !!s && s.type!=='final' && String(s.name||'').indexOf('巴殺')>=0; }
-function rcPastDefault(st){ return String((st&&st.product)||'').indexOf('泰奶烏龍蘭姆')>=0 ? 64 : 68; }
+function rcPastDefault(st){
+  const prod=String((st&&st.product)||'').trim(), mp=window._npPast;
+  if(!mp||!Array.isArray(mp.temps)) return prod.indexOf('泰奶')>=0 ? 62 : 68;
+  const cid=(mp.cust&&mp.cust[String((st&&st.client)||'').trim()])||'';
+  let own=null, pub=null;
+  mp.temps.forEach(function(t){ if(t[1]!==prod) return; if(cid&&t[0]===cid) own=t[2]; else if(t[0]==='') pub=t[2]; });
+  if(own!=null) return own;
+  return pub!=null ? pub : (mp.def||68);
+}
 function rcPastApply(st){
   if(!st||!Array.isArray(st.stations)) return;
   const d=rcPastDefault(st);
@@ -6600,7 +6611,7 @@ function consignDealerCard(d, i) {
   const c = d.cfg, k = d.calc, s = d.statement;
   let stBadge, stLine = '';
   if (s && s.status === '已結清') { stBadge = '<span class="badge bg-green">已結清</span>'; stLine = `入帳 ${s.paidDate}・結清人 ${_escf(s.settledBy)}${s.orderNo ? `・認列單 <a href="#" onclick="event.preventDefault();showOrderDetailByNo('${s.orderNo}')" style="color:var(--gold-dk);font-weight:600;">${s.orderNo}</a>` : '・金額 0 未建認列單'}`; }
-  else if (s) { stBadge = '<span class="badge bg-yellow">待結清</span>'; stLine = `對帳單 ${_ntf(s.amount)}（${s.soldQty} 瓶）已產生，等經銷商付款`; }
+  else if (s) { stBadge = '<span class="badge bg-yellow">待結清</span>'; stLine = `對帳單 ${_ntf(s.amount)}（${s.soldQty} 瓶）已產生${s.customerAmount!==''&&s.customerAmount!=null&&s.customerAmount!==s.amount?`，客戶確認金額 ${_ntf(s.customerAmount)}`:''}，等經銷商付款`; }
   else if (d.isDue) { stBadge = '<span class="badge bg-red">⚠ 已到對帳日</span>'; stLine = '尚未產生對帳單'; }
   else { stBadge = '<span class="badge bg-brown">進行中</span>'; stLine = `對帳日 ${k.dueDate}`; }
   const settled = !!(s && s.status === '已結清');
@@ -6798,13 +6809,14 @@ function showConsignSettleModal(i) {
   const d = _consignOv.dealers[i], s = d.statement; if (!s) return;
   const m = makeModal(`
     <div class="modal-title">✅ 登記帳款已結清：${_escf(d.cfg.label)} ${_periodLabel(s.period)}</div>
-    <div class="recipe-meta" style="grid-template-columns:repeat(2,1fr);"><div class="rm"><div class="lb">售出</div><div class="vl">${d.calc.totalSold} 瓶</div></div><div class="rm"><div class="lb">請款金額（以帳本最新數字為準）</div><div class="vl acc">${_ntf(d.calc.totalAmount)}</div></div></div>
+    <div class="recipe-meta" style="grid-template-columns:repeat(2,1fr);"><div class="rm"><div class="lb">售出</div><div class="vl">${d.calc.totalSold} 瓶</div></div><div class="rm"><div class="lb">系統金額（先加總再四捨五入）</div><div class="vl acc">${_ntf(d.calc.totalAmount)}</div></div></div>
+    <div class="form-row"><div class="fg"><label>客戶確認金額（客戶算法不同才填；空白＝用系統金額）</label><input class="inp" id="cs_cust" inputmode="numeric" placeholder="${d.calc.totalAmount}" value="${s.customerAmount!==''&&s.customerAmount!=null?s.customerAmount:''}" style="margin:0;"></div></div>
     <div class="form-row"><div class="fg"><label>款項入帳日</label><input class="inp" id="cs_date" type="date" value="${_localDate()}" max="${_localDate()}" style="margin:0;"></div><div class="fg"><label>備註（選填）</label><input class="inp" id="cs_note" placeholder="例：匯款末五碼" style="margin:0;"></div></div>
-    <div style="font-size:12px;color:var(--ink2);line-height:1.7;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;">結清後系統會：① 對帳單鎖定為「已結清」，該月流水帳不可再改；② 自動在訂單列表建立一張「<b>經銷商寄售月結認列單</b>」（客戶＝${_escf(d.cfg.label)}、明細＝當期實售酒款數量、金額＝${_ntf(d.calc.totalAmount)}、尾款實收日＝入帳日），當月金流總覽與收款率自動更新。</div>
+    <div style="font-size:12px;color:var(--ink2);line-height:1.7;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;">結清後系統會：① 對帳單鎖定為「已結清」，該月流水帳不可再改；② 自動在訂單列表建立一張「<b>經銷商寄售月結認列單</b>」（客戶＝${_escf(d.cfg.label)}、明細＝當期實售酒款數量、金額＝有填客戶確認金額就用它，否則 ${_ntf(d.calc.totalAmount)}、尾款實收日＝入帳日），當月金流總覽與收款率自動更新。</div>
     <div class="fe" style="margin-top:10px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-sm" style="background:var(--green);color:#fff;font-weight:700;" id="cs_sub">✅ 確認已收到款，結清</button></div>`, { locked: true });
   const b = m.querySelector('#cs_sub');
   b.onclick = () => lockRun(b, async () => {
-    const res = await api({ action: 'consignStatementSettle', id: s.id, paidDate: m.querySelector('#cs_date').value, note: m.querySelector('#cs_note').value, pm: (curUser && curUser.username) || 'Molly' });
+    const res = await api({ action: 'consignStatementSettle', id: s.id, paidDate: m.querySelector('#cs_date').value, note: m.querySelector('#cs_note').value, customerAmount: m.querySelector('#cs_cust').value.trim(), pm: (curUser && curUser.username) || 'Molly' });
     if (res.ok) { toast(`已結清 ${_ntf(res.amount)}${res.orderNo ? '，認列單 ' + res.orderNo : ''}`, 3500); m.remove(); loadConsignOverview(); if (typeof loadOrderMgmt === 'function' && document.getElementById('orderMgmtList')) loadOrderMgmt(); }
     else toast('結清失敗：' + (res.error || ''), 4000);
   });
