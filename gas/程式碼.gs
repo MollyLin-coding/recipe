@@ -1920,7 +1920,7 @@ function crmCashKeySetup(p) {
 // ##  ⚠ 這段跟其他程式一樣必須留在 程式碼.gs（Actions 只推這一檔）。
 // ═══════════════════════════════════════════════════════════════════
 var QS_SRC_COL = 35;   // AI 欄：對應報價單號
-var QS_LINK_ACTIONS = ['extPing', 'extCreateOrder', 'extGetOrders', 'extMarkImported', 'extConsignLedger'];
+var QS_LINK_ACTIONS = ['extPing', 'extCreateOrder', 'extGetOrders', 'extMarkImported', 'extConsignLedger', 'extGetMasters'];   // 2026-12-09 階段1：報價系統讀廠務主檔（只讀）
 function _qsLinkKey_() { try { return PropertiesService.getScriptProperties().getProperty('QS_LINK_KEY') || ''; } catch (e) { return ''; } }
 function _qsLinkOk_(p) { var k = _qsLinkKey_(); return !!k && k.length >= 20 && String((p && p.key) || '') === k; }
 // 一次性設定：只在 QS_LINK_KEY 尚未存在時可寫；已設定後拒絕（換鑰匙請至 GAS 編輯器改 Script Property）
