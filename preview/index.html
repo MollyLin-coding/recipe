@@ -4908,7 +4908,8 @@ async function msShowLog(id) {
   if (!r || !r.ok) { toast('讀取紀錄失敗：' + ((r && r.error) || ''), 4000); return; }
   const skip = { created_at: 1, updated_at: 1 };
   const rows = (r.logs || []).map(function (l) {
-    const b = l.before_row || {}, a = l.after_row || {};
+    const pj = function (v) { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return {}; } } return v || {}; };
+    const b = pj(l.before_row), a = pj(l.after_row);
     const diff = Object.keys(a).filter(function (k) { return !skip[k] && JSON.stringify(b[k]) !== JSON.stringify(a[k]); })
       .map(function (k) { return _mE(k) + '：' + _mE(b[k] == null ? '（空）' : b[k]) + ' → ' + _mE(a[k] == null ? '（空）' : a[k]); }).join('<br>');
     return '<tr><td style="white-space:nowrap;">' + _mE(new Date(l.at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })) + '</td><td>' + _mE(l.username) + '</td><td>' + (l.before_row ? diff || '（沒有欄位改變）' : '新增') + '</td></tr>';
