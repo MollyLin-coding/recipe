@@ -561,6 +561,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab admin-only" data-tab="perf" onclick="switchTab('perf')"><span class="ni">📈</span><span>業績模型</span></div><!-- v3.39 admin-only -->
     <div class="nav-tab admin-only" data-tab="expense" onclick="switchTab('expense')"><span class="ni">💸</span><span>廠務支出</span></div><!-- v3.40 admin-only -->
     <div class="nav-tab admin-only" data-tab="apply" onclick="switchTab('apply')">   <span class="ni">✏️</span><span>審核</span></div>
+    <div class="nav-tab admin-only" data-tab="master" onclick="switchTab('master')"> <span class="ni">🗂️</span><span>客戶與價目</span></div><!-- v4.30 階段 1b admin-only -->
     <div class="nav-tab admin-only" data-tab="users" onclick="switchTab('users')">   <span class="ni">👥</span><span>帳號管理</span></div><!-- v4.03 admin-only -->
   </div>
 </div>
@@ -595,7 +596,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.28';
+const APP_VERSION='v4.30';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -887,6 +888,7 @@ async function _bootApp(username, role) {
     if (_b.bottles && _b.bottles.ok) { window._bottleOv = _b.bottles.list || []; window._bottleOvAt = Date.now(); }
     if (_b.runCardIndex && _b.runCardIndex.ok) _rcIdxApply(_b.runCardIndex);
     window._bootStockAlerts = (_b.stockAlerts && _b.stockAlerts.ok) ? _b.stockAlerts : null;
+    window._npPast = (_b.pastTemps && _b.pastTemps.ok) ? _b.pastTemps : null;   // v4.29 階段 1：巴殺預設溫度看酒款主檔
   } else {
     // bootstrap 失敗 → 退回舊路徑，開機絕不因新機制而掛掉
     lr = await api({ action: 'getRecipeList' }, true);
@@ -1100,6 +1102,7 @@ function wmAttach(box){
 function switchTab(tab) {
   // v3.65 研發試算僅 admin（Kevin／Molly）：非 admin 從任何入口（按鈕／F5 還原／殘留狀態）都擋下，留在原分頁
   if (tab === 'users' && !(curUser && curUser.role === 'admin')) { toast('🔒 帳號管理僅 admin 可用'); return; }   // v4.03
+  if (tab === 'master' && !(curUser && curUser.role === 'admin')) { toast('🔒 客戶與價目僅 admin 可用'); return; }   // v4.30
   if (tab === 'rd' && !(curUser && curUser.role === 'admin')) { toast('🔒 研發試算僅 admin 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
   // v3.39 業績模型有未儲存變更 → 離開前確認（留在原分頁）
@@ -1109,7 +1112,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage })[tab]?.(mc);
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage })[tab]?.(mc);
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
 
@@ -4745,6 +4748,176 @@ document.addEventListener('click', e => {
 document.getElementById('loginPass').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
 // v1.9 帳號改按鈕格：點按鈕選帳號→highlight＋自動聚焦密碼欄（#loginUser 改 hidden input 承接值，doLogin 不用改）
 // ════════════════════════════════════════════════
+// v4.30 階段 1b（2026-12-09 Molly）：客戶與價目管理（僅 admin）
+//   客戶、寄售設定、酒款、品項價目只存在這裡一份；報價系統每小時讀這份（不能在報價系統改）。
+//   後端 getMasters／masterSave／masterLogList。改客戶名或酒款內部名稱時，舊名會自動留在寫法對照，舊單照樣對得到。
+// ════════════════════════════════════════════════
+const MS_TYPES = ['代工', '換前標', '買斷', '寄售', '零售'];
+let _ms = null, _msTab = 'cust', _msKw = '', _msOwner = '__pub';
+const _mE = _uEsc;
+function _mN(v) { return (v == null || v === '') ? '' : String(Number(v)); }
+function _mCust(id) { return (_ms && _ms.customers || []).find(function (c) { return c.customer_id === id; }) || null; }
+function _mCs(id) { return (_ms && _ms.consignSettings || []).find(function (c) { return c.customer_id === id; }) || null; }
+function renderMasterPage(mc) {
+  if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
+  mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
+    + '<div class="sec-hd"><div class="card-title" style="margin:0;">🗂️ 客戶與價目</div><div><button class="btn btn-ghost btn-sm" onclick="msLoad()" title="重新讀取">↻</button></div></div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">客戶、寄售折扣、酒款和價格只在這裡改；報價系統每小時自動讀過去（報價系統那邊只能看）。改客戶名稱或酒款內部名稱時，舊名稱會自動留著，舊訂單、寄售帳照樣對得到。每次修改都有紀錄，可按「紀錄」查改前改後。</div>'
+    + '<div style="margin-top:10px;display:flex;gap:6px;"><button class="btn btn-sm ' + (_msTab === 'cust' ? 'btn-primary' : 'btn-ghost') + '" onclick="msSwitch(\'cust\')">客戶</button><button class="btn btn-sm ' + (_msTab === 'prod' ? 'btn-primary' : 'btn-ghost') + '" onclick="msSwitch(\'prod\')">酒款與價目</button></div>'
+    + '</div><div id="msArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
+  if (_ms) msRender(); else msLoad();
+}
+function msSwitch(t) { _msTab = t; renderMasterPage(document.getElementById('mainContent')); }
+async function msLoad() {
+  const r = await api({ action: 'getMasters' });
+  const area = document.getElementById('msArea'); if (!area) return;
+  if (!r || !r.ok) { area.innerHTML = '<div class="card"><div style="color:#c0392b;padding:14px;font-size:13px;">讀取失敗：' + _mE((r && r.error) || '') + '</div></div>'; return; }
+  _ms = r; msRender();
+}
+function msRender() { if (_msTab === 'cust') msRenderCust(); else msRenderProd(); }
+function msRenderCust() {
+  const area = document.getElementById('msArea'); if (!area || !_ms) return;
+  const kw = _msKw.toLowerCase();
+  const list = _ms.customers.filter(function (c) { return !kw || [c.customer_id, c.name, c.invoice_title, c.tax_id, c.contact].join(' ').toLowerCase().indexOf(kw) >= 0; })
+    .sort(function (a, b) { return (b.active ? 1 : 0) - (a.active ? 1 : 0) || String(a.name).localeCompare(String(b.name), 'zh-Hant'); });
+  const rows = list.map(function (c) {
+    const cs = _mCs(c.customer_id);
+    return '<tr style="cursor:pointer;' + (c.active ? '' : 'opacity:.5;') + '" onclick="msEditCust(\'' + _mE(c.customer_id) + '\')">'
+      + '<td><b>' + _mE(c.name) + '</b>' + (c.legacy_price ? ' <span style="font-size:11px;color:var(--ink3);">舊價</span>' : '') + '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.customer_id) + '</div></td>'
+      + '<td>' + _mE(c.customer_type || '—') + '</td><td>' + _mE(c.invoice_title) + (c.tax_id ? '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.tax_id) + '</div>' : '') + '</td>'
+      + '<td>' + _mE(c.contact) + (c.phone ? '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.phone) + '</div>' : '') + '</td>'
+      + '<td>' + (cs ? (cs.active ? '' : '（停）') + _mN(cs.discount) + ' 折率' : '') + '</td><td>' + (c.active ? '啟用' : '停用') + '</td></tr>';
+  }).join('');
+  area.innerHTML = '<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">客戶（' + list.length + '）</div><div style="display:flex;gap:6px;"><input class="inp" style="margin:0;width:160px;" placeholder="搜尋名稱／統編／聯絡人" value="' + _mE(_msKw) + '" oninput="_msKw=this.value;msRenderCust();this.focus();"><button class="btn btn-primary btn-sm" onclick="msEditCust(\'\')">＋ 新增客戶</button></div></div>'
+    + '<div class="tbl-wrap"><table><thead><tr><th>名稱</th><th>類型</th><th>發票抬頭／統編</th><th>聯絡人</th><th>寄售</th><th>狀態</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+}
+function _mF(id, label, val, attrs) { return '<div class="fg"><label>' + label + '</label><input class="inp" id="' + id + '" value="' + _mE(val == null ? '' : val) + '"' + (attrs || '') + '></div>'; }
+function _mChk(id, label, on) { return '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;margin-right:14px;"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '>' + label + '</label>'; }
+function msEditCust(id) {
+  const c = id ? _mCust(id) : { active: true };
+  if (id && !c) { toast('找不到客戶 ' + id); return; }
+  const cs = id ? _mCs(id) : null;
+  const typeOpts = '<option value="">（未分類）</option>' + MS_TYPES.map(function (t) { return '<option' + (t === c.customer_type ? ' selected' : '') + '>' + t + '</option>'; }).join('');
+  const m = makeModal('<div class="modal-title">' + (id ? '✏️ ' + _mE(c.name) + ' <span style="font-size:12px;color:var(--ink3);">' + _mE(id) + '</span>' : '＋ 新增客戶') + '</div>'
+    + '<div class="form-row">' + _mF('msc_name', '名稱（品牌名）', c.name) + '<div class="fg" style="flex:0 0 120px"><label>類型</label><select id="msc_type">' + typeOpts + '</select></div></div>'
+    + '<div class="form-row">' + _mF('msc_type_note', '類型備註', c.type_note) + _mF('msc_qs', '報價系統公司代碼', c.qs_company_id) + '</div>'
+    + '<div class="form-row">' + _mF('msc_inv', '發票抬頭', c.invoice_title) + _mF('msc_tax', '統編', c.tax_id) + '</div>'
+    + '<div class="form-row">' + _mF('msc_contact', '聯絡人', c.contact) + _mF('msc_phone', '電話', c.phone) + _mF('msc_email', 'Email', c.email) + '</div>'
+    + '<div class="form-row">' + _mF('msc_addr', '地址', c.address) + '</div>'
+    + '<div class="form-row">' + _mF('msc_sc', '收件人', c.ship_contact) + _mF('msc_sp', '收件電話', c.ship_phone) + '</div>'
+    + '<div class="form-row">' + _mF('msc_sa', '收件地址', c.ship_address) + '</div>'
+    + '<div class="form-row">' + _mF('msc_pay', '付款習慣（報價單付款條件會帶這段）', c.pay_habit) + '</div>'
+    + '<div class="form-row">' + _mF('msc_note', '備註', c.note) + '</div>'
+    + '<div style="margin:6px 0 10px;">' + _mChk('msc_legacy', '舊價客戶（公版酒用舊牌價）', c.legacy_price) + _mChk('msc_active', '啟用', c.active !== false) + '</div>'
+    + '<div class="card" style="background:var(--bg2,#f7f4ef);padding:10px;margin:0 0 10px;"><div style="font-size:13px;font-weight:600;margin-bottom:6px;">寄售設定' + (cs ? '' : '（沒有寄售就留空）') + '</div>'
+    + '<div class="form-row">' + _mF('msc_disc', '折扣（例：0.7）', cs ? _mN(cs.discount) : '') + _mF('msc_settle', '結帳日', cs ? cs.settle_day : '') + _mF('msc_bill', '請款日', cs ? cs.bill_day : '') + '</div>'
+    + '<div class="form-row">' + _mF('msc_csnote', '寄售備註', cs ? cs.note : '') + '</div>'
+    + (cs ? '<div>' + _mChk('msc_csactive', '寄售啟用', cs.active !== false) + '</div>' : '') + '</div>'
+    + '<div class="fe">' + (id ? '<button class="btn btn-ghost btn-sm" onclick="msShowLog(\'' + _mE(id) + '\')">紀錄</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="msc_save">儲存</button></div>', { locked: true });
+  m.querySelector('#msc_save').onclick = function () { msSaveCust(id, cs, m); };
+}
+async function msSaveCust(id, cs, m) {
+  const g = function (k) { return (document.getElementById(k).value || '').trim(); };
+  const data = { name: g('msc_name'), customer_type: document.getElementById('msc_type').value, type_note: g('msc_type_note'), qs_company_id: g('msc_qs'),
+    invoice_title: g('msc_inv'), tax_id: g('msc_tax'), contact: g('msc_contact'), phone: g('msc_phone'), email: g('msc_email'), address: g('msc_addr'),
+    ship_contact: g('msc_sc'), ship_phone: g('msc_sp'), ship_address: g('msc_sa'), pay_habit: g('msc_pay'), note: g('msc_note'),
+    legacy_price: document.getElementById('msc_legacy').checked, active: document.getElementById('msc_active').checked };
+  if (!data.name) { toast('名稱必填'); return; }
+  const r = await api({ action: 'masterSave', kind: 'customer', id: id || '', data: JSON.stringify(data) });
+  if (!r || !r.ok) { toast('儲存失敗：' + ((r && r.error) || ''), 4000); return; }
+  const notes = (r.notes || []).slice();
+  const disc = g('msc_disc');
+  if (disc || cs) {
+    const cd = { discount: disc, settle_day: g('msc_settle'), bill_day: g('msc_bill'), note: g('msc_csnote') };
+    if (cs) cd.active = document.getElementById('msc_csactive').checked;
+    const changed = !cs || _mN(cs.discount) !== _mN(cd.discount) || String(cs.settle_day) !== cd.settle_day || String(cs.bill_day) !== cd.bill_day || String(cs.note || '') !== cd.note || (cs.active !== false) !== cd.active;
+    if (changed) {
+      if (!disc) { toast('客戶已存；寄售折扣不能留空（要停用寄售請取消勾選「寄售啟用」）', 5000); await msLoad(); return; }
+      const r2 = await api({ action: 'masterSave', kind: 'consign', id: r.id, data: JSON.stringify(cd) });
+      if (!r2 || !r2.ok) { toast('客戶已存，寄售設定沒存成功：' + ((r2 && r2.error) || ''), 5000); await msLoad(); return; }
+      (r2.notes || []).forEach(function (n) { notes.push(n); });
+    }
+  }
+  m.remove(); toast('已儲存' + (notes.length ? '（' + notes.join('；') + '）' : ''), 3500);
+  await msLoad();
+}
+function msRenderProd() {
+  const area = document.getElementById('msArea'); if (!area || !_ms) return;
+  const owners = _ms.customers.filter(function (c) { return _ms.families.some(function (f) { return f.owner_customer_id === c.customer_id; }) || c.customer_type === '代工' || c.customer_type === '換前標'; })
+    .sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'zh-Hant'); });
+  const sel = '<select id="msOwner" onchange="_msOwner=this.value;msRenderProd();" style="min-width:160px;"><option value="__pub"' + (_msOwner === '__pub' ? ' selected' : '') + '>公版酒</option>'
+    + owners.map(function (c) { return '<option value="' + _mE(c.customer_id) + '"' + (_msOwner === c.customer_id ? ' selected' : '') + '>' + _mE(c.name) + '</option>'; }).join('') + '</select>';
+  const fams = _ms.families.filter(function (f) { return _msOwner === '__pub' ? !f.owner_customer_id : f.owner_customer_id === _msOwner; })
+    .sort(function (a, b) { return String(a.family_id).localeCompare(String(b.family_id)); });
+  const blocks = fams.map(function (f) {
+    const ps = _ms.products.filter(function (p) { return p.family_id === f.family_id; }).sort(function (a, b) { return (a.volume_ml || 0) - (b.volume_ml || 0) || String(a.product_id).localeCompare(String(b.product_id)); });
+    const rows = ps.map(function (p) {
+      return '<tr style="cursor:pointer;' + (p.active ? '' : 'opacity:.5;') + '" onclick="msEditProd(\'' + _mE(p.product_id) + '\')"><td>' + _mE(p.product_id) + '</td><td>' + _mN(p.volume_ml) + 'ml' + (p.spec_label ? ' ' + _mE(p.spec_label) : '') + '</td><td>' + _mE(p.bottle_type) + '</td>'
+        + '<td>' + _mN(p.list_price) + '</td><td>' + _mN(p.legacy_price) + '</td><td>' + _mN(p.cost === undefined ? '' : (p.cost == null ? '' : Math.round(p.cost))) + '</td><td>' + _mN(p.label_fee) + '</td><td>' + _mE(p.moq) + '</td><td>' + (p.active ? '啟用' : '停用') + '</td></tr>';
+    }).join('');
+    return '<div class="card" style="margin-bottom:8px;' + (f.active ? '' : 'opacity:.6;') + '"><div class="sec-hd"><div style="font-size:14px;"><b>' + _mE(f.public_name) + '</b> <span style="font-size:12px;color:var(--ink3);">' + _mE(f.family_id) + '｜內部名稱 ' + _mE(f.internal_name) + (f.past_temp ? '｜巴殺 ' + f.past_temp + '°C' : '') + (f.active ? '' : '｜停用') + '</span></div>'
+      + '<div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="msEditFam(\'' + _mE(f.family_id) + '\')">編輯酒款</button><button class="btn btn-ghost btn-sm" onclick="msEditProd(\'\',\'' + _mE(f.family_id) + '\')">＋ 品項</button></div></div>'
+      + (ps.length ? '<div class="tbl-wrap"><table><thead><tr><th>編號</th><th>容量</th><th>瓶型</th><th>牌價／單價</th><th>舊價</th><th>成本</th><th>前標費</th><th>MOQ</th><th>狀態</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div style="font-size:12px;color:var(--ink3);">還沒有品項</div>') + '</div>';
+  }).join('');
+  area.innerHTML = '<div class="card" style="margin-bottom:8px;"><div class="sec-hd"><div style="display:flex;gap:8px;align-items:center;"><span style="font-size:13px;">看哪一家：</span>' + sel + '</div><button class="btn btn-primary btn-sm" onclick="msEditFam(\'\')">＋ 新增酒款</button></div>'
+    + '<div style="font-size:12px;color:var(--ink3);">公版酒的牌價、舊價改了，寄售牌價表會一起改。代工客戶的「牌價／單價」就是報價單上的單價。</div></div>' + (blocks || '<div class="card"><div style="font-size:13px;color:var(--ink3);">這家還沒有酒款</div></div>');
+}
+function msEditFam(fid) {
+  const f = fid ? _ms.families.find(function (x) { return x.family_id === fid; }) : { active: true, owner_customer_id: _msOwner === '__pub' ? null : _msOwner };
+  const owner = f.owner_customer_id ? (_mCust(f.owner_customer_id) || {}).name || f.owner_customer_id : '公版';
+  const m = makeModal('<div class="modal-title">' + (fid ? '✏️ 酒款 ' + _mE(fid) : '＋ 新增酒款') + '<span style="font-size:12px;color:var(--ink3);">（' + _mE(owner) + '）</span></div>'
+    + (fid ? '' : '<div class="form-row">' + _mF('msf_id', '酒款代碼（2～12 碼英數，例：BF06）', '') + '</div>')
+    + '<div class="form-row">' + _mF('msf_in', '內部名稱（廠務用，可帶 V2）', f.internal_name) + _mF('msf_pub', '對外名稱（報價單、酒標用）', f.public_name) + '</div>'
+    + '<div class="form-row">' + _mF('msf_ver', '版本', f.version) + _mF('msf_temp', '巴殺預設溫度（°C，空白＝68）', f.past_temp) + '</div>'
+    + '<div class="form-row">' + _mF('msf_note', '備註', f.note) + '</div>'
+    + '<div style="margin:6px 0 10px;">' + _mChk('msf_active', '啟用', f.active !== false) + '</div>'
+    + '<div class="fe">' + (fid ? '<button class="btn btn-ghost btn-sm" onclick="msShowLog(\'' + _mE(fid) + '\')">紀錄</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="msf_save">儲存</button></div>', { locked: true });
+  m.querySelector('#msf_save').onclick = async function () {
+    const g = function (k) { const e = document.getElementById(k); return e ? (e.value || '').trim() : ''; };
+    const data = { internal_name: g('msf_in'), public_name: g('msf_pub'), version: g('msf_ver'), past_temp: g('msf_temp'), note: g('msf_note'), active: document.getElementById('msf_active').checked };
+    if (!fid) { data.family_id = g('msf_id'); data.owner_customer_id = f.owner_customer_id || ''; }
+    const r = await api({ action: 'masterSave', kind: 'family', id: fid || '', data: JSON.stringify(data) });
+    if (!r || !r.ok) { toast('儲存失敗：' + ((r && r.error) || ''), 4000); return; }
+    m.remove(); toast('已儲存' + ((r.notes || []).length ? '（' + r.notes.join('；') + '）' : ''), 3500); await msLoad();
+  };
+}
+function msEditProd(pid, famId) {
+  const p = pid ? _ms.products.find(function (x) { return x.product_id === pid; }) : { active: true, family_id: famId, unit: '瓶' };
+  const f = _ms.families.find(function (x) { return x.family_id === p.family_id; }) || {};
+  const m = makeModal('<div class="modal-title">' + (pid ? '✏️ 品項 ' + _mE(pid) : '＋ 新增品項') + '<span style="font-size:12px;color:var(--ink3);">（' + _mE(f.public_name || p.family_id) + '）</span></div>'
+    + '<div class="form-row">' + _mF('msp_vol', '容量（ml）', _mN(p.volume_ml), pid ? ' disabled' : '') + _mF('msp_spec', '規格說明（例：WAT．銀蓋）', p.spec_label) + _mF('msp_unit', '單位', p.unit) + '</div>'
+    + '<div class="form-row">' + _mF('msp_bottle', '瓶型', p.bottle_type) + _mF('msp_abv', '酒精度（例：0.14）', _mN(p.abv)) + '</div>'
+    + '<div class="form-row">' + _mF('msp_price', f.owner_customer_id ? '單價' : '牌價', _mN(p.list_price)) + _mF('msp_legacy', '舊價（舊價客戶用）', _mN(p.legacy_price)) + _mF('msp_cost', '成本', p.cost == null ? '' : _mN(p.cost)) + '</div>'
+    + '<div class="form-row">' + _mF('msp_label', '前標費（每瓶，可負數）', _mN(p.label_fee)) + _mF('msp_moq', 'MOQ', p.moq) + _mF('msp_lead', '交期', p.lead_time) + '</div>'
+    + '<div class="form-row">' + _mF('msp_tier', '量價級距（JSON，選填）', p.tier_json) + '</div>'
+    + '<div class="form-row">' + _mF('msp_note', '備註', p.note) + '</div>'
+    + '<div style="margin:6px 0 10px;">' + _mChk('msp_active', '啟用', p.active !== false) + '</div>'
+    + '<div class="fe">' + (pid ? '<button class="btn btn-ghost btn-sm" onclick="msShowLog(\'' + _mE(pid) + '\')">紀錄</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="msp_save">儲存</button></div>', { locked: true });
+  m.querySelector('#msp_save').onclick = async function () {
+    const g = function (k) { return (document.getElementById(k).value || '').trim(); };
+    const data = { spec_label: g('msp_spec'), unit: g('msp_unit'), bottle_type: g('msp_bottle'), abv: g('msp_abv'), list_price: g('msp_price'), legacy_price: g('msp_legacy'),
+      cost: g('msp_cost'), label_fee: g('msp_label'), moq: g('msp_moq'), lead_time: g('msp_lead'), tier_json: g('msp_tier'), note: g('msp_note'), active: document.getElementById('msp_active').checked };
+    if (!pid) { data.family_id = p.family_id; data.volume_ml = g('msp_vol'); }
+    const r = await api({ action: 'masterSave', kind: 'product', id: pid || '', data: JSON.stringify(data) });
+    if (!r || !r.ok) { toast('儲存失敗：' + ((r && r.error) || ''), 4000); return; }
+    m.remove(); toast('已儲存 ' + r.id + ((r.notes || []).length ? '（' + r.notes.join('；') + '）' : ''), 3500); await msLoad();
+  };
+}
+async function msShowLog(id) {
+  const r = await api({ action: 'masterLogList', id: id });
+  if (!r || !r.ok) { toast('讀取紀錄失敗：' + ((r && r.error) || ''), 4000); return; }
+  const skip = { created_at: 1, updated_at: 1 };
+  const rows = (r.logs || []).map(function (l) {
+    const pj = function (v) { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return {}; } } return v || {}; };
+    const b = pj(l.before_row), a = pj(l.after_row);
+    const diff = Object.keys(a).filter(function (k) { return !skip[k] && JSON.stringify(b[k]) !== JSON.stringify(a[k]); })
+      .map(function (k) { return _mE(k) + '：' + _mE(b[k] == null ? '（空）' : b[k]) + ' → ' + _mE(a[k] == null ? '（空）' : a[k]); }).join('<br>');
+    return '<tr><td style="white-space:nowrap;">' + _mE(new Date(l.at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })) + '</td><td>' + _mE(l.username) + '</td><td>' + (l.before_row ? diff || '（沒有欄位改變）' : '新增') + '</td></tr>';
+  }).join('');
+  makeModal('<div class="modal-title">📜 修改紀錄 ' + _mE(id) + '</div>' + (rows ? '<div class="tbl-wrap"><table><thead><tr><th>時間</th><th>誰</th><th>改了什麼</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div style="font-size:13px;color:var(--ink3);">還沒有修改紀錄（階段 1 建檔時的資料不在這裡）</div>')
+    + '<div class="fe"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+}
+// ════════════════════════════════════════════════
 // v4.03 帳號管理（僅 admin）：新增帳號、改角色／經銷商、重設密碼、刪除帳號。
 //   後端 userList／userSave／userDelete（新後端 v21）。密碼只送出、不讀回；改角色或密碼後該帳號要重新登入。
 // ════════════════════════════════════════════════
@@ -4861,9 +5034,19 @@ function rcHiddenSta(s){ return !!s && s.type!=='final' && String(s.name||'').re
 // ② 從「填充」站起（最終統計站除外）每站多「進站瓶數」「出站瓶數」。
 function rcFillIdx(st){ const a=(st&&st.stations)||[]; for(let i=0;i<a.length;i++){ if(a[i]&&a[i].type!=='final'&&String(a[i].name||'').indexOf('填充')>=0) return i; } return -1; }
 function rcHasQty(st,i){ const s=st.stations[i], f=rcFillIdx(st); return !!s && s.type!=='final' && !rcHiddenSta(s) && f>=0 && i>=f; }
-// ③ 巴殺站預設溫度：一律 68°C，只有「泰奶烏龍蘭姆酒」64°C；欄位可手改。尚未完成的站才帶預設（舊卡已完成的不補寫）。
+// ③ 巴殺站預設溫度：欄位可手改。尚未完成的站才帶預設（舊卡已完成的不補寫）。
+//   v4.29（2026-12-09 階段 1，Kevin 拍板）：改看酒款主檔——三款泰奶（公版、Babyface、Chubby）62°C，其他 68°C。
+//   同名酒先看這張卡的客戶自己的酒（例：昭和浪漫的泰奶是 68°C），找不到才看公版。主檔沒載到時，酒名含「泰奶」給 62°C。
 function rcIsPast(s){ return !!s && s.type!=='final' && String(s.name||'').indexOf('巴殺')>=0; }
-function rcPastDefault(st){ return String((st&&st.product)||'').indexOf('泰奶烏龍蘭姆')>=0 ? 64 : 68; }
+function rcPastDefault(st){
+  const prod=String((st&&st.product)||'').trim(), mp=window._npPast;
+  if(!mp||!Array.isArray(mp.temps)) return prod.indexOf('泰奶')>=0 ? 62 : 68;
+  const cid=(mp.cust&&mp.cust[String((st&&st.client)||'').trim()])||'';
+  let own=null, pub=null;
+  mp.temps.forEach(function(t){ if(t[1]!==prod) return; if(cid&&t[0]===cid) own=t[2]; else if(t[0]==='') pub=t[2]; });
+  if(own!=null) return own;
+  return pub!=null ? pub : (mp.def||68);
+}
 function rcPastApply(st){
   if(!st||!Array.isArray(st.stations)) return;
   const d=rcPastDefault(st);
@@ -6600,7 +6783,7 @@ function consignDealerCard(d, i) {
   const c = d.cfg, k = d.calc, s = d.statement;
   let stBadge, stLine = '';
   if (s && s.status === '已結清') { stBadge = '<span class="badge bg-green">已結清</span>'; stLine = `入帳 ${s.paidDate}・結清人 ${_escf(s.settledBy)}${s.orderNo ? `・認列單 <a href="#" onclick="event.preventDefault();showOrderDetailByNo('${s.orderNo}')" style="color:var(--gold-dk);font-weight:600;">${s.orderNo}</a>` : '・金額 0 未建認列單'}`; }
-  else if (s) { stBadge = '<span class="badge bg-yellow">待結清</span>'; stLine = `對帳單 ${_ntf(s.amount)}（${s.soldQty} 瓶）已產生，等經銷商付款`; }
+  else if (s) { stBadge = '<span class="badge bg-yellow">待結清</span>'; stLine = `對帳單 ${_ntf(s.amount)}（${s.soldQty} 瓶）已產生${s.customerAmount!==''&&s.customerAmount!=null&&s.customerAmount!==s.amount?`，客戶確認金額 ${_ntf(s.customerAmount)}`:''}，等經銷商付款`; }
   else if (d.isDue) { stBadge = '<span class="badge bg-red">⚠ 已到對帳日</span>'; stLine = '尚未產生對帳單'; }
   else { stBadge = '<span class="badge bg-brown">進行中</span>'; stLine = `對帳日 ${k.dueDate}`; }
   const settled = !!(s && s.status === '已結清');
@@ -6798,13 +6981,14 @@ function showConsignSettleModal(i) {
   const d = _consignOv.dealers[i], s = d.statement; if (!s) return;
   const m = makeModal(`
     <div class="modal-title">✅ 登記帳款已結清：${_escf(d.cfg.label)} ${_periodLabel(s.period)}</div>
-    <div class="recipe-meta" style="grid-template-columns:repeat(2,1fr);"><div class="rm"><div class="lb">售出</div><div class="vl">${d.calc.totalSold} 瓶</div></div><div class="rm"><div class="lb">請款金額（以帳本最新數字為準）</div><div class="vl acc">${_ntf(d.calc.totalAmount)}</div></div></div>
+    <div class="recipe-meta" style="grid-template-columns:repeat(2,1fr);"><div class="rm"><div class="lb">售出</div><div class="vl">${d.calc.totalSold} 瓶</div></div><div class="rm"><div class="lb">系統金額（先加總再四捨五入）</div><div class="vl acc">${_ntf(d.calc.totalAmount)}</div></div></div>
+    <div class="form-row"><div class="fg"><label>客戶確認金額（客戶算法不同才填；空白＝用系統金額）</label><input class="inp" id="cs_cust" inputmode="numeric" placeholder="${d.calc.totalAmount}" value="${s.customerAmount!==''&&s.customerAmount!=null?s.customerAmount:''}" style="margin:0;"></div></div>
     <div class="form-row"><div class="fg"><label>款項入帳日</label><input class="inp" id="cs_date" type="date" value="${_localDate()}" max="${_localDate()}" style="margin:0;"></div><div class="fg"><label>備註（選填）</label><input class="inp" id="cs_note" placeholder="例：匯款末五碼" style="margin:0;"></div></div>
-    <div style="font-size:12px;color:var(--ink2);line-height:1.7;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;">結清後系統會：① 對帳單鎖定為「已結清」，該月流水帳不可再改；② 自動在訂單列表建立一張「<b>經銷商寄售月結認列單</b>」（客戶＝${_escf(d.cfg.label)}、明細＝當期實售酒款數量、金額＝${_ntf(d.calc.totalAmount)}、尾款實收日＝入帳日），當月金流總覽與收款率自動更新。</div>
+    <div style="font-size:12px;color:var(--ink2);line-height:1.7;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;">結清後系統會：① 對帳單鎖定為「已結清」，該月流水帳不可再改；② 自動在訂單列表建立一張「<b>經銷商寄售月結認列單</b>」（客戶＝${_escf(d.cfg.label)}、明細＝當期實售酒款數量、金額＝有填客戶確認金額就用它，否則 ${_ntf(d.calc.totalAmount)}、尾款實收日＝入帳日），當月金流總覽與收款率自動更新。</div>
     <div class="fe" style="margin-top:10px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-sm" style="background:var(--green);color:#fff;font-weight:700;" id="cs_sub">✅ 確認已收到款，結清</button></div>`, { locked: true });
   const b = m.querySelector('#cs_sub');
   b.onclick = () => lockRun(b, async () => {
-    const res = await api({ action: 'consignStatementSettle', id: s.id, paidDate: m.querySelector('#cs_date').value, note: m.querySelector('#cs_note').value, pm: (curUser && curUser.username) || 'Molly' });
+    const res = await api({ action: 'consignStatementSettle', id: s.id, paidDate: m.querySelector('#cs_date').value, note: m.querySelector('#cs_note').value, customerAmount: m.querySelector('#cs_cust').value.trim(), pm: (curUser && curUser.username) || 'Molly' });
     if (res.ok) { toast(`已結清 ${_ntf(res.amount)}${res.orderNo ? '，認列單 ' + res.orderNo : ''}`, 3500); m.remove(); loadConsignOverview(); if (typeof loadOrderMgmt === 'function' && document.getElementById('orderMgmtList')) loadOrderMgmt(); }
     else toast('結清失敗：' + (res.error || ''), 4000);
   });
