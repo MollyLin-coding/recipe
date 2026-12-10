@@ -4885,7 +4885,7 @@ async function qtShow(no) {
   const r = await api({ action: 'quoteGet', quoteNo: no });
   if (!r || !r.ok) { toast('讀取失敗：' + ((r && r.error) || '')); return; }
   const q = r.quote, e = _uEsc;
-  const kv = (k, v) => (v === '' || v == null) ? '' : '<div style="display:flex;gap:8px;font-size:13px;padding:2px 0;"><div style="flex:0 0 90px;color:var(--ink3);">' + k + '</div><div style="flex:1;white-space:pre-wrap;">' + e(v) + '</div></div>';
+  const kv = (k, v) => (v === '' || v == null) ? '' : '<div style="display:flex;gap:8px;font-size:13px;padding:2px 0;"><div style="flex:0 0 90px;color:var(--ink3);">' + k + '</div><div style="flex:1;white-space:pre-wrap;">' + e(String(v).replace(/<br\s*\/?>/gi, '\n')) + '</div></div>';   // 報價系統的付款條件存 <br> 當換行
   let body = '';
   if (r.kind === 'custom') {
     let h = {}, its = [], t = {}; try { h = JSON.parse(q.headers_json || '{}') || {}; } catch (x) {} try { its = JSON.parse(q.items_json || '[]') || []; } catch (x) {} try { t = JSON.parse(q.totals_json || '{}') || {}; } catch (x) {}
