@@ -4868,7 +4868,7 @@ function renderQuotePage(mc) {
 function qtOpenForm() {
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
   const ov = document.createElement('div'); ov.id = 'qtFormOv';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:3000;background:#fff;display:flex;flex-direction:column;';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;display:flex;flex-direction:column;';   // 要蓋過預覽版頂端橫幅（9999）；登入到期提示（20001）、讀取中遮罩（20000）仍在上面
   ov.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--gold-dk,#1B4D2E);color:#fff;font-size:13px;">'
     + '<span>🧾 報價單表單（存進廠務' + (env === 'sbx' ? '・沙盒' : '') + '）</span><button class="btn btn-sm" style="background:#fff;color:#333;" onclick="qtCloseForm()">✕ 關閉，回廠務</button></div>'
     + '<iframe src="/quote-system/?fx=' + env + '" style="flex:1;border:0;width:100%;"></iframe>';
