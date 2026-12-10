@@ -4860,7 +4860,7 @@ function renderQuotePage(mc) {
   if (!canQuote()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">🧾 報價單</div>'
     + '<div style="display:flex;gap:6px;"><input class="inp" id="qtKw" style="margin:0;width:180px;" placeholder="搜尋單號／客戶" value="' + _uEsc(_qtKw) + '" oninput="_qtKw=this.value;qtRender()"><button class="btn btn-ghost btn-sm" onclick="qtLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="qtOpenForm()">＋ 開報價單／改單</button></div></div>'
-    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">報價系統的舊單已搬過來（已刪除的不搬）。按「開報價單／改單」會打開報價系統的表單，計算照舊、存檔直接存進廠務；印 PDF 在表單裡按。轉成訂單下一版加上。</div></div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">報價系統的舊單已搬過來（已刪除的不搬）。按「開報價單／改單」會打開報價系統的表單，計算照舊、存檔直接存進廠務；印 PDF 在表單裡按。管理者可以在報價單詳情按「轉成訂單」。</div></div>'
     + '<div id="qtArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
   if (_qt) qtRender(); else qtLoad();
 }
@@ -4875,6 +4875,21 @@ function qtOpenForm() {
   document.body.appendChild(ov);
 }
 function qtCloseForm() { const ov = document.getElementById('qtFormOv'); if (ov) ov.remove(); _qt = null; if (curTab === 'quote') renderQuotePage(document.getElementById('mainContent')); }
+// v4.35 報價單轉成訂單（取代報價系統的推單；後端 quoteToOrder，先試算給人看，確認後才寫）
+async function qtToOrder(no, btn) {
+  const pre = await api({ action: 'quoteToOrder', quoteNo: no, dryRun: true });
+  if (!pre || !pre.ok) { alert('不能轉：' + ((pre && pre.error) || '') ); return; }
+  const its = JSON.parse(pre.payload.items || '[]');
+  const msg = (pre.update ? '更新訂單 ' + pre.orderNo + '（訂金、尾款、收款日留訂單上的，不會被報價單蓋掉）' : '建立新訂單') + '\n客戶：' + pre.payload.client + '\n總金額（不含運費）：' + pre.payload.total
+    + '\n品項：\n' + its.map(function (i) { return '・' + i.product + ' ' + (i.volume || '') + ' ×' + i.qty; }).join('\n') + (pre.notes.length ? '\n\n變動：\n' + pre.notes.join('\n') : '') + '\n\n確定要' + (pre.update ? '更新' : '建立') + '嗎？';
+  if (!confirm(msg)) return;
+  lockRun(btn, async () => {
+    const r = await api({ action: 'quoteToOrder', quoteNo: no });
+    if (!r || !r.ok) { alert('失敗：' + ((r && r.error) || '')); return; }
+    toast((r.updated ? '已更新訂單 ' : '已建立訂單 ') + r.orderNo);
+    try { const o = await api({ action: 'getOrders' }); if (o && o.ok) window._mgmtOrders = o.orders || []; } catch (e) {}
+  });
+}
 async function qtLoad() {
   const r = await api({ action: 'quoteList' });
   const area = document.getElementById('qtArea'); if (!area) return;
@@ -4913,7 +4928,8 @@ async function qtShow(no) {
       + '</tbody></table></div><div style="text-align:right;font-size:13px;margin-top:6px;">品項 ' + _qN(q.items_total) + '　額外 ' + _qN(q.extra_total) + '　稅 ' + _qN(q.tax) + '　<b>總計 NT$' + _qN(q.grand_total) + '</b>（' + (q.price_mode === 'exc' ? '未稅' : '含稅') + '）</div>'
       + ((q.pdf_url || q.docx_url) ? '<div style="margin-top:8px;font-size:13px;">' + (q.pdf_url ? '<a href="' + e(q.pdf_url) + '" target="_blank" rel="noopener">📄 PDF</a>　' : '') + (q.docx_url ? '<a href="' + e(q.docx_url) + '" target="_blank" rel="noopener">📝 Word</a>' : '') + '</div>' : '');
   }
-  makeModal('<div class="modal-title">🧾 ' + e(no) + (r.kind === 'custom' ? '（自訂報價單）' : '') + '</div>' + body + '<div class="fe" style="margin-top:10px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+  const toOrd = (r.kind !== 'custom' && curUser && curUser.role === 'admin' && ['bottle', 'ownbrand', 'ownlabel'].indexOf(q.quote_type) >= 0 && q.status !== '純報價') ? '<button class="btn btn-primary btn-sm" onclick="qtToOrder(\'' + e(no) + '\', this)">📦 轉成訂單／更新訂單</button>' : '';
+  makeModal('<div class="modal-title">🧾 ' + e(no) + (r.kind === 'custom' ? '（自訂報價單）' : '') + '</div>' + body + '<div class="fe" style="margin-top:10px;gap:6px;">' + toOrd + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
 }
 // v4.30 階段 1b（2026-12-09 Molly）：客戶與價目管理（僅 admin）
 //   客戶、寄售設定、酒款、品項價目只存在這裡一份；報價系統每小時讀這份（不能在報價系統改）。
