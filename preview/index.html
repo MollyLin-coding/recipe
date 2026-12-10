@@ -596,7 +596,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.30';
+const APP_VERSION='v4.31';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4810,7 +4810,7 @@ function msEditCust(id) {
     + '<div class="form-row">' + _mF('msc_note', '備註', c.note) + '</div>'
     + '<div style="margin:6px 0 10px;">' + _mChk('msc_legacy', '舊價客戶（公版酒用舊牌價）', c.legacy_price) + _mChk('msc_active', '啟用', c.active !== false) + '</div>'
     + '<div class="card" style="background:var(--bg2,#f7f4ef);padding:10px;margin:0 0 10px;"><div style="font-size:13px;font-weight:600;margin-bottom:6px;">寄售設定' + (cs ? '' : '（沒有寄售就留空）') + '</div>'
-    + '<div class="form-row">' + _mF('msc_disc', '折扣（例：0.7）', cs ? _mN(cs.discount) : '') + _mF('msc_settle', '結帳日', cs ? cs.settle_day : '') + _mF('msc_bill', '請款日', cs ? cs.bill_day : '') + '</div>'
+    + '<div class="form-row">' + _mF('msc_disc', '折扣（例：0.7）', cs ? _mN(cs.discount) : '') + _mF('msc_settle', '結帳日（幾號；W2＝次月第2個工作日）', cs ? cs.settle_day : '') + _mF('msc_bill', '請款日', cs ? cs.bill_day : '') + '</div>'
     + '<div class="form-row">' + _mF('msc_csnote', '寄售備註', cs ? cs.note : '') + '</div>'
     + (cs ? '<div>' + _mChk('msc_csactive', '寄售啟用', cs.active !== false) + '</div>' : '') + '</div>'
     + '<div class="fe">' + (id ? '<button class="btn btn-ghost btn-sm" onclick="msShowLog(\'' + _mE(id) + '\')">紀錄</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="msc_save">儲存</button></div>', { locked: true });
@@ -6791,7 +6791,7 @@ function consignDealerCard(d, i) {
   return `<div class="card" style="margin-bottom:10px;${!c.enabled ? 'opacity:.6;' : ''}">
     <div class="sec-hd">
       <div><div class="card-title" style="margin:0;">${_escf(c.label)} ${c.enabled ? '' : '<span class="badge bg-red">停用</span>'}</div>
-        <div style="font-size:11px;color:var(--ink3);">${_escf(c.key)}・牌價 ${_pctf(c.discount)}・每月 ${c.closeDay} 日對帳${c.contact ? '・' + _escf(c.contact) : ''}${c.phone ? ' ' + _escf(c.phone) : ''}</div>
+        <div style="font-size:11px;color:var(--ink3);">${_escf(c.key)}・牌價 ${_pctf(c.discount)}・${/^第/.test(String(c.closeDay)) ? '次月' + c.closeDay + '日對帳' : '每月 ' + c.closeDay + ' 日對帳'}${c.contact ? '・' + _escf(c.contact) : ''}${c.phone ? ' ' + _escf(c.phone) : ''}</div>
         <div style="font-size:11px;color:var(--ink3);">MOQ ${consignMoqText(c)}・${(c.products || []).length ? '限定 ' + c.products.length + ' 款' : '全款可叫'}${c.company ? '・' + _escf(c.company) + (c.taxId ? '（統編 ' + _escf(c.taxId) + '）' : '') : ''}</div>
         ${c.specialTerms ? `<div style="font-size:11px;color:var(--gold-dk);white-space:pre-line;margin-top:2px;">📌 ${_escf(c.specialTerms)}</div>` : ''}</div>
       <button class="btn btn-ghost btn-sm" onclick="showConsignDealerModal(${i})">⚙ 設定</button>
@@ -6915,7 +6915,7 @@ async function showConsignDealerModal(i) {
     ${secHd('🤝 經銷條件', '店長登入寄售夥伴頁會在「合作條件」卡看到這一段')}
     <div class="form-row">
       <div class="fg" style="flex:0 0 100px;"><label>折扣（%）</label><input class="inp" id="cd_disc" type="number" min="1" max="100" step="0.5" value="${d ? Math.round(d.discount * 1000) / 10 : 75}"></div>
-      <div class="fg" style="flex:0 0 120px;"><label>結帳日（每月幾號）</label><input class="inp" id="cd_close" type="number" min="1" max="31" step="1" value="${d ? d.closeDay : 5}"></div>
+      <div class="fg" style="flex:0 0 190px;"><label>結帳日（幾號；W2＝次月第2個工作日）</label><input class="inp" id="cd_close" type="text" placeholder="例：5 或 W2" value="${d ? (d.closeDayRaw || d.closeDay) : 5}"></div>
       <div class="fg" style="flex:0 0 150px;"><label>合作起日</label><input class="inp" id="cd_contract" type="date" value="${f('contractStart')}"></div>
       <div class="fg" style="flex:0 0 120px;"><label>店長頁預設規格</label><select class="inp" id="cd_defvol">${CONSIGN_VOLS.map(v => `<option value="${v}"${((d && d.defaultVolume) || '100ml') === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
     </div>
