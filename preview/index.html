@@ -596,7 +596,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.32';
+const APP_VERSION='v4.33-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3672,6 +3672,20 @@ async function _fillSampleCost(samples) {
     el.title = (missU.length ? '未計入明細：' + missU.join('、') + '\n' : '') + '口徑＝報價表食材總成本(含稅)＋BSPEC 瓶材+標籤+代工費，×瓶數';
   } catch (e) { el.textContent = '行銷材料成本 —'; }
 }
+// v4.33 階段 2（Molly 12/10）：報價系統搬來的金流狀態／結案日／客戶批號／發票／交貨紀錄（只顯示，改還是在報價系統）
+const CASH_STAGE_LABEL = { quoted: '報價中', deposit: '已收訂金', production: '排產中', shipped: '已出貨', invoiced: '已開發票', paid: '已收尾款', closed: '結案', cancelled: '已取消' };
+function cashExtrasHtml(o, row) {
+  if (!o || (!o.cashStatus && !o.custLot && !o.closedAt && !(o.invoices || []).length && !(o.deliveries || []).length)) return '';
+  const fmtD = (d) => String(d || '').slice(0, 10) || '—';
+  const money = (v) => (v === '' || v == null) ? '' : 'NT$' + Number(v).toLocaleString();
+  let h = '';
+  if (o.cashStatus) h += row('金流狀態', _escf(CASH_STAGE_LABEL[o.cashStatus] || o.cashStatus) + (o.closedAt ? '（結案 ' + fmtD(o.closedAt) + '）' : ''));
+  else if (o.closedAt) h += row('結案日', fmtD(o.closedAt));
+  if (o.custLot) h += row('客戶批號', _escf(o.custLot));
+  (o.invoices || []).forEach((v, i) => { h += row(i ? '' : '發票', [v.invoiceNo ? _escf(v.invoiceNo) : '', v.invoiceDate ? fmtD(v.invoiceDate) : '', v.last5 ? '後五碼 ' + _escf(v.last5) : '', v.detail ? _escf(v.detail) : ''].filter(Boolean).join('｜') || '—'); });
+  (o.deliveries || []).forEach((v, i) => { h += row(i ? '' : '交貨紀錄', [fmtD(v.dateActual || v.dateEst), money(v.amount), v.invoiceNo ? '發票 ' + _escf(v.invoiceNo) : '', v.note ? _escf(v.note) : ''].filter(Boolean).join('｜')); });
+  return h;
+}
 // 訂單完整詳情（本月列表卡片點開）
 function showOrderDetail(orderNo) {
   const list = window._mgmtOrders || [];
@@ -3702,7 +3716,7 @@ function showOrderDetail(orderNo) {
     ${row('總金額', 'NT$' + (o.total || 0) + '（訂金狀態 ' + (o.depositStatus || '—') + '）')}
     ${row('訂金', (o.depositAmount !== '' && o.depositAmount != null ? 'NT$' + o.depositAmount : '—') + '（預計 ' + (o.depositDueDate || '—') + '｜實收 ' + (o.depositPaidDate || '未收') + '）')}
     ${row('尾款', finShown + '（預計 ' + (o.finalDueDate || '—') + '｜實收 ' + (o.finalPaidDate || '未收') + '）')}
-    ${o.finalAdjustNote ? row('調整備註', o.finalAdjustNote) : ''}` : '';
+    ${o.finalAdjustNote ? row('調整備註', o.finalAdjustNote) : ''}${cashExtrasHtml(o, row)}` : '';
   const dlvHtml = o.orderType === TYPE_NO_FINANCE ? '' : `
     <div style="margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">配送資訊</div>
     ${o.orderNote ? row('📝 客戶備註', _escf(o.orderNote)) : ''}
