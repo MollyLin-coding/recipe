@@ -555,7 +555,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab"        data-tab="me"        onclick="switchTab('me')">       <span class="ni">👤</span><span>我的</span></div><!-- v4.23 打卡：內部同仁 -->
     <div class="nav-tab"        data-tab="hr"        onclick="switchTab('hr')" style="display:none;"><span class="ni">🧑‍💼</span><span>人事</span></div><!-- v4.23 只認帳號（主公） -->
     <div class="nav-tab"        data-tab="inventory" onclick="switchTab('inventory')"><span class="ni">🧪</span><span>原料/資材庫</span></div>
-    <div class="nav-tab admin-only" data-tab="rd"      onclick="switchTab('rd')">       <span class="ni">🔬</span><span>研發試算</span></div><!-- v3.65 admin-only：試算含客戶配方與成本（後端 ROLE_MATRIX 為準） -->
+    <div class="nav-tab rd-tab" data-tab="rd"      onclick="switchTab('rd')">       <span class="ni">🔬</span><span>研發試算</span></div><!-- v4.32 admin＋PM（Molly 12/10）；PM 只看得到自己的記錄（後端 ROLE_MATRIX／getRdRecords 為準） -->
     <div class="nav-tab"        data-tab="stock"     onclick="switchTab('stock')">    <span class="ni">🗄️</span><span>成品庫存</span></div>
     <div class="nav-tab admin-only" data-tab="consign" onclick="switchTab('consign')"><span class="ni">🤝</span><span>經銷商寄售</span></div><!-- v3.28 -->
     <div class="nav-tab admin-only" data-tab="perf" onclick="switchTab('perf')"><span class="ni">📈</span><span>業績模型</span></div><!-- v3.39 admin-only -->
@@ -596,7 +596,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.31';
+const APP_VERSION='v4.32';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -913,6 +913,7 @@ async function _bootApp(username, role) {
   app.style.display = 'flex';
   // admin 才顯示審核
   document.querySelectorAll('.admin-only').forEach(el => el.style.display = role === 'admin' ? '' : 'none');
+  document.querySelectorAll('.rd-tab').forEach(el => el.style.display = canRd() ? '' : 'none');   // v4.32 研發試算：admin＋PM
   // 角色分頁分流：倉管=run card+庫存；財務(Lulu)=只看訂單/run card(含金流總覽)；FB觀看(上海Jason)=只看酒譜；其餘角色維持原本可見範圍
   const ROLE_TABS = { '倉管': ['batch', 'po', 'recipe', 'stock', 'inventory', 'meeting', 'event', 'me'], '財務': ['batch', 'po', 'event', 'me'], 'FB觀看': ['recipe'] };   // v4.04 倉管／財務 +po   // v3.58 倉管 +meeting（只看工務型，後端強制） // v3.3 主公指示：小李(倉管)加開 酒譜/run card
   const allowed = ROLE_TABS[role];
@@ -1099,11 +1100,12 @@ function wmAttach(box){
   const d=document.createElement('div'); d.className='np-wm-abs'; d.style.backgroundImage=wmBgUrl();
   box.style.position='relative'; box.appendChild(d);
 }
+function canRd() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM')); }   // v4.32 研發試算開放 PM（Vic／阿軒）；記錄的看全部／刪除仍只限 admin
 function switchTab(tab) {
   // v3.65 研發試算僅 admin（Kevin／Molly）：非 admin 從任何入口（按鈕／F5 還原／殘留狀態）都擋下，留在原分頁
   if (tab === 'users' && !(curUser && curUser.role === 'admin')) { toast('🔒 帳號管理僅 admin 可用'); return; }   // v4.03
   if (tab === 'master' && !(curUser && curUser.role === 'admin')) { toast('🔒 客戶與價目僅 admin 可用'); return; }   // v4.30
-  if (tab === 'rd' && !(curUser && curUser.role === 'admin')) { toast('🔒 研發試算僅 admin 可用'); return; }
+  if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
   // v3.39 業績模型有未儲存變更 → 離開前確認（留在原分頁）
   if (tab !== curTab && curTab === 'perf' && _perfDirty && !confirm('📈 業績模型有未儲存的變更，離開將捨棄，確定離開？')) return;
@@ -1247,7 +1249,7 @@ function renderRecipeDetail(area) {
     <div class="total-bar">總計：<span id="totalPct"></span> · 成本 <span id="totalCostBar">${fm(cost)}</span></div>
     <div class="fe recipe-actions" style="gap:6px;margin-bottom:10px;">
       <button class="btn btn-ghost btn-sm" onclick="recalcRecipe(true)">↺ 還原比例</button>
-      ${(curUser && curUser.role === 'admin') ? '<button class="btn btn-ghost btn-sm" onclick="toRd()">→ 帶入研發試算</button>' : ''}
+      ${canRd() ? '<button class="btn btn-ghost btn-sm" onclick="toRd()">→ 帶入研發試算</button>' : ''}
       <button class="btn btn-ghost btn-sm" onclick="showApplyModal()">✏️ 申請更改</button>
     </div>
     <div class="sub" style="margin-bottom:5px;">製程備註</div>
@@ -1958,7 +1960,7 @@ function renderMaterialCost() {
 // ④ 研發試算（v10：精簡結果、加客戶、資材費）
 // ════════════════════════════════════════════════
 async function renderRdPage(mc) {
-  if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">🔒 此分頁僅 admin 可見</div></div>'; return; }   // v3.65
+  if (!canRd()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">🔒 此分頁僅 admin／PM 可見</div></div>'; return; }   // v3.65／v4.32 開放 PM
   if (!C.inv) { const res=await api({action:'getInventory'}); if(res.ok) C.inv=res.items||[]; }
   const { ings, tv, bt, title, client } = rdState;
   const botOpts = Object.keys(BSPEC).map(b=>`<option${b===bt?' selected':''}>${b}</option>`).join('');
@@ -2033,7 +2035,7 @@ async function rdRenderSavedList(force) {
   await ensureQcIndex();            // v3.88 風味品鑑燈號
   const rows = _rdRecords.slice().reverse(); // 新→舊
   box.innerHTML = `<div class="card" style="margin-top:10px;">
-    <div class="card-title" style="margin-bottom:4px;">💾 已儲存試算記錄（${rows.length}）</div>
+    <div class="card-title" style="margin-bottom:4px;">💾 已儲存試算記錄（${rows.length}）${(curUser && curUser.role !== 'admin') ? '<span style="font-size:11px;font-weight:400;color:var(--ink3);margin-left:6px;">只顯示你自己建立的</span>' : ''}</div>
     <div style="font-size:11px;color:var(--ink3);margin-bottom:4px;">點一筆查看詳細試算內容；可從詳情載入編輯或送出申請。</div>
     ${rows.map(r => `<div onclick="rdShowDetail('${rcEsc(r.id)}')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:var(--card);">
       <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span style="font-weight:600;font-size:13px;">${rcEsc(r.name || '未命名')}</span><span style="font-size:11px;color:var(--ink3);margin-left:6px;">${rcEsc(r.client || '—')}</span></div>
