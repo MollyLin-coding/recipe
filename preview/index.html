@@ -597,7 +597,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.39b-preview';
+const APP_VERSION='v4.40-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3234,6 +3234,33 @@ function omClientFieldHtml(type, selected) {
       .map(d => [d.key, d.label ? (d.label + '（' + d.key + '）') : d.key]);
     if (_extra.length) spec = (spec || []).concat(_extra);
   }
+  // v4.40（Kevin 12/11：建單畫面全客製的客戶下拉沒有昇龍）：代工／換前標的客戶下拉＝硬編清單 ∪ 客戶主檔（客戶與價目）裡類型為「代工」／「換前標」且啟用中的客戶。
+  //   以後在「客戶與價目」新增客戶＋設類型即自動出現，程式零改動。鍵＝主檔的別名（如「全客製-紅骨頭」），沒有別名就用「全客製-」／「換前標-」＋名稱。
+  if (type === TYPE_OEM_CUSTOM_UI || type === TYPE_OEM_RELABEL_UI) {
+    const _pre = type === TYPE_OEM_CUSTOM_UI ? '全客製-' : '換前標-', _ct = type === TYPE_OEM_CUSTOM_UI ? '代工' : '換前標';
+    const _seen = new Set((spec || []).map(pr => pr[0]));
+    const _ms2 = window._msCust;
+    if (_ms2) {
+      const _extra = [];
+      (_ms2.customers || []).filter(c => c.active && c.customer_type === _ct).forEach(c => {
+        const als = (_ms2.aliases || []).filter(a => a.kind === 'customer' && a.customer_id === c.customer_id).map(a => a.alias);
+        if (als.some(a => _seen.has(a))) return;
+        const key = als.find(a => a.startsWith(_pre)) || (_pre + c.name);
+        if (_seen.has(key)) return;
+        _seen.add(key); _extra.push([key, key]);
+      });
+      if (_extra.length) spec = (spec || []).concat(_extra);
+    } else if (!window._msCustLoading) {
+      window._msCustLoading = true;
+      api({ action: 'getMasters' }, true).then(r => {
+        window._msCustLoading = false;
+        if (!r || !r.ok) return;
+        window._msCust = { customers: r.customers || [], aliases: r.aliases || [] };
+        const t = document.getElementById('om_type'), w = document.getElementById('omClientWrap');
+        if (t && w && (t.value === TYPE_OEM_CUSTOM_UI || t.value === TYPE_OEM_RELABEL_UI)) { const cur = (document.getElementById('om_client') || {}).value || ''; w.innerHTML = omClientFieldHtml(t.value, cur); }
+      }).catch(() => { window._msCustLoading = false; });
+    }
+  }
   if (consignUi && !spec.length) {
     // bootstrap 的 consignDealers 還沒回來（登入後數十秒內開建單會遇到）：先用建單客戶表的「經銷商－*」頂著，同時背景抓一次回來重建清單
     spec = (TYPE_CLIENTS[TYPE_SHIP] || []).filter(p => String(p[0]).startsWith('經銷商－'));
@@ -5193,6 +5220,7 @@ function msEditCust(id) {
   m.querySelector('#msc_save').onclick = function () { msSaveCust(id, cs, m); };
 }
 async function msSaveCust(id, cs, m) {
+  window._msCust = null;   // v4.40 建單客戶下拉的快取，存完客戶重抓
   const g = function (k) { return (document.getElementById(k).value || '').trim(); };
   const data = { name: g('msc_name'), customer_type: document.getElementById('msc_type').value, type_note: g('msc_type_note'), qs_company_id: g('msc_qs'),
     invoice_title: g('msc_inv'), tax_id: g('msc_tax'), contact: g('msc_contact'), phone: g('msc_phone'), email: g('msc_email'), address: g('msc_addr'),
