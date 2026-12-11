@@ -598,7 +598,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.41-preview';
+const APP_VERSION='v4.42-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3166,7 +3166,7 @@ function checkBottleWarn() {
   });
 }
 // 客戶顯示名（只改顯示、資料鍵不變）與隱藏清單
-const CLIENT_LABELS = { '南坡萬v.2': '南坡萬自有品牌酒', 'OEM-Babyface': '全客製-Babyface', 'OEM-好野吧': '全客製-好野吧', 'OEM-Lane72': '全客製-Lane72' };
+const CLIENT_LABELS = { '南坡萬v.2': '南坡萬自有品牌酒' };   // v4.42（Molly 12/11）：代工客戶只分 OEM-／換前標-，不再另顯示「全客製-」
 const HIDDEN_CLIENTS = ['Feeling Bar Cafe', '南坡萬公版'];
 // OEM 客戶（前端補充；無後端酒譜，酒款為建單用名稱、sheet 留空）
 // v2.8：OEM-Babyface 已轉正式客戶（後端 CLIENTS 供應 5 款 BF_ 真酒譜），自此清單移除
@@ -3196,7 +3196,7 @@ const TYPE_CONSIGN_UI = '經銷商寄售訂單';
 //   存檔字串一律仍是 TYPE_OEM——報價單系統 v5_factory.gs 的 FX_IMPORT_TYPES 以此字串反向匯入，改了會讓代工單不再同步。
 //   換前標的持久標記＝客戶名前綴「換前標-」（自行輸入新客戶時自動補上），編輯舊單時靠它還原成哪個選項。
 const TYPE_OEM = '代工訂單(全客製/換前標)';
-const TYPE_OEM_CUSTOM_UI = '代工訂單(全客製)';
+const TYPE_OEM_CUSTOM_UI = '代工訂單(OEM)';   // v4.42（Molly 12/11）：全客製改稱 OEM（只活在表單；存檔仍是 TYPE_OEM）
 const TYPE_OEM_RELABEL_UI = '代工訂單(換前標)';
 const ORDER_TYPES = [TYPE_OEM_CUSTOM_UI, TYPE_OEM_RELABEL_UI, '南坡萬自有酒款投產單，無金流', TYPE_SHIP, TYPE_SAMPLE, TYPE_CONSIGN_UI, '自行keyin'];
 const TYPE_NO_FINANCE = '南坡萬自有酒款投產單，無金流'; // 投產單：建單隱藏金流＋配送區塊
@@ -3208,11 +3208,12 @@ function _isNoFinanceType(t) { return t === TYPE_NO_FINANCE || t === TYPE_SAMPLE
 // 各類型的客戶名稱選單：[資料鍵(存訂單B欄), 顯示文字]；未列類型＝沿用完整客戶清單（樣品未列＝全客戶＋可自行輸入新試飲對象）
 const TYPE_CLIENTS = {
   [TYPE_OEM_CUSTOM_UI]: [
-    ['OEM-Babyface', '全客製-Babyface'], ['OEM-Lane72', '全客製-Lane72'], ['OEM-好野吧', '全客製-好野吧'],
-    ['全客製-雋荖&拾山', '全客製-雋荖&拾山'], ['全客製-酒肉朋友', '全客製-酒肉朋友'],
-    ['全客製-昭和浪漫冰室', '全客製-昭和浪漫冰室'], ['全客製-日富一日', '全客製-日富一日'],
-    ['全客製-紅骨頭', '全客製-紅骨頭'],   // v4.10 客供料 15 款（酒譜與 Run Card 後端鎖 Kevin／Vic，其他帳號酒款清單為空）
-    ['Feeling Bar', '全客製-Feeling Bar']
+    // v4.42（Molly 12/11）：全客製- 一律改 OEM-（資料、別名、酒譜書鍵同步改）；雋荖廚房／拾山 拆成兩個客戶（由客戶主檔別名 OEM-拾山／OEM-雋荖廚房 供應，酒譜書共用鍵 OEM-雋荖廚房&拾山）
+    ['OEM-Babyface', 'OEM-Babyface'], ['OEM-Lane72', 'OEM-Lane72'], ['OEM-好野吧', 'OEM-好野吧'],
+    ['OEM-酒肉朋友', 'OEM-酒肉朋友'],
+    ['OEM-昭和浪漫冰室', 'OEM-昭和浪漫冰室'], ['OEM-日富一日', 'OEM-日富一日'],
+    ['OEM-紅骨頭', 'OEM-紅骨頭'],   // v4.10 客供料 15 款（酒譜與 Run Card 後端鎖 Kevin／Vic，其他帳號酒款清單為空）
+    ['Feeling Bar', 'Feeling Bar']
   ],
   [TYPE_OEM_RELABEL_UI]: [['換前標-滿枝枒', '換前標-滿枝枒'], ['換前標-明茗餐飲(The BBQ House)', '換前標-明茗餐飲(The BBQ House)']],   // v4.08 The BBQ House 貼牌（統編 95013716，主公 2026-11-20）
   '南坡萬自有酒款投產單，無金流': [['南坡萬v.2', '補充自廠酒款水位']],
@@ -3237,9 +3238,9 @@ function omClientFieldHtml(type, selected) {
     if (_extra.length) spec = (spec || []).concat(_extra);
   }
   // v4.40（Kevin 12/11：建單畫面全客製的客戶下拉沒有昇龍）：代工／換前標的客戶下拉＝硬編清單 ∪ 客戶主檔（客戶與價目）裡類型為「代工」／「換前標」且啟用中的客戶。
-  //   以後在「客戶與價目」新增客戶＋設類型即自動出現，程式零改動。鍵＝主檔的別名（如「全客製-紅骨頭」），沒有別名就用「全客製-」／「換前標-」＋名稱。
+  //   以後在「客戶與價目」新增客戶＋設類型即自動出現，程式零改動。鍵＝主檔的別名（如「全客製-紅骨頭」），沒有別名就用「OEM-」／「換前標-」＋名稱（Molly 12/11：全客製改為 OEM，原有名稱不變）。
   if (type === TYPE_OEM_CUSTOM_UI || type === TYPE_OEM_RELABEL_UI) {
-    const _pre = type === TYPE_OEM_CUSTOM_UI ? '全客製-' : '換前標-', _ct = type === TYPE_OEM_CUSTOM_UI ? '代工' : '換前標';
+    const _pre = type === TYPE_OEM_CUSTOM_UI ? 'OEM-' : '換前標-'   /* Molly 12/11：新客戶鍵用 OEM-，原有的不動 */, _ct = type === TYPE_OEM_CUSTOM_UI ? '代工' : '換前標';
     const _seen = new Set((spec || []).map(pr => pr[0]));
     const _ms2 = window._msCust;
     if (_ms2) {
@@ -3347,12 +3348,12 @@ function _isGongbanType() {
 }
 // v3.1 換前標客戶／v3.1.3 庫存出貨／v3.1.4 投產單：瓶型預設 100ml山形香水瓶（南坡萬自有品牌酒瓶型）
 function _defaultBottleFor(client) {
-  if (client === '全客製-酒肉朋友') return '500ml大香水瓶'; // v3.9.4 主公指定預設瓶型
-  if (client === '全客製-昭和浪漫冰室') return '波士頓';   // v3.15 主公指定 500ml 波士頓瓶（下拉字串為「波士頓」）
+  if (client === 'OEM-酒肉朋友') return '500ml大香水瓶'; // v3.9.4 主公指定預設瓶型
+  if (client === 'OEM-昭和浪漫冰室') return '波士頓';   // v3.15 主公指定 500ml 波士頓瓶（下拉字串為「波士頓」）
   if (client === 'OEM-好野吧') return '500ml伏特加瓶';   // v3.23 主公指定，其他瓶型手動選
-  if (client === '全客製-日富一日') return '500ml伏特加瓶'; // v3.52 依研發試算定版（500ml 伏特加瓶）
-  if (client === '全客製-雋荖&拾山') return '100ml江小白';   // v3.59 依既有訂單 260722-002 瓶型
-  if (client === '全客製-紅骨頭') return '700ml真空袋';   // v4.10 客供 700 mL 真空袋
+  if (client === 'OEM-日富一日') return '500ml伏特加瓶'; // v3.52 依研發試算定版（500ml 伏特加瓶）
+  if (/^OEM-(拾山|雋荖廚房)$/.test(client)) return '100ml江小白';   // v3.59 依既有訂單 260722-002 瓶型
+  if (client === 'OEM-紅骨頭') return '700ml真空袋';   // v4.10 客供 700 mL 真空袋
   if (String(client || '').startsWith('換前標-')) return '100ml山形香水瓶';
   const t = document.getElementById('om_type');
   if (t && (_isOwnStockOutType(t.value) || t.value === TYPE_NO_FINANCE)) return '100ml山形香水瓶'; // v3.13 樣品亦預設 100ml山形香水瓶
@@ -3386,7 +3387,7 @@ function orderLineHtml(idx, client) {
       <div class="fg" style="flex:1 1 70px"><label>數量</label><input class="inp" id="oi_${idx}_qty" type="number" min="1" value="1" style="margin:0;font-size:13px;" oninput="checkBottleWarn()"></div>
     </div>
     <div class="form-row" style="gap:6px;">
-      <div class="fg" style="flex:1 1 90px"><label>規格</label><input class="inp" id="oi_${idx}_vol" value="${client === '全客製-紅骨頭' ? '700ml' : '100ml'}" style="margin:0;font-size:13px;"></div>
+      <div class="fg" style="flex:1 1 90px"><label>規格</label><input class="inp" id="oi_${idx}_vol" value="${client === 'OEM-紅骨頭' ? '700ml' : '100ml'}" style="margin:0;font-size:13px;"></div>
       <div class="fg" style="flex:1 1 100px"><label>瓶型</label><select class="inp" id="oi_${idx}_bt" style="margin:0;font-size:13px;" onchange="orderBtChange(${idx})">${btOpts}<option value="__custom__">✎ 手動輸入瓶型</option></select><input class="inp" type="text" id="oi_${idx}_btc" placeholder="輸入瓶型名稱" style="margin:4px 0 0;font-size:13px;display:none;"></div>
       <div class="fg" style="flex:0 0 auto;display:flex;align-items:flex-end;"><button class="btn btn-ghost btn-sm" onclick="document.getElementById('oline_${idx}').remove();renumberOrderLines()">✕</button></div>
     </div>
@@ -3521,18 +3522,33 @@ function refillDeliveryDefaults() {
   const lotEl = document.getElementById('om_lot');
   if (lotEl && !lotEl.dataset.userEdited) lotEl.value = _nextClientLot(client);
 }
-function _nextClientLot(client) {
-  const list = window._mgmtOrders || [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const o = list[i];
-    if (o.client !== client) continue;
-    const s = String(o.lot || '').trim();
-    if (s && /^\d+$/.test(s)) {
-      const nxt = String(Number(s) + 1);
-      return nxt.length < s.length ? nxt.padStart(s.length, '0') : nxt;
+// v4.42（Molly 12/11：Lot 號要記住、下次預設）：
+//   舊版只比對「同一字串」且取最後一張 → 名稱不一致（babyface／OEM-Babyface）或最後一張是 36-2 就對不到。
+//   改成：同客戶群組（客戶主檔同一家公司＝同 invoice_title，如 拾山／雋荖廚房 共用 Lot 號）＋ 名稱去前綴比對，取所有訂單 Lot 的最大整數 +1（36-2 視為 36）。
+function _lotGroupNorms(client) {
+  const n = _rcNormClient(client); if (!n) return [];
+  const ms = window._msCust; const norms = new Set([n]);
+  if (ms) {
+    const keyOf = c => [c.name].concat((ms.aliases || []).filter(a => a.kind === 'customer' && a.customer_id === c.customer_id).map(a => a.alias)).map(_rcNormClient);
+    const me = (ms.customers || []).find(c => keyOf(c).includes(n));
+    if (me) {
+      const grp = (ms.customers || []).filter(c => c.customer_id === me.customer_id || (me.invoice_title && c.invoice_title === me.invoice_title));
+      grp.forEach(c => keyOf(c).forEach(k => k && norms.add(k)));
     }
   }
-  return '';
+  return [...norms];
+}
+function _nextClientLot(client) {
+  const norms = _lotGroupNorms(client); if (!norms.length) return '';
+  let best = -1, width = 0;
+  (window._mgmtOrders || []).forEach(o => {
+    if (!norms.includes(_rcNormClient(o.client))) return;
+    const m = String(o.lot || '').trim().match(/^(\d+)/); if (!m) return;
+    const v = Number(m[1]); if (v > best) { best = v; width = m[1].length; }
+  });
+  if (best < 0) return '';
+  const nxt = String(best + 1);
+  return nxt.length < width ? nxt.padStart(width, '0') : nxt;
 }
 // 🚚 配送編輯（admin）：整組覆寫 W~AD 欄
 function showDeliveryModal(orderNo) {
@@ -4128,7 +4144,7 @@ function orderDraftTryRestore(){
   const s=d.snap;
   // 1) 訂單類型：dispatch change 讓客戶欄位連動重建
   const typeEl=document.getElementById('om_type');
-  if(typeEl&&s.header.om_type){ typeEl.value=s.header.om_type.v; typeEl.dispatchEvent(new Event('change')); }
+  if(typeEl&&s.header.om_type){ typeEl.value=(s.header.om_type.v==='代工訂單(全客製)'?TYPE_OEM_CUSTOM_UI:s.header.om_type.v); typeEl.dispatchEvent(new Event('change')); }
   // 2) 客戶：只設值不觸發 change(orderModalClientChange 會清空酒款列/覆蓋配送)
   const cEl=document.getElementById('om_client');
   if(cEl&&s.header.om_client) cEl.value=s.header.om_client.v;
@@ -6457,7 +6473,7 @@ async function qcSubmit() {
 //   交給既有 rcOpenEditor()（儲存仍走 saveRunCard，後端零改動）。日後他款要做，往 ACC_TARGETS 加一列。
 // ════════════════════════════════════════════════
 const ACC_TARGETS = [
-  { client: '全客製-酒肉朋友', productRe: /蜜蘋小葉紅/, calc: 'calc/jrp_acid_calc_v2.1.html', calcVer: 'v2.1' }
+  { client: 'OEM-酒肉朋友', productRe: /蜜蘋小葉紅/, calc: 'calc/jrp_acid_calc_v2.1.html', calcVer: 'v2.1' }
 ];
 // 原始配方占比（與離線版 ORIG 相同）＋第一段補正液每 100 ml 組成（與離線版 BASE 相同）
 const ACC_ORIG = { rum: .20, tea: .35, juice: .25, apple: .10, passion: .05, acid: .05 };
@@ -6884,7 +6900,7 @@ function rcResetPct(){
 }
 // ── v3.11.1 客戶專屬 Run Card 提醒（開卡即彈一次；日後其他客戶提醒往這個表加一行即可）──
 const RC_CLIENT_REMINDERS = {
-  '全客製-酒肉朋友': '業主要求保留其提供的原物料「SAMAI金蘭姆酒」瓶蓋。\n本批製作過程中，請記得收集金蘭姆酒的瓶蓋並交回保存！'
+  'OEM-酒肉朋友': '業主要求保留其提供的原物料「SAMAI金蘭姆酒」瓶蓋。\n本批製作過程中，請記得收集金蘭姆酒的瓶蓋並交回保存！'
 };
 function rcClientRemind(){
   if(!rcState) return;
