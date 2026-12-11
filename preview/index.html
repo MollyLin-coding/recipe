@@ -3914,7 +3914,7 @@ async function loadShipments(orderNo) {
           ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;color:#c0392b;border:1px solid #e74c3c;" onclick="delShipment('${sp.orderNo}',${sp.seq})">🗑 刪除此次</button>` : ""}
           ${vfCanOpen(sp.orderNo) ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;" onclick="qtOpenVerify('${sp.orderNo}',${sp.seq})">🧾 驗收單</button>` : ""}
         </div>
-        <div style="margin-top:2px;color:var(--ink2);">${sp.lines.map(l => `${rcEsc(l.product)}${l.bottleType ? ("(" + rcEsc(l.bottleType) + ")") : ""} × <b>${l.qty}</b>`).join("、")}</div>
+        <div style="margin-top:2px;color:var(--ink2);">${sp.lines.map(l => `${rcEsc(l.product)}${l.volume ? " " + rcEsc(l.volume) : ""}${l.bottleType ? ("(" + rcEsc(l.bottleType) + ")") : ""} × <b>${l.qty}</b>`).join("、")}</div>
         ${sp.note ? `<div style="color:var(--ink3);">備註：${rcEsc(sp.note)}</div>` : ""}
       </div>`).join("");
   const remainHtml = remain.length
@@ -3943,13 +3943,13 @@ async function showShipModal(oi) {
   const pre = await apiBusy({ action: "getShipments", orderNo: o.orderNo }, '讀取寄倉餘量…');   // v3.50.1
   const stkInfo = (pre && pre.ok) ? (pre.stockInfo || {}) : {};
   const remMap = {};
-  if (pre && pre.ok) (pre.remain || []).forEach(x => { remMap[x.product + "|" + x.bottleType] = x.remain; });
+  if (pre && pre.ok) (pre.remain || []).forEach(x => { remMap[x.product + "|" + x.bottleType + "|" + (x.volume || "")] = x.remain; });   // v4.36 出貨記容量：同酒名同瓶型不同容量分開算
   const rows = (o.items || []).map(it => {
     const q = Math.floor(+it.qty) || 0, sh = Math.floor(+it.shipped) || 0;
-    const k = (it.product || "") + "|" + (it.bottleType || "");
+    const k = (it.product || "") + "|" + (it.bottleType || "") + "|" + (it.volume || "");
     const rm = (remMap[k] != null) ? remMap[k] : Math.max(0, q - sh);
     const si = stkInfo[it.product || ""] || null;
-    return { product: it.product || "", bottleType: it.bottleType || "", qty: q, shipped: sh, remain: rm,
+    return { product: it.product || "", bottleType: it.bottleType || "", volume: it.volume || "", qty: q, shipped: sh, remain: rm,
              tracked: !!(si && si.tracked), stock: (si && si.tracked) ? si.stock : -1 };
   }).filter(r => r.remain > 0);
   if (!rows.length) { toast("本單已全部出清，無寄倉餘量"); return; }
@@ -3957,14 +3957,14 @@ async function showShipModal(oi) {
   const body = rows.map(r => `
     <div style="display:flex;gap:6px;align-items:center;padding:6px;border:1px solid var(--border);border-radius:6px;margin-top:5px;font-size:12px;">
       <div style="flex:1;min-width:0;">
-        <div style="font-weight:600;">${rcEsc(r.product)}${r.bottleType ? ` <span style="color:var(--ink3);font-weight:400;">${rcEsc(r.bottleType)}</span>` : ""}</div>
+        <div style="font-weight:600;">${rcEsc(r.product)}${r.volume ? ` <span style="color:var(--gold-dk);font-weight:600;">${rcEsc(r.volume)}</span>` : ""}${r.bottleType ? ` <span style="color:var(--ink3);font-weight:400;">${rcEsc(r.bottleType)}</span>` : ""}</div>
         <div style="font-size:11px;color:var(--ink3);">訂購 ${r.qty}・已出 ${r.shipped}・<b style="color:var(--gold-dk);">寄倉 ${r.remain}</b></div>
         <div style="font-size:11px;color:${r.tracked ? (r.stock < r.remain ? "#c0392b" : "var(--green)") : "var(--ink3)"};">${r.tracked ? `📦 本次會扣成品庫存（南坡萬v.2 現有 ${r.stock} 瓶）` : "（代工品項，不扣成品庫存）"}</div>
       </div>
       <div style="flex:0 0 88px;">
         <div style="font-size:10px;color:var(--ink3);">本次出貨</div>
         <input class="inp sp-q" type="number" min="0" max="${r.remain}" step="1" value="${r.remain}" oninput="spCalc()"
-               data-p="${rcEsc(r.product)}" data-b="${rcEsc(r.bottleType)}" data-r="${r.remain}" data-stk="${r.stock}" style="margin:0;padding:4px 6px;font-size:13px;">
+               data-p="${rcEsc(r.product)}" data-b="${rcEsc(r.bottleType)}" data-v="${rcEsc(r.volume)}" data-r="${r.remain}" data-stk="${r.stock}" style="margin:0;padding:4px 6px;font-size:13px;">
       </div>
       <div style="flex:0 0 76px;text-align:right;">
         <div style="font-size:10px;color:var(--ink3);">出貨後寄倉</div>
@@ -3994,7 +3994,7 @@ async function showShipModal(oi) {
       const q = Math.floor(+el.value) || 0, r = +el.dataset.r || 0;
       const stk = (el.dataset.stk == null) ? -1 : +el.dataset.stk;
       if (q > r || (stk >= 0 && q > stk)) over = true;
-      if (q > 0) lines.push({ product: el.dataset.p, bottleType: el.dataset.b, qty: q });
+      if (q > 0) lines.push({ product: el.dataset.p, bottleType: el.dataset.b, volume: el.dataset.v || "", qty: q });
     });
     if (over) { toast("出貨數量不可超過寄倉餘量或成品庫存"); return; }
     if (!lines.length) { toast("請至少填一款出貨數量"); return; }
@@ -4357,7 +4357,7 @@ async function consignShipBatch(oi) {
       const el = m.querySelector('#csb_q_' + k), q = Math.floor(Number(el && el.value)) || 0;
       if (q <= 0) return;
       if (q > r.remain) errs.push(r.it.product + ' 超過寄倉餘量 ' + r.remain);
-      else { lines.push({ product: r.it.product, bottleType: r.it.bottleType || '', qty: q }); if (r.tracked && q > r.stock) shorts.push({ product: r.it.product, have: r.stock, need: q }); }
+      else { lines.push({ product: r.it.product, bottleType: r.it.bottleType || '', volume: r.it.volume || '', qty: q }); if (r.tracked && q > r.stock) shorts.push({ product: r.it.product, have: r.stock, need: q }); }
     });
     if (errs.length) { toast(errs[0], 4500); return; }
     if (!lines.length) { toast('沒有要寄出的數量'); return; }
@@ -4428,7 +4428,7 @@ async function consignShipItem(oi, ii) {
     const go = await consignShortWarn([{ product: it.product, have: stock, need: qty }]);
     if (!go) return;
   } else if (!confirm(`確認 ${date} 寄出 ${it.product} × ${qty} 瓶給 ${clientLabel(o.client)}？\n會扣南坡萬成品庫存、自動加入經銷商門市在庫，並把叫貨單標為已出貨。`)) return;
-  const res = await api({ action: 'addShipment', orderNo: o.orderNo, date, lines: JSON.stringify([{ product: it.product, bottleType: it.bottleType || '', qty }]), note: '寄出給經銷商（單款一鍵）', operator: (curUser && curUser.username) || '', allowShort: '1' });
+  const res = await api({ action: 'addShipment', orderNo: o.orderNo, date, lines: JSON.stringify([{ product: it.product, bottleType: it.bottleType || '', volume: it.volume || '', qty }]), note: '寄出給經銷商（單款一鍵）', operator: (curUser && curUser.username) || '', allowShort: '1' });
   if (!res.ok) {   // v3.33 失敗改彈窗（toast 5 秒容易漏看：9/3 主公按寄出被成品庫存擋下卻沒看到）
     makeModal('<div class="modal-title" style="color:var(--red);">✕ 寄出失敗，未寫入任何資料</div>'
       + '<div style="font-size:13px;line-height:1.7;">' + _escf(res.error || '') + '</div>'
