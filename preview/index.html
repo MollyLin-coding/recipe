@@ -597,7 +597,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.35-preview';
+const APP_VERSION='v4.36-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3912,6 +3912,7 @@ async function loadShipments(orderNo) {
           <span style="font-weight:600;">${sp.date || "—"}</span>
           <span style="color:var(--ink3);">${sp.operator || "—"}</span>
           ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;color:#c0392b;border:1px solid #e74c3c;" onclick="delShipment('${sp.orderNo}',${sp.seq})">🗑 刪除此次</button>` : ""}
+          ${vfCanOpen(sp.orderNo) ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;" onclick="qtOpenVerify('${sp.orderNo}',${sp.seq})">🧾 驗收單</button>` : ""}
         </div>
         <div style="margin-top:2px;color:var(--ink2);">${sp.lines.map(l => `${rcEsc(l.product)}${l.bottleType ? ("(" + rcEsc(l.bottleType) + ")") : ""} × <b>${l.qty}</b>`).join("、")}</div>
         ${sp.note ? `<div style="color:var(--ink3);">備註：${rcEsc(sp.note)}</div>` : ""}
@@ -4005,6 +4006,7 @@ async function showShipModal(oi) {
         + (sd.length ? "｜已扣成品庫存 " + sd.map(d => d.product + "−" + d.qty).join("、") : ""), 3600);
       modal.remove(); loadOrderMgmt(); showShipDateAlerts();
       if (typeof renderStockPage === "function" && curTab === "stock") renderStockPage();
+      if (vfCanOpen(o.orderNo) && confirm("已登記第 " + res.seq + " 次出貨。\n要現在印這次出貨的驗收單嗎？")) qtOpenVerify(o.orderNo, res.seq);   // v4.36 階段 3 第 2 步
     } else toast("登記失敗：" + (res.error || ""));
   });
 }
@@ -4865,13 +4867,16 @@ function renderQuotePage(mc) {
   if (_qt) qtRender(); else qtLoad();
 }
 // v4.35 開報價系統的表單（同一個分頁、同一個廠務登入；?fx= 讓表單的報價單讀寫改走廠務後端）
-function qtOpenForm() {
+// v4.36 階段 3 第 2 步（Molly 12/11：驗收單從廠務出貨開）：打開報價系統的驗收單，帶入這次出貨（數量、配送日期、第幾次出貨）
+function vfCanOpen(orderNo) { if (!canQuote()) return false; const o = (window._mgmtOrders || []).find(x => String(x.orderNo) === String(orderNo)); return !!(o && String(o.qsQuoteNo || '').trim()); }
+function qtOpenVerify(orderNo, seq) { qtOpenForm('&vfo=' + encodeURIComponent(orderNo) + '&vfs=' + encodeURIComponent(seq)); }
+function qtOpenForm(extra) {
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
   const ov = document.createElement('div'); ov.id = 'qtFormOv';
   ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;display:flex;flex-direction:column;';   // 要蓋過預覽版頂端橫幅（9999）；登入到期提示（20001）、讀取中遮罩（20000）仍在上面
   ov.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--gold-dk,#1B4D2E);color:#fff;font-size:13px;">'
     + '<span>🧾 報價單表單（存進廠務' + (env === 'sbx' ? '・沙盒' : '') + '）</span><button class="btn btn-sm" style="background:#fff;color:#333;" onclick="qtCloseForm()">✕ 關閉，回廠務</button></div>'
-    + '<iframe src="/quote-system/?fx=' + env + '" style="flex:1;border:0;width:100%;"></iframe>';
+    + '<iframe src="/quote-system/?fx=' + env + (extra || '') + '" style="flex:1;border:0;width:100%;"></iframe>';
   document.body.appendChild(ov);
 }
 function qtCloseForm() { const ov = document.getElementById('qtFormOv'); if (ov) ov.remove(); _qt = null; if (curTab === 'quote') renderQuotePage(document.getElementById('mainContent')); }
