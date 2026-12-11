@@ -563,6 +563,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab admin-only" data-tab="expense" onclick="switchTab('expense')"><span class="ni">💸</span><span>廠務支出</span></div><!-- v3.40 admin-only -->
     <div class="nav-tab admin-only" data-tab="apply" onclick="switchTab('apply')">   <span class="ni">✏️</span><span>審核</span></div>
     <div class="nav-tab admin-only" data-tab="master" onclick="switchTab('master')"> <span class="ni">🗂️</span><span>客戶與價目</span></div><!-- v4.30 階段 1b admin-only -->
+    <div class="nav-tab admin-only" data-tab="contract" onclick="switchTab('contract')"> <span class="ni">📜</span><span>合約</span></div><!-- v4.41 階段 3 第 5 步 admin-only -->
     <div class="nav-tab admin-only" data-tab="users" onclick="switchTab('users')">   <span class="ni">👥</span><span>帳號管理</span></div><!-- v4.03 admin-only -->
   </div>
 </div>
@@ -597,7 +598,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.40-preview';
+const APP_VERSION='v4.41-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1107,6 +1108,7 @@ function switchTab(tab) {
   // v3.65 研發試算僅 admin（Kevin／Molly）：非 admin 從任何入口（按鈕／F5 還原／殘留狀態）都擋下，留在原分頁
   if (tab === 'users' && !(curUser && curUser.role === 'admin')) { toast('🔒 帳號管理僅 admin 可用'); return; }   // v4.03
   if (tab === 'master' && !(curUser && curUser.role === 'admin')) { toast('🔒 客戶與價目僅 admin 可用'); return; }   // v4.30
+  if (tab === 'contract' && !(curUser && curUser.role === 'admin')) { toast('🔒 合約僅 admin 可用'); return; }   // v4.41
   if (tab === 'quote' && !canQuote()) { toast('🔒 報價單僅 admin／PM 可用'); return; }   // v4.35
   if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
@@ -1117,7 +1119,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage })[tab]?.(mc);
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage, contract:renderContractPage })[tab]?.(mc);
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
 
@@ -5161,6 +5163,80 @@ const _mE = _uEsc;
 function _mN(v) { return (v == null || v === '') ? '' : String(Number(v)); }
 function _mCust(id) { return (_ms && _ms.customers || []).find(function (c) { return c.customer_id === id; }) || null; }
 function _mCs(id) { return (_ms && _ms.consignSettings || []).find(function (c) { return c.customer_id === id; }) || null; }
+// ════════════════════════════════════════════════
+// 📜 合約（v4.41 階段 3 第 5 步，Molly 12/10：合約做進廠務；只有 admin）
+//   紀錄存廠務 contracts；文件（Google 文件／PDF／Word）留在雲端硬碟「合約檔案」資料夾，這裡只存檔案 ID 開連結。
+//   產生新合約文件仍用報價系統的「合約」頁（Apps Script 套範本），產好把檔案 ID 填進來。
+// ════════════════════════════════════════════════
+let _ct = null, _ctKw = '';
+const CT_TYPES = { oem: '代工', consign: '寄售', other: '其他' };
+const CT_STATUS = { draft: '草稿／未簽', signed: '已簽署', archived: '已簽署（留底）', expired: '已到期', terminated: '已終止' };
+const _ctE = _uEsc;
+function _ctLink(id, label) { if (!id) return ''; const u = /^https?:/.test(id) ? id : (label === 'Google 文件' ? 'https://docs.google.com/document/d/' + encodeURIComponent(id) + '/edit' : 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view'); return '<a href="' + _ctE(u) + '" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;">' + label + '</a>'; }
+function renderContractPage(mc) {
+  if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
+  mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
+    + '<div class="sec-hd"><div class="card-title" style="margin:0;">📜 合約</div><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="ctLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="ctEdit(null)">＋ 新增合約紀錄</button></div></div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">已簽、待簽的合約都記在這裡；文件放雲端硬碟「合約檔案」資料夾，按鈕直接開。要套範本產生新合約，到報價系統「合約」頁產好，再把檔案 ID 填進來。</div>'
+    + '<div style="margin-top:8px;"><input class="inp" id="ctKw" placeholder="搜尋客戶／合約號／報價單號" value="' + _ctE(_ctKw) + '" oninput="_ctKw=this.value;ctRender()" style="margin:0;max-width:320px;"></div>'
+    + '</div><div id="ctArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
+  if (_ct) ctRender(); else ctLoad();
+}
+async function ctLoad() {
+  const r = await api({ action: 'ctList' });
+  const area = document.getElementById('ctArea'); if (!area) return;
+  if (!r || !r.ok) { area.innerHTML = '<div class="card"><div style="color:#c0392b;padding:14px;font-size:13px;">讀取失敗：' + _ctE((r && r.error) || '') + '</div></div>'; return; }
+  _ct = r.contracts || []; ctRender();
+}
+function ctRender() {
+  const area = document.getElementById('ctArea'); if (!area || !_ct) return;
+  const kw = (_ctKw || '').trim().toLowerCase();
+  const rows = _ct.filter(c => !kw || [c.client, c.contract_no, c.quote_no, c.note].some(x => String(x || '').toLowerCase().includes(kw)));
+  const today = _localDate();
+  if (!rows.length) { area.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">沒有合約紀錄</div></div>'; return; }
+  area.innerHTML = '<div class="card"><div class="tbl-wrap"><table><thead><tr><th>合約號</th><th>類型</th><th>客戶</th><th>簽約日</th><th>契約期間</th><th>狀態</th><th>文件</th><th>備註</th><th></th></tr></thead><tbody>'
+    + rows.map((c, i) => {
+      const exp = c.term_end && c.term_end < today && !['expired', 'terminated'].includes(c.status);
+      const soon = c.term_end && !exp && (Date.parse(c.term_end) - Date.parse(today)) / 86400000 <= 60 && !['expired', 'terminated'].includes(c.status);
+      return '<tr><td style="white-space:nowrap;">' + _ctE(c.contract_no) + (c.quote_no ? '<div style="font-size:11px;color:var(--ink3);">報價單 ' + _ctE(c.quote_no) + '</div>' : '') + '</td>'
+        + '<td>' + _ctE(CT_TYPES[c.type] || c.type) + '</td><td>' + _ctE(c.client) + '</td><td style="white-space:nowrap;">' + _ctE(c.sign_date || '—') + '</td>'
+        + '<td style="white-space:nowrap;">' + (c.term_start || c.term_end ? _ctE(c.term_start || '?') + ' ～ ' + _ctE(c.term_end || '?') : '—') + (exp ? '<div style="font-size:11px;color:var(--red);font-weight:700;">已過期</div>' : (soon ? '<div style="font-size:11px;color:var(--gold-dk);font-weight:700;">60 天內到期</div>' : '')) + '</td>'
+        + '<td>' + _ctE(CT_STATUS[c.status] || c.status) + '</td>'
+        + '<td style="white-space:nowrap;">' + _ctLink(c.pdf_id, 'PDF') + ' ' + _ctLink(c.docx_id, 'Word') + ' ' + _ctLink(c.doc_id, 'Google 文件') + '</td>'
+        + '<td style="font-size:12px;max-width:260px;">' + _ctE(c.note) + '</td>'
+        + '<td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="ctEdit(' + i + ')">✎</button></td></tr>';
+    }).join('') + '</tbody></table></div></div>';
+  window._ctRows = rows;
+}
+function ctEdit(i) {
+  const c = i == null ? {} : (window._ctRows || [])[i] || {};
+  const v = k => _ctE(c[k] || '');
+  const opt = (map, cur) => Object.keys(map).map(k => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + map[k] + '</option>').join('');
+  const m = makeModal('<div class="modal-title">📜 ' + (c.contract_no ? '編輯合約 ' + _ctE(c.contract_no) : '新增合約紀錄') + '</div>'
+    + '<div class="form-row"><div class="fg" style="flex:1 1 120px"><label>類型</label><select class="inp" id="ct_type" style="margin:0;">' + opt(CT_TYPES, c.type || 'oem') + '</select></div><div class="fg" style="flex:1 1 140px"><label>狀態</label><select class="inp" id="ct_status" style="margin:0;">' + opt(CT_STATUS, c.status || 'draft') + '</select></div></div>'
+    + '<div class="form-row"><div class="fg" style="flex:2 1 200px"><label>客戶（必填）</label><input class="inp" id="ct_client" value="' + v('client') + '" style="margin:0;"></div><div class="fg" style="flex:1 1 140px"><label>報價單號</label><input class="inp" id="ct_quote" value="' + v('quote_no') + '" placeholder="20261122-01" style="margin:0;"></div></div>'
+    + '<div class="form-row"><div class="fg"><label>簽約日</label><input class="inp" type="date" id="ct_sign" value="' + v('sign_date') + '" style="margin:0;"></div><div class="fg"><label>契約起</label><input class="inp" type="date" id="ct_ts" value="' + v('term_start') + '" style="margin:0;"></div><div class="fg"><label>契約迄</label><input class="inp" type="date" id="ct_te" value="' + v('term_end') + '" style="margin:0;"></div></div>'
+    + '<div style="font-size:11px;color:var(--ink3);margin:6px 0 2px;">雲端硬碟檔案 ID（或完整網址）— 檔案放「合約檔案」資料夾</div>'
+    + '<div class="form-row"><div class="fg"><label>PDF（簽署正本）</label><input class="inp" id="ct_pdf" value="' + v('pdf_id') + '" style="margin:0;font-size:12px;"></div><div class="fg"><label>Word</label><input class="inp" id="ct_docx" value="' + v('docx_id') + '" style="margin:0;font-size:12px;"></div><div class="fg"><label>Google 文件</label><input class="inp" id="ct_doc" value="' + v('doc_id') + '" style="margin:0;font-size:12px;"></div></div>'
+    + '<div class="fg"><label>備註（品項、數量、付款、重點條款）</label><textarea class="inp" id="ct_note" rows="4" style="margin:0;font-size:12px;">' + v('note') + '</textarea></div>'
+    + '<div class="fe" style="margin-top:10px;gap:6px;">' + (c.contract_no ? '<button class="btn btn-ghost btn-sm" style="color:var(--red);margin-right:auto;" id="ct_del">🗑 刪除</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="ct_save">💾 儲存</button></div>', { locked: true });
+  const g = id => (m.querySelector('#' + id) || {}).value || '';
+  m.querySelector('#ct_save').onclick = () => lockRun(m.querySelector('#ct_save'), async () => {
+    const idOf = s => { s = String(s || '').trim(); const mm = s.match(/\/d\/([A-Za-z0-9_-]{15,})/) || s.match(/[?&]id=([A-Za-z0-9_-]{15,})/); return mm ? mm[1] : s; };
+    const contract = { contract_no: c.contract_no || '', type: g('ct_type'), status: g('ct_status'), client: g('ct_client').trim(), quote_no: g('ct_quote').trim(), sign_date: g('ct_sign'), term_start: g('ct_ts'), term_end: g('ct_te'), pdf_id: idOf(g('ct_pdf')), docx_id: idOf(g('ct_docx')), doc_id: idOf(g('ct_doc')), note: g('ct_note'), params_json: c.params_json || '{}', customer_id: c.customer_id || '' };
+    if (!contract.client) { toast('請填客戶'); return; }
+    const r = await api({ action: 'ctSave', contract: JSON.stringify(contract), operator: (curUser && curUser.username) || '' });
+    if (!r || !r.ok) { toast('儲存失敗：' + ((r && r.error) || '')); return; }
+    m.remove(); toast('已儲存 ' + r.contract_no); await ctLoad();
+  });
+  const del = m.querySelector('#ct_del');
+  if (del) del.onclick = () => lockRun(del, async () => {
+    if (!confirm('刪除合約紀錄 ' + c.contract_no + '？（只刪紀錄，雲端硬碟檔案不動）')) return;
+    const r = await api({ action: 'ctDelete', contract_no: c.contract_no, operator: (curUser && curUser.username) || '' });
+    if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
+    m.remove(); toast('已刪除'); await ctLoad();
+  });
+}
 function renderMasterPage(mc) {
   if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
