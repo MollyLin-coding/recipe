@@ -597,7 +597,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.38';
+const APP_VERSION='v4.39b';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4515,25 +4515,61 @@ function showConfirmShipModal(oi) {
 }
 // 登入後：到表訂出貨日未確認實際出貨日 → 提醒 admin+倉管＋PM（v3.76 起 PM 可登記出貨，一併提醒）
 async function showShipDateAlerts(pre) {
+  // v4.39 階段 3 第 4 步「今日待辦」（Molly 12/11）：取代原本的出貨橫幅
+  //   要出貨：還有未出貨就提醒（已出貨／已完成／投產單／寄售月結單／已出清不算），表訂出貨日 ≦ 今天；admin、PM、倉管看得到
+  //   尾款、已出貨未開發票：只有 admin（後端 todoDigest，規則同報價系統，出貨看廠務出貨紀錄）
   const old = document.getElementById('shipDateAlertBar'); if (old) old.remove();
   if (!curUser || !(curUser.role === 'admin' || curUser.role === '倉管' || curUser.role === 'PM')) return;
   const isAdmin = curUser.role === 'admin';
-  const res = (pre && pre.ok) ? pre                                            // v3.14.4 開機吃 bootstrap 預抓
-    : await api(isAdmin ? { action: 'getOrders' } : { action: 'getOrders', view: 'bartender' }, true);
+  const [res, dg] = await Promise.all([
+    (pre && pre.ok) ? Promise.resolve(pre) : api(isAdmin ? { action: 'getOrders' } : { action: 'getOrders', view: 'bartender' }, true),
+    isAdmin ? api({ action: 'todoDigest' }, true).catch(() => null) : Promise.resolve(null)
+  ]);
   if (!res || !res.ok) return;
   const today = _localDate();
-  // v4.38 Molly 12/11：已經出貨就不用跳提醒；投產單不是出貨單（PM 完成後入庫）也不提醒
-  const _allOut = o => (o.items || []).length > 0 && (o.items || []).every(i => i.shipped != null && (+i.remainStock || 0) <= 0);
-  const due = (res.orders || []).filter(o => o.status !== '已完成' && o.status !== '已出貨' && o.orderType !== TYPE_NO_FINANCE && !_allOut(o)
-    && !o.shipDateConfirmed && o.deliveryDate && o.deliveryDate <= today);
-  if (!due.length) return;
+  const ship = [];
+  (res.orders || []).forEach(o => {
+    if (o.status === '已完成' || o.status === '已出貨' || o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE) return;
+    if (!o.deliveryDate || o.deliveryDate > today) return;
+    const left = (o.items || []).reduce((a, i) => a + (i.shipped != null ? Math.max(0, +i.remainStock || 0) : (+i.qty || 0)), 0);
+    if (left <= 0) return;
+    const late = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(String(o.deliveryDate).slice(0, 10) + 'T00:00:00Z')) / 86400000);
+    ship.push({ orderNo: o.orderNo, client: o.client, lot: o.lot || '', due: String(o.deliveryDate).slice(0, 10), late, left });
+  });
+  ship.sort((a, b) => b.late - a.late);
+  const fd = (dg && dg.ok && dg.finalDue) || [], ni = (dg && dg.ok && dg.noInvoice) || [];
+  window._todo = { ship, fd, ni, isAdmin, dgOk: !!(dg && dg.ok) };
+  if (!ship.length && !fd.length && !ni.length) return;
+  const u = a => a.filter(x => x.urgent).length;
+  const parts = [`要出貨 <b>${ship.length}</b>`];
+  if (isAdmin) { parts.push(`尾款 <b>${fd.length}</b>${u(fd) ? `（急 ${u(fd)}）` : ''}`); parts.push(`未開發票 <b>${ni.length}</b>${u(ni) ? `（急 ${u(ni)}）` : ''}`); }
   const bar = document.createElement('div');
   bar.id = 'shipDateAlertBar';
   bar.style.cssText = 'display:flex;align-items:center;gap:8px;background:var(--gold-dk);color:#fff;font-size:12px;padding:6px 10px;line-height:1.5;cursor:pointer;';
-  bar.innerHTML = `<span style="flex:1;">🚚 ${due.length} 張訂單已到表訂出貨日，請登記實際出貨（${due.slice(0, 3).map(o => o.orderNo).join('、')}${due.length > 3 ? '…' : ''}）</span><span style="padding:0 6px;font-weight:bold;white-space:nowrap;">前往訂單 ›</span>`;
-  bar.onclick = () => switchTab('batch');
+  bar.innerHTML = `<span style="flex:1;">📋 今日待辦：${parts.join('｜')}</span><span style="padding:0 6px;font-weight:bold;white-space:nowrap;">查看 ›</span>`;
+  bar.onclick = showTodoModal;
   const app = document.getElementById('app');
   app.insertBefore(bar, document.getElementById('mainContent'));
+}
+function showTodoModal() {
+  const t = window._todo || { ship: [], fd: [], ni: [] };
+  const e = rcEsc, lotTxt = x => x.lot ? ('Lot ' + e(String(x.lot).replace(/^Lot\s*/i, ''))) : '';
+  const go = no => `onclick="document.querySelectorAll('.modal-bg').forEach(m=>m.remove());showOrderDetailByNo('${e(no)}')"`;
+  const sec = (title, rows, empty) => `<div style="margin-top:10px;"><div style="font-weight:700;color:var(--gold-dk);margin-bottom:4px;">${title}</div>${rows.length ? `<div class="tbl-wrap"><table>${rows.join('')}</table></div>` : `<div style="font-size:12px;color:var(--ink3);">${empty}</div>`}</div>`;
+  const red = b => b ? 'color:var(--red);font-weight:700;' : '';
+  const shipRows = t.ship.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(clientLabel(x.client))} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}・表訂 ${e(x.due)}</div></td><td class="tr" style="${red(x.late > 0)}">${x.late > 0 ? '逾期 ' + x.late + ' 天' : '今天'}</td><td class="tr">未出貨 <b>${x.left}</b> 瓶</td></tr>`);
+  let html = `<div class="modal-title">📋 今日待辦</div>` + sec('🚚 要出貨（' + t.ship.length + '）', shipRows, '沒有逾期未出貨的訂單');
+  if (t.isAdmin) {
+    if (!t.dgOk) html += `<div style="margin-top:10px;font-size:12px;color:var(--red);">尾款／發票讀取失敗，請重新整理</div>`;
+    else {
+      const fdRows = t.fd.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(x.client)} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}</div>${x.note ? `<div style="font-size:11px;color:var(--gold-dk);">📝 ${e(x.note)}</div>` : ''}</td><td class="tr">NT$ ${Number(x.amount || 0).toLocaleString()}${x.estimated ? '<div style="font-size:11px;color:var(--ink3);">（總額−訂金估算）</div>' : ''}</td><td class="tr" style="${red(x.urgent)}">${x.planDate ? (x.overdueDays ? '過期 ' + x.overdueDays + ' 天' : '預計 ' + e(x.planDate)) : '未填預計日'}</td></tr>`);
+      const niRows = t.ni.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(x.client)} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}</div>${x.note ? `<div style="font-size:11px;color:var(--gold-dk);">📝 ${e(x.note)}</div>` : ''}</td><td class="tr">出貨 ${e(x.shipDate || '—')}</td><td class="tr" style="${red(x.urgent)}">${x.daysSince != null ? x.daysSince + ' 天' : ''}</td></tr>`);
+      html += sec('💰 該催的尾款（' + t.fd.length + '）', fdRows, '沒有待收尾款') + sec('🧾 已出貨未開發票（' + t.ni.length + '）', niRows, '沒有未開發票');
+      html += `<div style="font-size:11px;color:var(--ink3);margin-top:6px;">尾款：預計日 7 天內、已過或沒填＝紅字。發票：出貨超過 7 天＝紅字。點一列開訂單。</div>`;
+    }
+  }
+  html += `<div class="fe" style="margin-top:10px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">關閉</button></div>`;
+  makeModal(html);
 }
 
 // ════════════════════════════════════════════════
