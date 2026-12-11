@@ -597,7 +597,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.39-preview';
+const APP_VERSION='v4.39b-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4562,8 +4562,8 @@ function showTodoModal() {
   if (t.isAdmin) {
     if (!t.dgOk) html += `<div style="margin-top:10px;font-size:12px;color:var(--red);">尾款／發票讀取失敗，請重新整理</div>`;
     else {
-      const fdRows = t.fd.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(x.client)} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}</div></td><td class="tr">NT$ ${Number(x.amount || 0).toLocaleString()}${x.estimated ? '<div style="font-size:11px;color:var(--ink3);">（總額−訂金估算）</div>' : ''}</td><td class="tr" style="${red(x.urgent)}">${x.planDate ? (x.overdueDays ? '過期 ' + x.overdueDays + ' 天' : '預計 ' + e(x.planDate)) : '未填預計日'}</td></tr>`);
-      const niRows = t.ni.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(x.client)} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}</div></td><td class="tr">出貨 ${e(x.shipDate || '—')}</td><td class="tr" style="${red(x.urgent)}">${x.daysSince != null ? x.daysSince + ' 天' : ''}</td></tr>`);
+      const fdRows = t.fd.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(x.client)} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}</div>${x.note ? `<div style="font-size:11px;color:var(--gold-dk);">📝 ${e(x.note)}</div>` : ''}</td><td class="tr">NT$ ${Number(x.amount || 0).toLocaleString()}${x.estimated ? '<div style="font-size:11px;color:var(--ink3);">（總額−訂金估算）</div>' : ''}</td><td class="tr" style="${red(x.urgent)}">${x.planDate ? (x.overdueDays ? '過期 ' + x.overdueDays + ' 天' : '預計 ' + e(x.planDate)) : '未填預計日'}</td></tr>`);
+      const niRows = t.ni.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(x.client)} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}</div>${x.note ? `<div style="font-size:11px;color:var(--gold-dk);">📝 ${e(x.note)}</div>` : ''}</td><td class="tr">出貨 ${e(x.shipDate || '—')}</td><td class="tr" style="${red(x.urgent)}">${x.daysSince != null ? x.daysSince + ' 天' : ''}</td></tr>`);
       html += sec('💰 該催的尾款（' + t.fd.length + '）', fdRows, '沒有待收尾款') + sec('🧾 已出貨未開發票（' + t.ni.length + '）', niRows, '沒有未開發票');
       html += `<div style="font-size:11px;color:var(--ink3);margin-top:6px;">尾款：預計日 7 天內、已過或沒填＝紅字。發票：出貨超過 7 天＝紅字。點一列開訂單。</div>`;
     }
