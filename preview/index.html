@@ -597,7 +597,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.36-preview';
+const APP_VERSION='v4.37-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3595,9 +3595,9 @@ function renderMonthOrders(orders) {
       .map(it => `${it.product} ${+it.remainStock}`).join('、');
     const shipLine = (o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE || !_ordTot) ? '' : (
       o.shipBatches > 0
-        ? `<div style="font-size:11px;margin-top:3px;font-weight:600;color:${_left > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${_shpTot}/${_ordTot} 瓶${_left > 0 ? ('　📦 寄倉 ' + _left + ' 瓶') : '　✔ 已全部出清'}${_logTxt ? `<span style="font-weight:400;color:var(--ink3);">（${_logTxt}）</span>` : ''}</div>`
-          + ((_left > 0 && (o.items || []).length > 1 && _remTxt) ? `<div style="font-size:11px;color:var(--gold-dk);">　📦 寄倉明細：${_remTxt}</div>` : '')
-        : `<div style="font-size:11px;margin-top:3px;color:var(--ink3);">🚚 尚未出貨　📦 寄倉 ${_ordTot} 瓶</div>`);
+        ? `<div style="font-size:11px;margin-top:3px;font-weight:600;color:${_left > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${_shpTot}/${_ordTot} 瓶${_left > 0 ? ('　📦 未出貨 ' + _left + ' 瓶') : '　✔ 已全部出清'}${_logTxt ? `<span style="font-weight:400;color:var(--ink3);">（${_logTxt}）</span>` : ''}</div>`
+          + ((_left > 0 && (o.items || []).length > 1 && _remTxt) ? `<div style="font-size:11px;color:var(--gold-dk);">　📦 未出貨明細：${_remTxt}</div>` : '')
+        : `<div style="font-size:11px;margin-top:3px;color:var(--ink3);">🚚 尚未出貨（共 ${_ordTot} 瓶）</div>`);
     const itemsTxt = (o.items || []).map(it => `${it.product}×${it.qty}` + (it.bottleType ? `(${it.bottleType})` : '') + (it.sample && it.sample.qty ? `〔🧪試飲${it.sample.bottleType || ''}×${it.sample.qty}〕` : '')).join('、');
     // v3.6 Run Card 鈕三態（主公指示）：無卡=虛線半透明「尚待PM建立」／進行中=黃底／已完成(狀態=完成或第11站done)=綠底
     // v3.49 主公指示：出貨型（自有酒款出貨(有金流)／樣品(無金流)／經銷商寄售）＝架上成品直接打包出貨、無製程 → 列表不掛 Run Card 鈕；認列單同（v3.28）
@@ -3781,7 +3781,7 @@ function showOrderDetail(orderNo) {
   const items = (o.items || []).map((it, i) =>
     `<div style="display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:6px;margin-top:4px;font-size:12px;">
       <span style="color:var(--gold-dk);font-weight:700;">${i + 1}.</span>
-      <span style="flex:1;">${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${(it.shipped != null && !_isProdDone(o)) ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} 瓶${(+it.remainStock || 0) > 0 ? ('・寄倉 ' + (+it.remainStock || 0) + ' 瓶') : '・已出清'}</div>` : ''}</span>
+      <span style="flex:1;">${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${(it.shipped != null && !_isProdDone(o)) ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} 瓶${(+it.remainStock || 0) > 0 ? ('・未出貨 ' + (+it.remainStock || 0) + ' 瓶') : '・已出清'}</div>` : ''}</span>
       <span class="badge ${it.status === '完成' ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${it.status || '待製作'}</span>
       ${_isOwnStockOutType(o.orderType) ? '' : `<button class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px;" onclick="rcShowHistory(${idx},${i})">📋 Run Card</button>`}
       ${accMatch(o, it) && accCanUse() ? `<button class="btn btn-sm" style="padding:3px 7px;font-size:11px;border:1px solid #7a4f9b;background:#f3ecf8;color:#7a4f9b;font-weight:600;" onclick="accOpen('${o.orderNo}',${i})">🧮 酸度補正試算</button>` : ''}
@@ -3821,7 +3821,7 @@ function showOrderDetail(orderNo) {
     ${items}
     ${moneyHtml}
     ${dlvHtml}
-    ${(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o)) ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（寄倉分批出貨）</div>
+    ${(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o)) ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（分批出貨）</div>
     <div id="shipRecArea" style="font-size:11px;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div>`}
     <div style="margin:10px 0 2px;">
       <button class="btn btn-ghost btn-sm" id="ordHistBtn" style="font-size:12px;" onclick="toggleOrderHistory('${o.orderNo}')">📜 查看訂單歷史修改紀錄</button>
@@ -3911,6 +3911,7 @@ async function loadShipments(orderNo) {
           <b style="color:var(--gold-dk);font-size:12px;">第 ${sp.seq} 次出貨</b>
           <span style="font-weight:600;">${sp.date || "—"}</span>
           <span style="color:var(--ink3);">${sp.operator || "—"}</span>
+          ${sp.toStorage ? `<span style="font-size:10px;padding:1px 6px;border-radius:8px;background:var(--gold-lt);color:var(--gold-dk);font-weight:600;">🏬 入寄倉</span>` : ""}
           ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;color:#c0392b;border:1px solid #e74c3c;" onclick="delShipment('${sp.orderNo}',${sp.seq})">🗑 刪除此次</button>` : ""}
           ${vfCanOpen(sp.orderNo) ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;" onclick="qtOpenVerify('${sp.orderNo}',${sp.seq})">🧾 驗收單</button>` : ""}
         </div>
@@ -3919,14 +3920,14 @@ async function loadShipments(orderNo) {
       </div>`).join("");
   const remainHtml = remain.length
     ? `<div style="margin-top:6px;padding:6px 8px;background:var(--gold-lt);border:1px solid var(--gold-dk);border-radius:6px;font-size:12px;">
-        <b style="color:var(--gold-dk);">📦 目前寄倉</b>：${remain.map(x => `${rcEsc(x.product)}${x.bottleType ? ("(" + rcEsc(x.bottleType) + ")") : ""} <b>${x.remain}</b> 瓶`).join("、")}
+        <b style="color:var(--gold-dk);">📦 目前未出貨</b>：${remain.map(x => `${rcEsc(x.product)}${x.bottleType ? ("(" + rcEsc(x.bottleType) + ")") : ""} <b>${x.remain}</b> 瓶`).join("、")}
        </div>`
-    : (list.length ? `<div style="margin-top:6px;color:var(--green);font-weight:600;font-size:12px;">✔ 已全部出清，無寄倉餘量</div>` : "");
+    : (list.length ? `<div style="margin-top:6px;color:var(--green);font-weight:600;font-size:12px;">✔ 已全部出清，無未出貨量</div>` : "");
   area.innerHTML = hist + remainHtml;
 }
 // 🗑 刪除某一次出貨（admin）：數量退回寄倉餘量
 async function delShipment(orderNo, seq) {
-  if (!confirm("刪除 " + orderNo + " 的第 " + seq + " 次出貨紀錄？\n該批數量會退回寄倉餘量；若當時有扣成品庫存，也會自動回沖。\n不可復原。")) return;
+  if (!confirm("刪除 " + orderNo + " 的第 " + seq + " 次出貨紀錄？\n該批數量會退回未出貨量；若當時有扣成品庫存，也會自動回沖；若這批有入客戶寄倉，寄倉那幾筆會一起作廢（已被提領就不能刪）。\n不可復原。")) return;
   const res = await api({ action: "deleteShipment", orderNo, seq, operator: (curUser && curUser.username) || "" });
   if (res.ok) {
     const rb = (res.stockRestored || []);
@@ -3940,7 +3941,7 @@ async function delShipment(orderNo, seq) {
 //   成品庫存只有「南坡萬v.2」一本帳 → 後端只扣該帳本裡有帳的酒款；代工品項只記錄不扣。
 async function showShipModal(oi) {
   const o = (window._mgmtOrders || [])[oi]; if (!o) return;
-  const pre = await apiBusy({ action: "getShipments", orderNo: o.orderNo }, '讀取寄倉餘量…');   // v3.50.1
+  const pre = await apiBusy({ action: "getShipments", orderNo: o.orderNo }, '讀取未出貨量…');   // v3.50.1
   const stkInfo = (pre && pre.ok) ? (pre.stockInfo || {}) : {};
   const remMap = {};
   if (pre && pre.ok) (pre.remain || []).forEach(x => { remMap[x.product + "|" + x.bottleType + "|" + (x.volume || "")] = x.remain; });   // v4.36 出貨記容量：同酒名同瓶型不同容量分開算
@@ -3952,13 +3953,13 @@ async function showShipModal(oi) {
     return { product: it.product || "", bottleType: it.bottleType || "", volume: it.volume || "", qty: q, shipped: sh, remain: rm,
              tracked: !!(si && si.tracked), stock: (si && si.tracked) ? si.stock : -1 };
   }).filter(r => r.remain > 0);
-  if (!rows.length) { toast("本單已全部出清，無寄倉餘量"); return; }
+  if (!rows.length) { toast("本單已全部出清，無未出貨量"); return; }
   const seq = (o.shipBatches || 0) + 1;
   const body = rows.map(r => `
     <div style="display:flex;gap:6px;align-items:center;padding:6px;border:1px solid var(--border);border-radius:6px;margin-top:5px;font-size:12px;">
       <div style="flex:1;min-width:0;">
         <div style="font-weight:600;">${rcEsc(r.product)}${r.volume ? ` <span style="color:var(--gold-dk);font-weight:600;">${rcEsc(r.volume)}</span>` : ""}${r.bottleType ? ` <span style="color:var(--ink3);font-weight:400;">${rcEsc(r.bottleType)}</span>` : ""}</div>
-        <div style="font-size:11px;color:var(--ink3);">訂購 ${r.qty}・已出 ${r.shipped}・<b style="color:var(--gold-dk);">寄倉 ${r.remain}</b></div>
+        <div style="font-size:11px;color:var(--ink3);">訂購 ${r.qty}・已出 ${r.shipped}・<b style="color:var(--gold-dk);">未出貨 ${r.remain}</b></div>
         <div style="font-size:11px;color:${r.tracked ? (r.stock < r.remain ? "#c0392b" : "var(--green)") : "var(--ink3)"};">${r.tracked ? `📦 本次會扣成品庫存（南坡萬v.2 現有 ${r.stock} 瓶）` : "（代工品項，不扣成品庫存）"}</div>
       </div>
       <div style="flex:0 0 88px;">
@@ -3967,7 +3968,7 @@ async function showShipModal(oi) {
                data-p="${rcEsc(r.product)}" data-b="${rcEsc(r.bottleType)}" data-v="${rcEsc(r.volume)}" data-r="${r.remain}" data-stk="${r.stock}" style="margin:0;padding:4px 6px;font-size:13px;">
       </div>
       <div style="flex:0 0 76px;text-align:right;">
-        <div style="font-size:10px;color:var(--ink3);">出貨後寄倉</div>
+        <div style="font-size:10px;color:var(--ink3);">出貨後未出</div>
         <b class="sp-left" style="font-size:13px;color:var(--gold-dk);">0</b>
       </div>
     </div>`).join("");
@@ -3976,10 +3977,11 @@ async function showShipModal(oi) {
     <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${o.orderNo} · ${clientLabel(o.client)}｜表訂出貨日 ${o.deliveryDate || "—"}</div>
     <div class="fg" style="margin-bottom:6px;"><label>出貨日期</label><input class="inp" type="date" id="sp_date" value="${_shipToday()}" style="margin:0;"></div>
     ${qcShipWarnHtml(o, rows.map(r => r.product))}
-    <div style="font-size:12px;font-weight:600;color:var(--gold-dk);margin-top:6px;">出貨款式與數量<span style="font-weight:400;color:var(--ink3);">（預設＝目前寄倉量；只出一部分就把數字改小。自有酒款會同步扣成品庫存）</span></div>
+    <div style="font-size:12px;font-weight:600;color:var(--gold-dk);margin-top:6px;">出貨款式與數量<span style="font-weight:400;color:var(--ink3);">（預設＝目前未出貨量；只出一部分就把數字改小。自有酒款會同步扣成品庫存）</span></div>
     ${body}
     <div id="sp_warn" style="display:none;margin-top:6px;padding:6px 8px;border:1px solid #e74c3c;border-radius:6px;color:#c0392b;font-size:12px;font-weight:600;"></div>
-    <div class="fg" style="margin-top:8px;"><label>備註（選填：寄倉／客戶自取／貨運單號…）</label><input class="inp" id="sp_note" style="margin:0;"></div>
+    ${isConsignOrder(o) ? '' : `<label style="display:flex;gap:6px;align-items:flex-start;margin-top:8px;font-size:12px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;"><input type="checkbox" id="sp_tost" style="margin-top:2px;"><span><b>🏬 這批入客戶寄倉</b>（客戶已買斷、貨先放我們倉庫）：算這次已出貨，同時記進客戶寄倉；客戶來領時到「成品庫存 → 客戶寄倉」按提領。</span></label>`}
+    <div class="fg" style="margin-top:8px;"><label>備註（選填：客戶自取／貨運單號…）</label><input class="inp" id="sp_note" style="margin:0;"></div>
     <div class="fe" style="margin-top:10px;gap:6px;">
       <button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button>
       <button class="btn btn-primary btn-sm" id="sp_sub">💾 儲存出貨紀錄</button>
@@ -3996,14 +3998,16 @@ async function showShipModal(oi) {
       if (q > r || (stk >= 0 && q > stk)) over = true;
       if (q > 0) lines.push({ product: el.dataset.p, bottleType: el.dataset.b, volume: el.dataset.v || "", qty: q });
     });
-    if (over) { toast("出貨數量不可超過寄倉餘量或成品庫存"); return; }
+    if (over) { toast("出貨數量不可超過未出貨量或成品庫存"); return; }
     if (!lines.length) { toast("請至少填一款出貨數量"); return; }
-    const res = await api({ action: "addShipment", orderNo: o.orderNo, date, lines: JSON.stringify(lines),
+    const _tost = !!(document.getElementById("sp_tost") && document.getElementById("sp_tost").checked);   // v4.37 入客戶寄倉
+    const res = await api({ action: "addShipment", orderNo: o.orderNo, date, lines: JSON.stringify(lines), toStorage: _tost ? "1" : "",
       note: document.getElementById("sp_note").value || "", operator: (curUser && curUser.username) || "" });
     if (res.ok) {
       const sd = (res.stockDeducted || []);
       toast("已登記第 " + res.seq + " 次出貨" + (res.allShipped ? "（本單全部出清）" : "")
-        + (sd.length ? "｜已扣成品庫存 " + sd.map(d => d.product + "−" + d.qty).join("、") : ""), 3600);
+        + (sd.length ? "｜已扣成品庫存 " + sd.map(d => d.product + "−" + d.qty).join("、") : "")
+        + (res.storageIn ? "｜已入客戶寄倉 " + res.storageIn + " 款" : ""), 3600);
       modal.remove(); loadOrderMgmt(); showShipDateAlerts();
       if (typeof renderStockPage === "function" && curTab === "stock") renderStockPage();
       if (vfCanOpen(o.orderNo) && confirm("已登記第 " + res.seq + " 次出貨。\n要現在印這次出貨的驗收單嗎？")) qtOpenVerify(o.orderNo, res.seq);   // v4.36 階段 3 第 2 步
@@ -4018,7 +4022,7 @@ function spCalc() {
     const r = +el.dataset.r || 0, q = Math.floor(+el.value) || 0;
     const stk = (el.dataset.stk == null) ? -1 : +el.dataset.stk;
     if (ls[i]) ls[i].textContent = String(Math.max(0, r - q));
-    if (q > r) bad.push(el.dataset.p + " 最多 " + r + " 瓶（寄倉餘量）");
+    if (q > r) bad.push(el.dataset.p + " 最多 " + r + " 瓶（未出貨量）");
     else if (stk >= 0 && q > stk) bad.push(el.dataset.p + " 成品庫存只有 " + stk + " 瓶");
   });
   if (warn) {
@@ -4337,12 +4341,12 @@ async function consignShipBatch(oi) {
   const rows = picks.map(ii => {
     const it = o.items[ii], remain = (it.remainStock == null ? it.qty : it.remainStock) || 0;
     const si = info[it.product], tracked = !!(si && si.tracked), stock = tracked ? (Math.floor(Number(si.stock)) || 0) : null;
-    return { ii, it, remain, tracked, stock, maxQ: remain };   // v3.47 上限＝寄倉餘量（不再以成品庫存卡檔）
+    return { ii, it, remain, tracked, stock, maxQ: remain };   // v3.47 上限＝未出貨量（不再以成品庫存卡檔）
   });
   const date = _localDate();
   const m = makeModal(`<div class="modal-title">📦 一次寄出給 ${_escf(clientLabel(o.client))}</div>
-    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">${o.orderNo}・寄出日 ${date}・共 ${rows.length} 款。每款預設＝寄倉餘量；改成 0 即略過該款。南坡萬庫存不足的款仍可寄（帳上變負，送出前會再警告一次）。</div>
-    <div class="tbl-wrap"><table><thead><tr><th>酒款</th><th class="tr">寄倉餘量</th><th class="tr">南坡萬庫存</th><th class="tr">本次寄出</th></tr></thead><tbody>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">${o.orderNo}・寄出日 ${date}・共 ${rows.length} 款。每款預設＝未出貨量；改成 0 即略過該款。南坡萬庫存不足的款仍可寄（帳上變負，送出前會再警告一次）。</div>
+    <div class="tbl-wrap"><table><thead><tr><th>酒款</th><th class="tr">未出貨量</th><th class="tr">南坡萬庫存</th><th class="tr">本次寄出</th></tr></thead><tbody>
     ${rows.map((r, k) => `<tr><td>${_escf(r.it.product)}<div style="font-size:11px;color:var(--ink3);">${_escf(r.it.volume || '')}${r.it.bottleType ? '・' + _escf(r.it.bottleType) : ''}</div></td><td class="tr">${r.remain}</td><td class="tr"${r.tracked && r.stock < r.remain ? ' style="color:var(--red);font-weight:700;"' : ''}>${r.tracked ? r.stock : '不追蹤'}</td><td class="tr"><input type="number" inputmode="numeric" min="0" max="${r.maxQ}" id="csb_q_${k}" value="${r.maxQ}" oninput="consignBatchSum()" style="width:70px;padding:5px;text-align:right;border:1px solid var(--border);border-radius:6px;font-size:13px;"${r.maxQ <= 0 ? ' disabled' : ''}></td></tr>`).join('')}
     </tbody></table></div>
     ${rows.some(r => r.tracked && r.stock < r.remain) ? '<div style="font-size:12px;color:var(--red);margin-top:6px;">⚠ 紅字款南坡萬成品庫存不足以全寄：仍可寄出，帳上會變負庫存，請儘快投產入庫沖回。</div>' : ''}
@@ -4356,7 +4360,7 @@ async function consignShipBatch(oi) {
     rows.forEach((r, k) => {
       const el = m.querySelector('#csb_q_' + k), q = Math.floor(Number(el && el.value)) || 0;
       if (q <= 0) return;
-      if (q > r.remain) errs.push(r.it.product + ' 超過寄倉餘量 ' + r.remain);
+      if (q > r.remain) errs.push(r.it.product + ' 超過未出貨量 ' + r.remain);
       else { lines.push({ product: r.it.product, bottleType: r.it.bottleType || '', volume: r.it.volume || '', qty: q }); if (r.tracked && q > r.stock) shorts.push({ product: r.it.product, have: r.stock, need: q }); }
     });
     if (errs.length) { toast(errs[0], 4500); return; }
@@ -4418,8 +4422,8 @@ async function consignShipItem(oi, ii) {
   // v3.47 主公指示：寄售單不再被成品庫存卡檔（允許負庫存），只保留警告；上限＝寄倉餘量
   const maxQ = remain;
   const stockLine = tracked ? `南坡萬現有成品庫存 ${stock} 瓶${stock < remain ? '（不足以全寄，寄出會變負庫存）' : ''}` : '此款不追蹤成品庫存';
-  const suggest = `建議出貨量 ${maxQ} 瓶（寄倉餘量）`;
-  const qtyStr = prompt(`寄出「${it.product}」給 ${clientLabel(o.client)}\n寄倉餘量 ${remain} 瓶｜${stockLine}\n${suggest}\n本次寄出瓶數：`, String(maxQ));
+  const suggest = `建議出貨量 ${maxQ} 瓶（未出貨量）`;
+  const qtyStr = prompt(`寄出「${it.product}」給 ${clientLabel(o.client)}\n未出貨量 ${remain} 瓶｜${stockLine}\n${suggest}\n本次寄出瓶數：`, String(maxQ));
   if (qtyStr == null) return;
   const qty = Math.floor(Number(qtyStr)) || 0;
   if (qty <= 0 || qty > remain) { toast('瓶數需介於 1～' + remain); return; }
@@ -4587,6 +4591,8 @@ function renderStockPage(mc) {
     <div id="stockWaterArea"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div>
   </div>
 
+  ${stgCardHtml()}
+
   <div class="card" style="margin-bottom:10px;">
     <div class="card-title">➕ 手動入庫</div>
     <div class="form-row">
@@ -4623,6 +4629,149 @@ function renderStockPage(mc) {
   document.getElementById('soBtn').onclick = () => lockRun(document.getElementById('soBtn'), doStockOut);
   loadStockOverview();
   loadStockLedger();
+  stgLoad();   // v4.37 客戶寄倉
+}
+
+// ════════════════════════════════════════════════
+// v4.37 階段 3 第 3 步：🏬 客戶寄倉（Molly 12/11 定案）
+//   寄倉＝客戶已買斷、貨放我們倉庫；不算南坡萬成品庫存。
+//   入倉：出貨時勾「入客戶寄倉」（算訂單已出貨）；提領：這裡按提領（只扣寄倉，不再算一次出貨），可印「寄倉提領單」給客戶簽。
+//   餘額依 客戶＋酒款＋容量＋Lot 分開算；紀錄不刪，只作廢（後端 stList／stAdd／stVoid）。
+// ════════════════════════════════════════════════
+let _stg = null, _stgCus = '', _stgShowAll = false;
+const stgCanVoid = () => !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM'));
+const stgCusKey = s => String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, '');
+function stgCardHtml() {
+  return `<div class="card" style="margin-bottom:10px;">
+    <div class="sec-hd"><div class="card-title" style="margin:0">🏬 客戶寄倉<span style="font-size:11px;font-weight:400;color:var(--ink3);">（客戶已買斷、貨放我們倉庫；不算南坡萬庫存）</span></div>
+      <button class="btn btn-ghost btn-sm" onclick="stgLoad()">↻</button></div>
+    <div id="stgArea"><div style="text-align:center;color:var(--ink3);padding:14px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div>
+  </div>`;
+}
+async function stgLoad() {
+  const area = document.getElementById('stgArea'); if (!area) return;
+  const res = await api({ action: 'stList' });
+  if (!res || !res.ok) { area.innerHTML = `<div style="color:var(--red);padding:12px;font-size:13px;">讀取失敗：${rcEsc((res && res.error) || '')}</div>`; return; }
+  _stg = res; stgRender();
+}
+function stgCustomers() {
+  const m = {}; (_stg ? _stg.balances : []).forEach(b => { const k = stgCusKey(b.customer); if (!m[k]) m[k] = b.customer; });
+  return Object.keys(m).map(k => ({ k, name: m[k] })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+}
+function stgRender() {
+  const area = document.getElementById('stgArea'); if (!area || !_stg) return;
+  const cus = stgCustomers();
+  if (_stgCus && !cus.some(c => c.k === _stgCus)) _stgCus = '';
+  const bals = _stg.balances.filter(b => (!_stgCus || stgCusKey(b.customer) === _stgCus) && (_stgShowAll || b.balance !== 0));
+  const opt = '<option value="">全部客戶</option>' + cus.map(c => `<option value="${rcEsc(c.k)}"${c.k === _stgCus ? ' selected' : ''}>${rcEsc(c.name)}</option>`).join('');
+  const rows = bals.map(b => {
+    const i = _stg.balances.indexOf(b);
+    return `<tr><td>${rcEsc(b.customer)}</td><td>${rcEsc(b.product)}</td><td>${rcEsc(b.volume)}</td><td>${rcEsc(b.lot || '—')}</td>
+      <td class="tr">${b.in}</td><td class="tr">${b.out}</td><td class="tr"><b style="color:${b.balance > 0 ? 'var(--gold-dk)' : 'var(--ink3)'};">${b.balance}</b></td>
+      <td class="tr">${b.balance > 0 ? `<input class="inp stg-q" type="number" min="0" max="${b.balance}" step="1" data-i="${i}" placeholder="0" style="margin:0;width:64px;padding:3px 5px;font-size:12px;">` : ''}</td></tr>`;
+  }).join('');
+  area.innerHTML = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+      <select class="inp" style="margin:0;width:auto;max-width:180px;padding:5px 26px 5px 8px;font-size:13px;" onchange="_stgCus=this.value;stgRender()">${opt}</select>
+      <label style="font-size:12px;color:var(--ink3);"><input type="checkbox" ${_stgShowAll ? 'checked' : ''} onchange="_stgShowAll=this.checked;stgRender()"> 顯示已領完</label>
+      <span style="flex:1"></span>
+      ${stgCanVoid() ? '<button class="btn btn-ghost btn-sm" onclick="stgManualIn()">＋ 手動入倉</button>' : ''}
+    </div>
+    ${bals.length ? `<div class="tbl-wrap"><table><thead><tr><th>客戶</th><th>酒款</th><th>容量</th><th>Lot</th><th class="tr">入倉</th><th class="tr">已領</th><th class="tr">剩餘</th><th class="tr">本次提領</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="fe mt8"><button class="btn btn-primary btn-sm" onclick="stgWithdraw()">📤 提領（填了數量的）</button></div>`
+      : '<div style="text-align:center;color:var(--ink3);padding:14px;font-size:13px;">目前沒有寄倉</div>'}
+    <details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;color:var(--ink2);">📜 寄倉進出紀錄</summary><div id="stgHist">${stgHistHtml()}</div></details>`;
+}
+function stgHistHtml() {
+  const ms = (_stg ? _stg.moves : []).filter(m => !_stgCus || stgCusKey(m.customer) === _stgCus).slice().reverse();
+  if (!ms.length) return '<div style="color:var(--ink3);padding:8px;font-size:12px;">（沒有紀錄）</div>';
+  return '<div class="tbl-wrap"><table><thead><tr><th>日期</th><th>客戶</th><th>酒款／容量／Lot</th><th class="tr">數量</th><th>來源</th><th></th></tr></thead><tbody>' + ms.map(m => {
+    const v = !!m.void_at, wd = String(m.src || '').indexOf('WD:') === 0;
+    return `<tr style="${v ? 'text-decoration:line-through;color:var(--ink3);' : ''}"><td>${rcEsc(m.date)}</td><td>${rcEsc(m.customer)}</td><td>${rcEsc(m.product)} ${rcEsc(m.volume)} ${rcEsc(m.lot)}</td>
+      <td class="tr" style="color:${m.direction === 'out' ? '#c0392b' : 'var(--green)'};font-weight:600;">${m.direction === 'out' ? '提領 −' : '入倉 +'}${m.qty}</td>
+      <td style="font-size:11px;">${rcEsc(m.note || '')}${m.order_no ? '｜' + rcEsc(m.order_no) : ''}${m.operator ? '｜' + rcEsc(m.operator) : ''}${v ? `<div style="text-decoration:none;color:#c0392b;">作廢：${rcEsc(String(m.void_at).slice(0, 16).replace('T', ' '))} ${rcEsc(m.void_by)}${m.void_note ? '｜' + rcEsc(m.void_note) : ''}</div>` : ''}</td>
+      <td style="white-space:nowrap;">${!v && wd ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;" onclick="stgPrint('${rcEsc(String(m.src).split(':')[1])}')">🖨 提領單</button>` : ''}${!v && stgCanVoid() ? `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px;color:#c0392b;" onclick="stgVoid('${rcEsc(m.move_id)}')">作廢</button>` : ''}</td></tr>`;
+  }).join('') + '</tbody></table></div>';
+}
+async function stgWithdraw() {
+  const picks = [];
+  document.querySelectorAll('#stgArea .stg-q').forEach(el => { const q = Math.floor(+el.value) || 0; if (q > 0) picks.push({ b: _stg.balances[+el.dataset.i], q }); });
+  if (!picks.length) { toast('請在「本次提領」填數量'); return; }
+  const over = picks.filter(p => p.q > p.b.balance);
+  if (over.length) { toast('提領不能超過剩餘：' + over.map(p => p.b.product + ' 剩 ' + p.b.balance).join('、')); return; }
+  const cs = [...new Set(picks.map(p => stgCusKey(p.b.customer)))];
+  if (cs.length > 1) { toast('一次只能提領同一位客戶的酒（提領單給客戶簽）'); return; }
+  const modal = makeModal(`<div class="modal-title">📤 寄倉提領</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">客戶：<b>${rcEsc(picks[0].b.customer)}</b>（只扣寄倉，不算訂單出貨）</div>
+    <div class="tbl-wrap"><table><thead><tr><th>酒款</th><th>容量</th><th>Lot</th><th class="tr">本次提領</th><th class="tr">提領後剩</th></tr></thead><tbody>
+    ${picks.map(p => `<tr><td>${rcEsc(p.b.product)}</td><td>${rcEsc(p.b.volume)}</td><td>${rcEsc(p.b.lot || '—')}</td><td class="tr"><b>${p.q}</b></td><td class="tr">${p.b.balance - p.q}</td></tr>`).join('')}</tbody></table></div>
+    <div class="form-row" style="margin-top:8px;"><div class="fg"><label>提領日期</label><input class="inp" type="date" id="stg_d" value="${_localDate()}" style="margin:0;"></div>
+      <div class="fg" style="flex:2 1 160px"><label>備註（選填：誰來領、物流單號…）</label><input class="inp" id="stg_n" style="margin:0;"></div></div>
+    <div class="fe" style="margin-top:10px;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="stg_go">💾 確認提領</button></div>`, { locked: true });
+  const btn = modal.querySelector('#stg_go');
+  btn.onclick = () => lockRun(btn, async () => {
+    const date = document.getElementById('stg_d').value; if (!date) { toast('請選提領日期'); return; }
+    const gid = 'W' + Date.now();
+    const note = document.getElementById('stg_n').value || '寄倉提領';
+    const moves = picks.map((p, i) => ({ direction: 'out', date, customer: p.b.customer, product: p.b.product, volume: p.b.volume, lot: p.b.lot, qty: p.q,
+      quoteNo: p.b.quoteNo || '', orderNo: p.b.orderNo || '', note, src: 'WD:' + gid + ':' + (i + 1) }));
+    const res = await api({ action: 'stAdd', moves: JSON.stringify(moves), operator: (curUser && curUser.username) || '' });
+    if (!res || !res.ok) { toast('提領失敗：' + ((res && res.error) || '')); return; }
+    modal.remove(); toast('已提領 ' + (res.saved || []).length + ' 款', 3000);
+    await stgLoad();
+    if (confirm('已提領。要現在印「寄倉提領單」給客戶簽嗎？')) stgPrint(gid);
+  });
+}
+function stgPrint(gid) {
+  const ms = (_stg ? _stg.moves : []).filter(m => !m.void_at && String(m.src || '').indexOf('WD:' + gid + ':') === 0);
+  if (!ms.length) { toast('找不到這張提領單（可能已作廢）'); return; }
+  const balOf = m => { const b = _stg.balances.find(x => stgCusKey(x.customer) === stgCusKey(m.customer) && x.product === m.product && x.volume === m.volume && x.lot === m.lot); return b ? b.balance : ''; };
+  const esc = rcEsc, total = ms.reduce((a, m) => a + m.qty, 0);
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>寄倉提領單 ${esc(ms[0].move_id)}</title><style>
+    body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;margin:24px;color:#222;font-size:13px}
+    h1{font-size:20px;margin:0 0 2px;text-align:center;letter-spacing:4px} .co{text-align:center;font-size:12px;color:#555;margin-bottom:14px}
+    table{width:100%;border-collapse:collapse;margin-top:8px} th,td{border:1px solid #888;padding:6px 8px} th{background:#f2efe6} .r{text-align:right}
+    .meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px} .sign{display:flex;gap:30px;margin-top:36px} .sign div{flex:1;border-top:1px solid #333;padding-top:4px;font-size:12px}
+    .note{font-size:11px;color:#555;margin-top:10px} @media print{body{margin:10mm}}</style></head><body>
+    <h1>寄倉提領單</h1><div class="co">凱文南坡萬實業社</div>
+    <div class="meta"><div>客戶：<b>${esc(ms[0].customer)}</b></div><div>提領日期：${esc(ms[0].date)}</div>
+      <div>提領單號：${esc(ms[0].move_id)}</div><div>經手人：${esc(ms[0].operator || '')}</div>
+      ${ms[0].note && ms[0].note !== '寄倉提領' ? `<div style="grid-column:1/3">備註：${esc(ms[0].note)}</div>` : ''}</div>
+    <table><thead><tr><th>項次</th><th>酒款</th><th>容量</th><th>Lot</th><th class="r">本次提領（瓶）</th><th class="r">提領後寄倉剩餘（瓶）</th></tr></thead><tbody>
+    ${ms.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.product)}</td><td>${esc(m.volume)}</td><td>${esc(m.lot)}</td><td class="r">${m.qty}</td><td class="r">${balOf(m)}</td></tr>`).join('')}
+    <tr><td colspan="4" class="r">合計</td><td class="r"><b>${total}</b></td><td></td></tr></tbody></table>
+    <div class="note">※ 寄倉商品為客戶已買斷、寄放於本公司倉庫之商品；「提領後寄倉剩餘」為列印當下的餘量。</div>
+    <div class="sign"><div>提領人簽名</div><div>簽收日期</div><div>南坡萬經手人</div></div>
+    <script>setTimeout(function(){window.print()},300)<\/script></body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) { toast('瀏覽器擋了列印視窗，請允許彈出視窗後到「寄倉進出紀錄」按 🖨 提領單 重印'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+async function stgVoid(id) {
+  const why = prompt('作廢這筆寄倉紀錄（紀錄會留著、畫刪除線）\n請寫原因：', '');
+  if (why == null) return;
+  const res = await api({ action: 'stVoid', move_id: id, note: why, operator: (curUser && curUser.username) || '' });
+  if (!res || !res.ok) { toast('作廢失敗：' + ((res && res.error) || '')); return; }
+  toast('已作廢'); stgLoad();
+}
+function stgManualIn() {
+  const cus = stgCustomers();
+  const modal = makeModal(`<div class="modal-title">＋ 手動入寄倉</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">一般請在訂單出貨時勾「入客戶寄倉」。這裡只補登不是從廠務出貨來的（例如更正、舊帳）。</div>
+    <datalist id="stg_cl">${cus.map(c => `<option value="${rcEsc(c.name)}">`).join('')}</datalist>
+    <div class="form-row"><div class="fg"><label>客戶</label><input class="inp" id="stg_c" list="stg_cl" style="margin:0;"></div><div class="fg"><label>日期</label><input class="inp" type="date" id="stg_md" value="${_localDate()}" style="margin:0;"></div></div>
+    <div class="form-row"><div class="fg" style="flex:2 1 160px"><label>酒款</label><input class="inp" id="stg_p" style="margin:0;"></div><div class="fg"><label>容量</label><input class="inp" id="stg_v" placeholder="100ml" style="margin:0;"></div></div>
+    <div class="form-row"><div class="fg"><label>Lot</label><input class="inp" id="stg_l" placeholder="例 18" style="margin:0;"></div><div class="fg"><label>數量(瓶)</label><input class="inp" type="number" min="1" step="1" id="stg_q" style="margin:0;"></div></div>
+    <div class="fg"><label>原因（必填）</label><input class="inp" id="stg_mn" style="margin:0;"></div>
+    <div class="fe" style="margin-top:10px;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="stg_mgo">💾 入倉</button></div>`, { locked: true });
+  const btn = modal.querySelector('#stg_mgo');
+  btn.onclick = () => lockRun(btn, async () => {
+    const g = id => (document.getElementById(id).value || '').trim();
+    const q = Math.floor(+g('stg_q')) || 0;
+    if (!g('stg_c') || !g('stg_p') || !g('stg_v') || q <= 0 || !g('stg_mn')) { toast('客戶、酒款、容量、數量、原因都要填'); return; }
+    const res = await api({ action: 'stAdd', moves: JSON.stringify([{ direction: 'in', date: g('stg_md'), customer: g('stg_c'), product: g('stg_p'), volume: g('stg_v'), lot: g('stg_l'), qty: q, note: '手動入倉：' + g('stg_mn') }]), operator: (curUser && curUser.username) || '' });
+    if (!res || !res.ok) { toast('入倉失敗：' + ((res && res.error) || '')); return; }
+    modal.remove(); toast('已入倉'); stgLoad();
+  });
 }
 
 async function loadStockOverview() {
