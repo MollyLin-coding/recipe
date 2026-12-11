@@ -563,6 +563,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab admin-only" data-tab="expense" onclick="switchTab('expense')"><span class="ni">💸</span><span>廠務支出</span></div><!-- v3.40 admin-only -->
     <div class="nav-tab admin-only" data-tab="apply" onclick="switchTab('apply')">   <span class="ni">✏️</span><span>審核</span></div>
     <div class="nav-tab admin-only" data-tab="master" onclick="switchTab('master')"> <span class="ni">🗂️</span><span>客戶與價目</span></div><!-- v4.30 階段 1b admin-only -->
+    <div class="nav-tab admin-only" data-tab="contract" onclick="switchTab('contract')"> <span class="ni">📜</span><span>合約</span></div><!-- v4.41 階段 3 第 5 步 admin-only -->
     <div class="nav-tab admin-only" data-tab="users" onclick="switchTab('users')">   <span class="ni">👥</span><span>帳號管理</span></div><!-- v4.03 admin-only -->
   </div>
 </div>
@@ -597,7 +598,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.39b';
+const APP_VERSION='v4.42';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1107,6 +1108,7 @@ function switchTab(tab) {
   // v3.65 研發試算僅 admin（Kevin／Molly）：非 admin 從任何入口（按鈕／F5 還原／殘留狀態）都擋下，留在原分頁
   if (tab === 'users' && !(curUser && curUser.role === 'admin')) { toast('🔒 帳號管理僅 admin 可用'); return; }   // v4.03
   if (tab === 'master' && !(curUser && curUser.role === 'admin')) { toast('🔒 客戶與價目僅 admin 可用'); return; }   // v4.30
+  if (tab === 'contract' && !(curUser && curUser.role === 'admin')) { toast('🔒 合約僅 admin 可用'); return; }   // v4.41
   if (tab === 'quote' && !canQuote()) { toast('🔒 報價單僅 admin／PM 可用'); return; }   // v4.35
   if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
@@ -1117,7 +1119,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage })[tab]?.(mc);
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage, contract:renderContractPage })[tab]?.(mc);
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
 
@@ -3164,7 +3166,7 @@ function checkBottleWarn() {
   });
 }
 // 客戶顯示名（只改顯示、資料鍵不變）與隱藏清單
-const CLIENT_LABELS = { '南坡萬v.2': '南坡萬自有品牌酒', 'OEM-Babyface': '全客製-Babyface', 'OEM-好野吧': '全客製-好野吧', 'OEM-Lane72': '全客製-Lane72' };
+const CLIENT_LABELS = { '南坡萬v.2': '南坡萬自有品牌酒' };   // v4.42（Molly 12/11）：代工客戶只分 OEM-／換前標-，不再另顯示「全客製-」
 const HIDDEN_CLIENTS = ['Feeling Bar Cafe', '南坡萬公版'];
 // OEM 客戶（前端補充；無後端酒譜，酒款為建單用名稱、sheet 留空）
 // v2.8：OEM-Babyface 已轉正式客戶（後端 CLIENTS 供應 5 款 BF_ 真酒譜），自此清單移除
@@ -3194,7 +3196,7 @@ const TYPE_CONSIGN_UI = '經銷商寄售訂單';
 //   存檔字串一律仍是 TYPE_OEM——報價單系統 v5_factory.gs 的 FX_IMPORT_TYPES 以此字串反向匯入，改了會讓代工單不再同步。
 //   換前標的持久標記＝客戶名前綴「換前標-」（自行輸入新客戶時自動補上），編輯舊單時靠它還原成哪個選項。
 const TYPE_OEM = '代工訂單(全客製/換前標)';
-const TYPE_OEM_CUSTOM_UI = '代工訂單(全客製)';
+const TYPE_OEM_CUSTOM_UI = '代工訂單(OEM)';   // v4.42（Molly 12/11）：全客製改稱 OEM（只活在表單；存檔仍是 TYPE_OEM）
 const TYPE_OEM_RELABEL_UI = '代工訂單(換前標)';
 const ORDER_TYPES = [TYPE_OEM_CUSTOM_UI, TYPE_OEM_RELABEL_UI, '南坡萬自有酒款投產單，無金流', TYPE_SHIP, TYPE_SAMPLE, TYPE_CONSIGN_UI, '自行keyin'];
 const TYPE_NO_FINANCE = '南坡萬自有酒款投產單，無金流'; // 投產單：建單隱藏金流＋配送區塊
@@ -3206,11 +3208,12 @@ function _isNoFinanceType(t) { return t === TYPE_NO_FINANCE || t === TYPE_SAMPLE
 // 各類型的客戶名稱選單：[資料鍵(存訂單B欄), 顯示文字]；未列類型＝沿用完整客戶清單（樣品未列＝全客戶＋可自行輸入新試飲對象）
 const TYPE_CLIENTS = {
   [TYPE_OEM_CUSTOM_UI]: [
-    ['OEM-Babyface', '全客製-Babyface'], ['OEM-Lane72', '全客製-Lane72'], ['OEM-好野吧', '全客製-好野吧'],
-    ['全客製-雋荖&拾山', '全客製-雋荖&拾山'], ['全客製-酒肉朋友', '全客製-酒肉朋友'],
-    ['全客製-昭和浪漫冰室', '全客製-昭和浪漫冰室'], ['全客製-日富一日', '全客製-日富一日'],
-    ['全客製-紅骨頭', '全客製-紅骨頭'],   // v4.10 客供料 15 款（酒譜與 Run Card 後端鎖 Kevin／Vic，其他帳號酒款清單為空）
-    ['Feeling Bar', '全客製-Feeling Bar']
+    // v4.42（Molly 12/11）：全客製- 一律改 OEM-（資料、別名、酒譜書鍵同步改）；雋荖廚房／拾山 拆成兩個客戶（由客戶主檔別名 OEM-拾山／OEM-雋荖廚房 供應，酒譜書共用鍵 OEM-雋荖廚房&拾山）
+    ['OEM-Babyface', 'OEM-Babyface'], ['OEM-Lane72', 'OEM-Lane72'], ['OEM-好野吧', 'OEM-好野吧'],
+    ['OEM-酒肉朋友', 'OEM-酒肉朋友'],
+    ['OEM-昭和浪漫冰室', 'OEM-昭和浪漫冰室'], ['OEM-日富一日', 'OEM-日富一日'],
+    ['OEM-紅骨頭', 'OEM-紅骨頭'],   // v4.10 客供料 15 款（酒譜與 Run Card 後端鎖 Kevin／Vic，其他帳號酒款清單為空）
+    ['Feeling Bar', 'Feeling Bar']
   ],
   [TYPE_OEM_RELABEL_UI]: [['換前標-滿枝枒', '換前標-滿枝枒'], ['換前標-明茗餐飲(The BBQ House)', '換前標-明茗餐飲(The BBQ House)']],   // v4.08 The BBQ House 貼牌（統編 95013716，主公 2026-11-20）
   '南坡萬自有酒款投產單，無金流': [['南坡萬v.2', '補充自廠酒款水位']],
@@ -3233,6 +3236,33 @@ function omClientFieldHtml(type, selected) {
     const _extra = (window._consignDealers || []).filter(d => d.enabled && !_seen.has(d.key))
       .map(d => [d.key, d.label ? (d.label + '（' + d.key + '）') : d.key]);
     if (_extra.length) spec = (spec || []).concat(_extra);
+  }
+  // v4.40（Kevin 12/11：建單畫面全客製的客戶下拉沒有昇龍）：代工／換前標的客戶下拉＝硬編清單 ∪ 客戶主檔（客戶與價目）裡類型為「代工」／「換前標」且啟用中的客戶。
+  //   以後在「客戶與價目」新增客戶＋設類型即自動出現，程式零改動。鍵＝主檔的別名（如「全客製-紅骨頭」），沒有別名就用「OEM-」／「換前標-」＋名稱（Molly 12/11：全客製改為 OEM，原有名稱不變）。
+  if (type === TYPE_OEM_CUSTOM_UI || type === TYPE_OEM_RELABEL_UI) {
+    const _pre = type === TYPE_OEM_CUSTOM_UI ? 'OEM-' : '換前標-'   /* Molly 12/11：新客戶鍵用 OEM-，原有的不動 */, _ct = type === TYPE_OEM_CUSTOM_UI ? '代工' : '換前標';
+    const _seen = new Set((spec || []).map(pr => pr[0]));
+    const _ms2 = window._msCust;
+    if (_ms2) {
+      const _extra = [];
+      (_ms2.customers || []).filter(c => c.active && c.customer_type === _ct).forEach(c => {
+        const als = (_ms2.aliases || []).filter(a => a.kind === 'customer' && a.customer_id === c.customer_id).map(a => a.alias);
+        if (als.some(a => _seen.has(a))) return;
+        const key = als.find(a => a.startsWith(_pre)) || (_pre + c.name);
+        if (_seen.has(key)) return;
+        _seen.add(key); _extra.push([key, key]);
+      });
+      if (_extra.length) spec = (spec || []).concat(_extra);
+    } else if (!window._msCustLoading) {
+      window._msCustLoading = true;
+      api({ action: 'getMasters' }, true).then(r => {
+        window._msCustLoading = false;
+        if (!r || !r.ok) return;
+        window._msCust = { customers: r.customers || [], aliases: r.aliases || [] };
+        const t = document.getElementById('om_type'), w = document.getElementById('omClientWrap');
+        if (t && w && (t.value === TYPE_OEM_CUSTOM_UI || t.value === TYPE_OEM_RELABEL_UI)) { const cur = (document.getElementById('om_client') || {}).value || ''; w.innerHTML = omClientFieldHtml(t.value, cur); }
+      }).catch(() => { window._msCustLoading = false; });
+    }
   }
   if (consignUi && !spec.length) {
     // bootstrap 的 consignDealers 還沒回來（登入後數十秒內開建單會遇到）：先用建單客戶表的「經銷商－*」頂著，同時背景抓一次回來重建清單
@@ -3318,12 +3348,12 @@ function _isGongbanType() {
 }
 // v3.1 換前標客戶／v3.1.3 庫存出貨／v3.1.4 投產單：瓶型預設 100ml山形香水瓶（南坡萬自有品牌酒瓶型）
 function _defaultBottleFor(client) {
-  if (client === '全客製-酒肉朋友') return '500ml大香水瓶'; // v3.9.4 主公指定預設瓶型
-  if (client === '全客製-昭和浪漫冰室') return '波士頓';   // v3.15 主公指定 500ml 波士頓瓶（下拉字串為「波士頓」）
+  if (client === 'OEM-酒肉朋友') return '500ml大香水瓶'; // v3.9.4 主公指定預設瓶型
+  if (client === 'OEM-昭和浪漫冰室') return '波士頓';   // v3.15 主公指定 500ml 波士頓瓶（下拉字串為「波士頓」）
   if (client === 'OEM-好野吧') return '500ml伏特加瓶';   // v3.23 主公指定，其他瓶型手動選
-  if (client === '全客製-日富一日') return '500ml伏特加瓶'; // v3.52 依研發試算定版（500ml 伏特加瓶）
-  if (client === '全客製-雋荖&拾山') return '100ml江小白';   // v3.59 依既有訂單 260722-002 瓶型
-  if (client === '全客製-紅骨頭') return '700ml真空袋';   // v4.10 客供 700 mL 真空袋
+  if (client === 'OEM-日富一日') return '500ml伏特加瓶'; // v3.52 依研發試算定版（500ml 伏特加瓶）
+  if (/^OEM-(拾山|雋荖廚房)$/.test(client)) return '100ml江小白';   // v3.59 依既有訂單 260722-002 瓶型
+  if (client === 'OEM-紅骨頭') return '700ml真空袋';   // v4.10 客供 700 mL 真空袋
   if (String(client || '').startsWith('換前標-')) return '100ml山形香水瓶';
   const t = document.getElementById('om_type');
   if (t && (_isOwnStockOutType(t.value) || t.value === TYPE_NO_FINANCE)) return '100ml山形香水瓶'; // v3.13 樣品亦預設 100ml山形香水瓶
@@ -3357,7 +3387,7 @@ function orderLineHtml(idx, client) {
       <div class="fg" style="flex:1 1 70px"><label>數量</label><input class="inp" id="oi_${idx}_qty" type="number" min="1" value="1" style="margin:0;font-size:13px;" oninput="checkBottleWarn()"></div>
     </div>
     <div class="form-row" style="gap:6px;">
-      <div class="fg" style="flex:1 1 90px"><label>規格</label><input class="inp" id="oi_${idx}_vol" value="${client === '全客製-紅骨頭' ? '700ml' : '100ml'}" style="margin:0;font-size:13px;"></div>
+      <div class="fg" style="flex:1 1 90px"><label>規格</label><input class="inp" id="oi_${idx}_vol" value="${client === 'OEM-紅骨頭' ? '700ml' : '100ml'}" style="margin:0;font-size:13px;"></div>
       <div class="fg" style="flex:1 1 100px"><label>瓶型</label><select class="inp" id="oi_${idx}_bt" style="margin:0;font-size:13px;" onchange="orderBtChange(${idx})">${btOpts}<option value="__custom__">✎ 手動輸入瓶型</option></select><input class="inp" type="text" id="oi_${idx}_btc" placeholder="輸入瓶型名稱" style="margin:4px 0 0;font-size:13px;display:none;"></div>
       <div class="fg" style="flex:0 0 auto;display:flex;align-items:flex-end;"><button class="btn btn-ghost btn-sm" onclick="document.getElementById('oline_${idx}').remove();renumberOrderLines()">✕</button></div>
     </div>
@@ -3492,18 +3522,33 @@ function refillDeliveryDefaults() {
   const lotEl = document.getElementById('om_lot');
   if (lotEl && !lotEl.dataset.userEdited) lotEl.value = _nextClientLot(client);
 }
-function _nextClientLot(client) {
-  const list = window._mgmtOrders || [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const o = list[i];
-    if (o.client !== client) continue;
-    const s = String(o.lot || '').trim();
-    if (s && /^\d+$/.test(s)) {
-      const nxt = String(Number(s) + 1);
-      return nxt.length < s.length ? nxt.padStart(s.length, '0') : nxt;
+// v4.42（Molly 12/11：Lot 號要記住、下次預設）：
+//   舊版只比對「同一字串」且取最後一張 → 名稱不一致（babyface／OEM-Babyface）或最後一張是 36-2 就對不到。
+//   改成：同客戶群組（客戶主檔同一家公司＝同 invoice_title，如 拾山／雋荖廚房 共用 Lot 號）＋ 名稱去前綴比對，取所有訂單 Lot 的最大整數 +1（36-2 視為 36）。
+function _lotGroupNorms(client) {
+  const n = _rcNormClient(client); if (!n) return [];
+  const ms = window._msCust; const norms = new Set([n]);
+  if (ms) {
+    const keyOf = c => [c.name].concat((ms.aliases || []).filter(a => a.kind === 'customer' && a.customer_id === c.customer_id).map(a => a.alias)).map(_rcNormClient);
+    const me = (ms.customers || []).find(c => keyOf(c).includes(n));
+    if (me) {
+      const grp = (ms.customers || []).filter(c => c.customer_id === me.customer_id || (me.invoice_title && c.invoice_title === me.invoice_title));
+      grp.forEach(c => keyOf(c).forEach(k => k && norms.add(k)));
     }
   }
-  return '';
+  return [...norms];
+}
+function _nextClientLot(client) {
+  const norms = _lotGroupNorms(client); if (!norms.length) return '';
+  let best = -1, width = 0;
+  (window._mgmtOrders || []).forEach(o => {
+    if (!norms.includes(_rcNormClient(o.client))) return;
+    const m = String(o.lot || '').trim().match(/^(\d+)/); if (!m) return;
+    const v = Number(m[1]); if (v > best) { best = v; width = m[1].length; }
+  });
+  if (best < 0) return '';
+  const nxt = String(best + 1);
+  return nxt.length < width ? nxt.padStart(width, '0') : nxt;
 }
 // 🚚 配送編輯（admin）：整組覆寫 W~AD 欄
 function showDeliveryModal(orderNo) {
@@ -4099,7 +4144,7 @@ function orderDraftTryRestore(){
   const s=d.snap;
   // 1) 訂單類型：dispatch change 讓客戶欄位連動重建
   const typeEl=document.getElementById('om_type');
-  if(typeEl&&s.header.om_type){ typeEl.value=s.header.om_type.v; typeEl.dispatchEvent(new Event('change')); }
+  if(typeEl&&s.header.om_type){ typeEl.value=(s.header.om_type.v==='代工訂單(全客製)'?TYPE_OEM_CUSTOM_UI:s.header.om_type.v); typeEl.dispatchEvent(new Event('change')); }
   // 2) 客戶：只設值不觸發 change(orderModalClientChange 會清空酒款列/覆蓋配送)
   const cEl=document.getElementById('om_client');
   if(cEl&&s.header.om_client) cEl.value=s.header.om_client.v;
@@ -5038,8 +5083,8 @@ document.addEventListener('click', e => {
 document.getElementById('loginPass').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
 // v1.9 帳號改按鈕格：點按鈕選帳號→highlight＋自動聚焦密碼欄（#loginUser 改 hidden input 承接值，doLogin 不用改）
 // ════════════════════════════════════════════════
-// v4.35 階段 3 第 1 步（Molly 12/10：報價做進廠務，報價系統只留查舊單）：報價單分頁（admin＋PM）
-//   列表／查看／開單改單（開報價系統表單，存進廠務）／轉成訂單（admin）。後端 factory-api v48 quoteList／quoteGet／qs*／quoteToOrder。
+// v4.35-preview 階段 3 第 1 步（Molly 12/10：報價做進廠務，報價系統只留查舊單）：報價單分頁（admin＋PM）
+//   這版先做「列表＋查看」；開單／改單／轉訂單／PDF 下一版。後端 quoteList／quoteGet（factory-api v43）。
 // ════════════════════════════════════════════════
 const QT_TYPE_LABEL = { bottle: '瓶裝', ownbrand: '公版自有品牌', ownlabel: '換前標', banquet: '活動', consign: '寄售' };
 const QT_ITEM_LABEL = { bottle: '酒款', extra: '額外費用', taglabel: '吊牌標', freeship: '免運', docopts: '文件設定', banquet_group: '活動酒款', banquet_free: '活動贈送', banquet_addon: '活動加購' };
@@ -5134,6 +5179,80 @@ const _mE = _uEsc;
 function _mN(v) { return (v == null || v === '') ? '' : String(Number(v)); }
 function _mCust(id) { return (_ms && _ms.customers || []).find(function (c) { return c.customer_id === id; }) || null; }
 function _mCs(id) { return (_ms && _ms.consignSettings || []).find(function (c) { return c.customer_id === id; }) || null; }
+// ════════════════════════════════════════════════
+// 📜 合約（v4.41 階段 3 第 5 步，Molly 12/10：合約做進廠務；只有 admin）
+//   紀錄存廠務 contracts；文件（Google 文件／PDF／Word）留在雲端硬碟「合約檔案」資料夾，這裡只存檔案 ID 開連結。
+//   產生新合約文件仍用報價系統的「合約」頁（Apps Script 套範本），產好把檔案 ID 填進來。
+// ════════════════════════════════════════════════
+let _ct = null, _ctKw = '';
+const CT_TYPES = { oem: '代工', consign: '寄售', other: '其他' };
+const CT_STATUS = { draft: '草稿／未簽', signed: '已簽署', archived: '已簽署（留底）', expired: '已到期', terminated: '已終止' };
+const _ctE = _uEsc;
+function _ctLink(id, label) { if (!id) return ''; const u = /^https?:/.test(id) ? id : (label === 'Google 文件' ? 'https://docs.google.com/document/d/' + encodeURIComponent(id) + '/edit' : 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view'); return '<a href="' + _ctE(u) + '" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;">' + label + '</a>'; }
+function renderContractPage(mc) {
+  if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
+  mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
+    + '<div class="sec-hd"><div class="card-title" style="margin:0;">📜 合約</div><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="ctLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="ctEdit(null)">＋ 新增合約紀錄</button></div></div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">已簽、待簽的合約都記在這裡；文件放雲端硬碟「合約檔案」資料夾，按鈕直接開。要套範本產生新合約，到報價系統「合約」頁產好，再把檔案 ID 填進來。</div>'
+    + '<div style="margin-top:8px;"><input class="inp" id="ctKw" placeholder="搜尋客戶／合約號／報價單號" value="' + _ctE(_ctKw) + '" oninput="_ctKw=this.value;ctRender()" style="margin:0;max-width:320px;"></div>'
+    + '</div><div id="ctArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
+  if (_ct) ctRender(); else ctLoad();
+}
+async function ctLoad() {
+  const r = await api({ action: 'ctList' });
+  const area = document.getElementById('ctArea'); if (!area) return;
+  if (!r || !r.ok) { area.innerHTML = '<div class="card"><div style="color:#c0392b;padding:14px;font-size:13px;">讀取失敗：' + _ctE((r && r.error) || '') + '</div></div>'; return; }
+  _ct = r.contracts || []; ctRender();
+}
+function ctRender() {
+  const area = document.getElementById('ctArea'); if (!area || !_ct) return;
+  const kw = (_ctKw || '').trim().toLowerCase();
+  const rows = _ct.filter(c => !kw || [c.client, c.contract_no, c.quote_no, c.note].some(x => String(x || '').toLowerCase().includes(kw)));
+  const today = _localDate();
+  if (!rows.length) { area.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">沒有合約紀錄</div></div>'; return; }
+  area.innerHTML = '<div class="card"><div class="tbl-wrap"><table><thead><tr><th>合約號</th><th>類型</th><th>客戶</th><th>簽約日</th><th>契約期間</th><th>狀態</th><th>文件</th><th>備註</th><th></th></tr></thead><tbody>'
+    + rows.map((c, i) => {
+      const exp = c.term_end && c.term_end < today && !['expired', 'terminated'].includes(c.status);
+      const soon = c.term_end && !exp && (Date.parse(c.term_end) - Date.parse(today)) / 86400000 <= 60 && !['expired', 'terminated'].includes(c.status);
+      return '<tr><td style="white-space:nowrap;">' + _ctE(c.contract_no) + (c.quote_no ? '<div style="font-size:11px;color:var(--ink3);">報價單 ' + _ctE(c.quote_no) + '</div>' : '') + '</td>'
+        + '<td>' + _ctE(CT_TYPES[c.type] || c.type) + '</td><td>' + _ctE(c.client) + '</td><td style="white-space:nowrap;">' + _ctE(c.sign_date || '—') + '</td>'
+        + '<td style="white-space:nowrap;">' + (c.term_start || c.term_end ? _ctE(c.term_start || '?') + ' ～ ' + _ctE(c.term_end || '?') : '—') + (exp ? '<div style="font-size:11px;color:var(--red);font-weight:700;">已過期</div>' : (soon ? '<div style="font-size:11px;color:var(--gold-dk);font-weight:700;">60 天內到期</div>' : '')) + '</td>'
+        + '<td>' + _ctE(CT_STATUS[c.status] || c.status) + '</td>'
+        + '<td style="white-space:nowrap;">' + _ctLink(c.pdf_id, 'PDF') + ' ' + _ctLink(c.docx_id, 'Word') + ' ' + _ctLink(c.doc_id, 'Google 文件') + '</td>'
+        + '<td style="font-size:12px;max-width:260px;">' + _ctE(c.note) + '</td>'
+        + '<td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="ctEdit(' + i + ')">✎</button></td></tr>';
+    }).join('') + '</tbody></table></div></div>';
+  window._ctRows = rows;
+}
+function ctEdit(i) {
+  const c = i == null ? {} : (window._ctRows || [])[i] || {};
+  const v = k => _ctE(c[k] || '');
+  const opt = (map, cur) => Object.keys(map).map(k => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + map[k] + '</option>').join('');
+  const m = makeModal('<div class="modal-title">📜 ' + (c.contract_no ? '編輯合約 ' + _ctE(c.contract_no) : '新增合約紀錄') + '</div>'
+    + '<div class="form-row"><div class="fg" style="flex:1 1 120px"><label>類型</label><select class="inp" id="ct_type" style="margin:0;">' + opt(CT_TYPES, c.type || 'oem') + '</select></div><div class="fg" style="flex:1 1 140px"><label>狀態</label><select class="inp" id="ct_status" style="margin:0;">' + opt(CT_STATUS, c.status || 'draft') + '</select></div></div>'
+    + '<div class="form-row"><div class="fg" style="flex:2 1 200px"><label>客戶（必填）</label><input class="inp" id="ct_client" value="' + v('client') + '" style="margin:0;"></div><div class="fg" style="flex:1 1 140px"><label>報價單號</label><input class="inp" id="ct_quote" value="' + v('quote_no') + '" placeholder="20261122-01" style="margin:0;"></div></div>'
+    + '<div class="form-row"><div class="fg"><label>簽約日</label><input class="inp" type="date" id="ct_sign" value="' + v('sign_date') + '" style="margin:0;"></div><div class="fg"><label>契約起</label><input class="inp" type="date" id="ct_ts" value="' + v('term_start') + '" style="margin:0;"></div><div class="fg"><label>契約迄</label><input class="inp" type="date" id="ct_te" value="' + v('term_end') + '" style="margin:0;"></div></div>'
+    + '<div style="font-size:11px;color:var(--ink3);margin:6px 0 2px;">雲端硬碟檔案 ID（或完整網址）— 檔案放「合約檔案」資料夾</div>'
+    + '<div class="form-row"><div class="fg"><label>PDF（簽署正本）</label><input class="inp" id="ct_pdf" value="' + v('pdf_id') + '" style="margin:0;font-size:12px;"></div><div class="fg"><label>Word</label><input class="inp" id="ct_docx" value="' + v('docx_id') + '" style="margin:0;font-size:12px;"></div><div class="fg"><label>Google 文件</label><input class="inp" id="ct_doc" value="' + v('doc_id') + '" style="margin:0;font-size:12px;"></div></div>'
+    + '<div class="fg"><label>備註（品項、數量、付款、重點條款）</label><textarea class="inp" id="ct_note" rows="4" style="margin:0;font-size:12px;">' + v('note') + '</textarea></div>'
+    + '<div class="fe" style="margin-top:10px;gap:6px;">' + (c.contract_no ? '<button class="btn btn-ghost btn-sm" style="color:var(--red);margin-right:auto;" id="ct_del">🗑 刪除</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="ct_save">💾 儲存</button></div>', { locked: true });
+  const g = id => (m.querySelector('#' + id) || {}).value || '';
+  m.querySelector('#ct_save').onclick = () => lockRun(m.querySelector('#ct_save'), async () => {
+    const idOf = s => { s = String(s || '').trim(); const mm = s.match(/\/d\/([A-Za-z0-9_-]{15,})/) || s.match(/[?&]id=([A-Za-z0-9_-]{15,})/); return mm ? mm[1] : s; };
+    const contract = { contract_no: c.contract_no || '', type: g('ct_type'), status: g('ct_status'), client: g('ct_client').trim(), quote_no: g('ct_quote').trim(), sign_date: g('ct_sign'), term_start: g('ct_ts'), term_end: g('ct_te'), pdf_id: idOf(g('ct_pdf')), docx_id: idOf(g('ct_docx')), doc_id: idOf(g('ct_doc')), note: g('ct_note'), params_json: c.params_json || '{}', customer_id: c.customer_id || '' };
+    if (!contract.client) { toast('請填客戶'); return; }
+    const r = await api({ action: 'ctSave', contract: JSON.stringify(contract), operator: (curUser && curUser.username) || '' });
+    if (!r || !r.ok) { toast('儲存失敗：' + ((r && r.error) || '')); return; }
+    m.remove(); toast('已儲存 ' + r.contract_no); await ctLoad();
+  });
+  const del = m.querySelector('#ct_del');
+  if (del) del.onclick = () => lockRun(del, async () => {
+    if (!confirm('刪除合約紀錄 ' + c.contract_no + '？（只刪紀錄，雲端硬碟檔案不動）')) return;
+    const r = await api({ action: 'ctDelete', contract_no: c.contract_no, operator: (curUser && curUser.username) || '' });
+    if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
+    m.remove(); toast('已刪除'); await ctLoad();
+  });
+}
 function renderMasterPage(mc) {
   if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
@@ -5193,6 +5312,7 @@ function msEditCust(id) {
   m.querySelector('#msc_save').onclick = function () { msSaveCust(id, cs, m); };
 }
 async function msSaveCust(id, cs, m) {
+  window._msCust = null;   // v4.40 建單客戶下拉的快取，存完客戶重抓
   const g = function (k) { return (document.getElementById(k).value || '').trim(); };
   const data = { name: g('msc_name'), customer_type: document.getElementById('msc_type').value, type_note: g('msc_type_note'), qs_company_id: g('msc_qs'),
     invoice_title: g('msc_inv'), tax_id: g('msc_tax'), contact: g('msc_contact'), phone: g('msc_phone'), email: g('msc_email'), address: g('msc_addr'),
@@ -6353,7 +6473,7 @@ async function qcSubmit() {
 //   交給既有 rcOpenEditor()（儲存仍走 saveRunCard，後端零改動）。日後他款要做，往 ACC_TARGETS 加一列。
 // ════════════════════════════════════════════════
 const ACC_TARGETS = [
-  { client: '全客製-酒肉朋友', productRe: /蜜蘋小葉紅/, calc: 'calc/jrp_acid_calc_v2.1.html', calcVer: 'v2.1' }
+  { client: 'OEM-酒肉朋友', productRe: /蜜蘋小葉紅/, calc: 'calc/jrp_acid_calc_v2.1.html', calcVer: 'v2.1' }
 ];
 // 原始配方占比（與離線版 ORIG 相同）＋第一段補正液每 100 ml 組成（與離線版 BASE 相同）
 const ACC_ORIG = { rum: .20, tea: .35, juice: .25, apple: .10, passion: .05, acid: .05 };
@@ -6780,7 +6900,7 @@ function rcResetPct(){
 }
 // ── v3.11.1 客戶專屬 Run Card 提醒（開卡即彈一次；日後其他客戶提醒往這個表加一行即可）──
 const RC_CLIENT_REMINDERS = {
-  '全客製-酒肉朋友': '業主要求保留其提供的原物料「SAMAI金蘭姆酒」瓶蓋。\n本批製作過程中，請記得收集金蘭姆酒的瓶蓋並交回保存！'
+  'OEM-酒肉朋友': '業主要求保留其提供的原物料「SAMAI金蘭姆酒」瓶蓋。\n本批製作過程中，請記得收集金蘭姆酒的瓶蓋並交回保存！'
 };
 function rcClientRemind(){
   if(!rcState) return;
