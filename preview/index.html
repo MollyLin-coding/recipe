@@ -597,7 +597,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.37-preview';
+const APP_VERSION='v4.38-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4522,7 +4522,10 @@ async function showShipDateAlerts(pre) {
     : await api(isAdmin ? { action: 'getOrders' } : { action: 'getOrders', view: 'bartender' }, true);
   if (!res || !res.ok) return;
   const today = _localDate();
-  const due = (res.orders || []).filter(o => o.status !== '已完成' && !o.shipDateConfirmed && o.deliveryDate && o.deliveryDate <= today);
+  // v4.38 Molly 12/11：已經出貨就不用跳提醒；投產單不是出貨單（PM 完成後入庫）也不提醒
+  const _allOut = o => (o.items || []).length > 0 && (o.items || []).every(i => i.shipped != null && (+i.remainStock || 0) <= 0);
+  const due = (res.orders || []).filter(o => o.status !== '已完成' && o.status !== '已出貨' && o.orderType !== TYPE_NO_FINANCE && !_allOut(o)
+    && !o.shipDateConfirmed && o.deliveryDate && o.deliveryDate <= today);
   if (!due.length) return;
   const bar = document.createElement('div');
   bar.id = 'shipDateAlertBar';
