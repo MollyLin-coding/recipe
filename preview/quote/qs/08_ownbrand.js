@@ -286,7 +286,7 @@ function csFxRenderStatus(){
   const btn=document.getElementById('cs-fxsync-btn');
   if(!CS_FX.loaded||!CS_FX.configured){ el.innerHTML=''; if(btn) btn.style.display=CS_FX.loaded?'none':''; return; }
   if(btn) btn.style.display='';
-  const parts=['🔗 廠務寄售帳每小時自動同步'+(CS_FX.lastSync?'，最近一次 '+escHtml(String(CS_FX.lastSync).replace('T',' ').slice(0,16)):'（還沒同步過）')];
+  const parts=['🔗 廠務寄售帳在打開這頁時自動同步'+(CS_FX.lastSync?'，最近一次 '+escHtml(String(CS_FX.lastSync).replace('T',' ').slice(0,16)):'（還沒同步過）')];
   const linked=Object.keys(CS_FX.map).length;
   const linkedKeys=[].concat(...Object.keys(CS_FX.map).map(k=>CS_FX.map[k]));
   const unlinked=CS_FX.dealers.filter(d=>d.enabled!==false && !linkedKeys.includes(String(d.key)) && !csFxDealerBlocked(d));
@@ -300,7 +300,7 @@ function csFxRenderStatus(){
     if(ud.length&&!Object.keys(amb).length) parts.push('⚠ 這幾家的異動先沒進帳：'+escHtml(ud.join('、')));
     const pd=r.possibleDup||[], pf=r.priceFallback||[], pdf=r.priceDiff||[];
     if(pd.length) parts.push('⚠ 有 '+pd.length+' 筆廠務異動跟妳手動登過的很像（前後一樣近的有兩筆），先對上其中一筆：'+escHtml(pd.slice(0,3).join('、'))+'——請到明細確認沒對錯');
-    if(pdf.length) parts.push('⚠ 有 '+pdf.length+' 筆售出廠務的單價跟這裡不一樣，已照報價系統的記：'+escHtml(pdf.slice(0,3).join('、'))+'——請同仁把廠務的折扣率改成跟這裡一樣');
+    if(pdf.length) parts.push('⚠ 有 '+pdf.length+' 筆售出廠務的單價跟這裡不一樣，已照寄售帳的折數記：'+escHtml(pdf.slice(0,3).join('、'))+'——請同仁把廠務的折扣率改成跟這裡一樣');
     if(pf.length) parts.push('⚠ 有 '+pf.length+' 筆售出這裡算不出單價（公版酒主檔沒有這款／規格），先用廠務的：'+escHtml(pf.slice(0,3).join('、')));
     const ma=csFxMoneyAdj();
     if(ma.length) parts.push('💰 廠務登了 '+ma.length+' 筆金額調整（運費扣抵、代墊這類，不是庫存、沒進寄售帳）——請款時請手動加減：'+csFxMoneyAdjText(ma.slice(0,5))+(ma.length>5?'…':''));
@@ -312,7 +312,7 @@ async function csFxSyncNow(btn){
   try{
     if(btn) btnBusy(btn, true, '同步中…');
     const r=await apiCall({action:'factoryConsignSync', token:AUTH_TOKEN});
-    if(r&&r.busy){ toast('寄售同步正在進行中（每小時排程剛好在跑），等一下再按一次','ok'); await loadOwnbrandData(true).catch(()=>{}); return; }
+    if(r&&r.busy){ toast('寄售同步正在進行中，等一下再按一次','ok'); await loadOwnbrandData(true).catch(()=>{}); return; }
     if(!r||!r.ok) throw new Error((r&&r.error)||'同步失敗');
     CS_FX.lastResult=r; CS_FX.lastSync=r.at||CS_FX.lastSync;
     const parts=[];
@@ -324,7 +324,7 @@ async function csFxSyncNow(btn){
     else if(ud.length) parts.push('⚠ '+ud.length+' 家經銷商還沒對到客戶，先沒進帳');
     if(up.length) parts.push('⚠ '+up.length+' 款酒對不到公版酒，先沒進帳');
     if(r.possibleDup&&r.possibleDup.length) parts.push('⚠ '+r.possibleDup.length+' 筆可能跟手動登的重複（看下方說明）');
-    if(r.priceDiff&&r.priceDiff.length) parts.push('⚠ '+r.priceDiff.length+' 筆售出廠務單價跟這裡不一樣（已照報價系統記，請同仁改廠務折扣）');
+    if(r.priceDiff&&r.priceDiff.length) parts.push('⚠ '+r.priceDiff.length+' 筆售出廠務單價跟這裡不一樣（已照寄售帳的折數記，請同仁改廠務折扣）');
     if(r.priceFallback&&r.priceFallback.length) parts.push(r.priceFallback.length+' 筆售出這裡算不出單價、先用廠務的');
     if(r.skipped&&r.skipped.length) parts.push('略過 '+r.skipped.length+' 筆：'+r.skipped.slice(0,2).join('；'));
     if(r.moneyAdj&&r.moneyAdj.length) parts.push('💰 廠務有 '+r.moneyAdj.length+' 筆金額調整沒進庫存帳（看下方說明）');
