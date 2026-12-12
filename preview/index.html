@@ -697,7 +697,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.68-preview';
+const APP_VERSION='v4.68b-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -6550,7 +6550,7 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
     // 寄售
     + '<div class="cg-cs">'
     + '<div class="form-row">' + fg('結算折數（例 0.75＝七五折）', inp('cg_disc', v('discount', 0.75), ' type="number" step="0.01"')) + '</div>'
-    + '<div style="font-weight:700;font-size:13px;margin:8px 0 4px;">附件一 價目表酒款（勾選要列的）</div><div id="cg_csList" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;"></div>'
+    + '<div style="font-weight:700;font-size:13px;margin:8px 0 4px;">附件一 價目表酒款（勾選要列的；預設勾 700ml 以下瓶裝）</div><div id="cg_csList" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;"></div>'
     + '</div>'
     + '<div class="fg"><label>備註（存在合約紀錄）</label><textarea class="inp" id="cg_note" rows="2" style="margin:0;font-size:12px;">' + e((old && old.note) || P.note || '') + '</textarea></div>'
     + '<div class="fe" style="margin-top:10px;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="cg_go">產生 Word 並存檔</button></div>', { locked: true });
@@ -6609,9 +6609,9 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
     const fam = {}; (M.families || []).forEach(f => { fam[f.family_id] = f; });
     const chosen = (type === 'consign' && P.products) ? P.products.map(x => x.productId) : null;
     const list = (M.products || []).filter(x => x.active && Number(x.list_price) > 0 && fam[x.family_id] && !fam[x.family_id].owner_customer_id && fam[x.family_id].active)
-      .map(x => ({ id: x.product_id, name: fam[x.family_id].public_name || fam[x.family_id].internal_name, volume: x.volume_ml, abv: x.abv, listPrice: x.list_price }))
+      .map(x => ({ id: x.product_id, name: fam[x.family_id].public_name || fam[x.family_id].internal_name, volume: x.volume_ml, abv: (Number(x.abv) > 0 && Number(x.abv) <= 1) ? Math.round(Number(x.abv) * 10000) / 100 : Number(x.abv) || 0, listPrice: x.list_price }))   // 主檔度數存小數（0.08）→ 換成 8
       .sort((a, b) => (Number(a.abv) || 0) - (Number(b.abv) || 0) || String(a.name).localeCompare(String(b.name), 'zh-Hant') || (a.volume || 0) - (b.volume || 0));
-    q('cg_csList').innerHTML = list.length ? list.map(x => '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 2px;"><input type="checkbox" data-cs="' + e(x.id) + '"' + (!chosen || chosen.indexOf(x.id) >= 0 ? ' checked' : '') + '>' + e(x.name) + '　' + e(x.volume) + 'ml　' + e(x.abv) + '%　建議零售價 $' + e(x.listPrice) + '</label>').join('') : '<div style="color:var(--ink3);font-size:12px;">客戶與價目裡沒有公版酒款價目</div>';
+    q('cg_csList').innerHTML = list.length ? list.map(x => '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 2px;"><input type="checkbox" data-cs="' + e(x.id) + '"' + ((chosen ? chosen.indexOf(x.id) >= 0 : (Number(x.volume) || 0) <= 700) ? ' checked' : '') + '>' + e(x.name) + '　' + e(x.volume) + 'ml　' + e(x.abv) + '%　建議零售價 $' + e(x.listPrice) + '</label>').join('') : '<div style="color:var(--ink3);font-size:12px;">客戶與價目裡沒有公版酒款價目</div>';
     q('cg_csList')._list = list;
   };
   const fillCust = () => {
