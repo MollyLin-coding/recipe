@@ -6633,7 +6633,7 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
     ctRenderCsList();
   })();
   q('cg_cust').onchange = () => { fillCust(); };
-  q('cg_quote').onchange = () => lockRun(q('cg_quote'), async () => {
+  q('cg_quote').onchange = async () => {   // 下拉選單不能用 lockRun（會清掉選項）
     const no2 = val('cg_quote'); if (!no2) return;
     const r = await api({ action: 'qsGetQuoteById', quoteNo: no2 }); if (!r || !r.ok) { toast('讀報價單失敗'); return; }
     const qt = r.quote;
@@ -6644,7 +6644,7 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
     const its = (qt.items || []).filter(it => it.itemType === 'bottle' && String(it.name || '').trim());
     if (its.length) { tb.innerHTML = ''; its.forEach(it => addProd({ name: it.name, volume: it.volume, qty: it.qty, unitPrice: it.unitPrice })); toast('已帶入 ' + its.length + ' 款'); }
     else toast('這張報價單沒有酒款品項');
-  });
+  };
 
   const collect = () => {
     const t = val('cg_type');
