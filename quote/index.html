@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>報價單｜凱文南坡萬廠務</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="qs_app.css?v=20261212j">
+<link rel="stylesheet" href="qe.css?v=20261212j">
+<script src="qs/00_qrcode.js?v=20261212j"></script>
+</head>
+<body>
+<div class="toast" id="toast"><i class="ti ti-check"></i><span id="toast-msg"></span></div>
+<div id="qe-loading"><div>讀取客戶與價目…</div></div>
+<div id="qe-expired"><div>廠務登入已過期。<br>請關掉這個視窗，回廠務 APP 重新登入後再開報價單。<br><button class="qe-btn" onclick="qeClose()">關閉</button></div></div>
+<header class="qe-top">
+  <button class="qe-x" onclick="qeClose()" aria-label="關閉">✕</button>
+  <div class="qe-tt"><b id="qe-title">開報價單</b><span id="qe-no"></span></div>
+  <span class="qe-env" id="qe-env"></span>
+</header>
+<div class="qe-body">
+  <main class="qe-form" id="qe-form">
+    <section class="qe-sec">
+      <h2><span class="n">1</span>客戶與類型</h2>
+      <select id="qe-cus" class="qe-sel"></select>
+      <div class="qe-hint" id="qe-cushint"></div>
+      <div class="qe-types" id="qe-types"></div>
+    </section>
+    <div id="qe-std"></div>
+    <div id="qe-custom" style="display:none"></div>
+  </main>
+  <aside class="qe-live" id="qe-live"><div class="qe-livet">即時預覽</div><div id="qe-livesz"><div id="qe-livedoc"></div></div></aside>
+</div>
+<footer class="qe-bar">
+  <div class="qe-totbox"><b id="qe-tot">$0</b><small id="qe-totsub"></small></div>
+  <button class="qe-btn g qe-pvbtn" onclick="qePreview()">預覽</button>
+  <button class="qe-btn g" onclick="qePdf()">PDF</button>
+  <button class="qe-btn g" onclick="qeWord()">Word</button>
+  <button class="qe-btn p" id="btn-save" onclick="qeSave()">存檔</button>
+  <button class="qe-btn o" id="qe-toorder" style="display:none" onclick="qeToOrder()">轉成訂單</button>
+</footer>
+<div id="qe-hidden" style="display:none">
+  <div class="content page on" id="page-new">
+
+    <div class="pills">
+      <div class="pill"><i class="ti ti-hash" style="font-size:12px"></i>單號：<strong id="pl-no">—</strong></div>
+      <div class="pill"><i class="ti ti-calendar" style="font-size:12px"></i>報價日：<strong id="pl-dt">—</strong></div>
+      <div class="pill"><i class="ti ti-calendar-event" style="font-size:12px"></i>有效至：<strong id="pl-ex">—</strong></div>
+    </div>
+
+    <div class="tsw">
+      <div class="tc on" id="tc-bot" onclick="setType('bottle')">
+        <div class="tc-icon">🍶</div>
+        <div class="tc-name">瓶裝酒代工報價</div>
+        <div class="tc-desc">批次代工 · 客製標籤 · SGS 檢驗</div>
+      </div>
+      <div class="tc" id="tc-ban" onclick="setType('banquet')">
+        <div class="tc-icon">🍹</div>
+        <div class="tc-name">宴會酒水服務報價</div>
+        <div class="tc-desc">現場調酒 · 調酒師服務 · 車身佈置</div>
+      </div>
+      <div class="tc" id="tc-own" onclick="setType('ownbrand')">
+        <div class="tc-icon">🏷️</div>
+        <div class="tc-name">自有品牌公版酒</div>
+        <div class="tc-desc">一次性採購 · 客製標 · 寄售</div>
+      </div>
+    </div>
+    <div id="own-submodes" style="display:none;gap:8px;margin:-2px 0 6px;flex-wrap:wrap">
+      <button type="button" class="submb" id="sm-buyout" onclick="setType('ownbrand')">一次性採購</button>
+      <button type="button" class="submb" id="sm-label" onclick="setType('ownlabel')">公版酒／客製標</button>
+      <button type="button" class="submb" id="sm-consign" onclick="goConsign()">合作寄售 ↗</button>
+    </div>
+
+    <div class="card" id="company-card">
+      <div class="ch"><i class="ti ti-building-store"></i><span>公司報價檔</span><span class="ch-opt">選公司快速帶入客戶資料與價目，帶入後每一格仍可自由修改</span></div>
+      <div class="cb">
+        <div class="fg fg2">
+          <div class="fl"><label>選擇公司</label><select class="fi" id="qf-company" onchange="onSelectCompany()"><option value="">不指定（自由輸入）</option></select></div>
+          <div class="fl"><label>從價目帶入品項</label>
+            <div style="display:flex;gap:8px"><select class="fi" id="qf-product" style="flex:1" onchange="showProdInfo('qf-product','qf-prodinfo')"><option value="">請先選擇公司</option></select>
+            <button class="btn btn-gold" style="white-space:nowrap" onclick="quickAddProduct()">帶入</button></div>
+            <div id="qf-prodinfo" class="prodinfo"></div></div>
+        </div>
+        <div id="qf-detail" style="display:none;margin-top:10px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <button class="btn btn-dk" id="qf-syncbtn" style="display:none" onclick="syncCustomerRecipe()"><i class="ti ti-refresh"></i> 從廠務更新價目</button>
+          </div>
+          <div id="qf-syncnote"></div>
+          <div class="qf-chips" id="qf-rules"></div>
+          <div id="qf-moqwarn"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="ownbrand-card" style="display:none">
+      <div class="ch"><i class="ti ti-bottle"></i><span>公版酒帶入</span><span class="ch-opt">選公版酒帶入品項，帶入後每格單價仍可改（折率規則見下方）</span></div>
+      <div class="cb">
+        <div class="fg fg2">
+          <div class="fl"><label>選擇公版酒</label>
+            <div style="display:flex;gap:8px">
+              <select class="fi" id="ob-product" style="flex:1"><option value="">請先登入以載入公版酒</option></select>
+              <button class="btn btn-gold" style="white-space:nowrap" onclick="quickAddOwnbrand()">帶入</button>
+            </div>
+          </div>
+          <div class="fl"><label>量價級距</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--sub);cursor:pointer;padding-top:9px">
+              <input type="checkbox" id="ob-autotier" checked onchange="applyOwnbrandTiers()" style="width:15px;height:15px">
+              依每款數量自動套折（可再手改單價）
+            </label>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--sub);cursor:pointer;margin-top:8px">
+          <input type="checkbox" id="ob-legacy" onchange="psLegacyToggled()" style="width:15px;height:15px">
+          舊價客戶（帶入時用漲價前的牌價當原價；依客戶名稱自動判斷，可手動改）
+        </label>
+        <div id="ob-legacy-hint" style="font-size:11.5px;color:var(--hint);margin-top:2px"></div>
+        <div id="ob-tierinfo" class="prodinfo"></div>
+        <!-- 2026-08-28：一次性採購 量價級距（MOQ）每張單可調；預設帶標準級距，改了只影響這張單，存檔跟著單走 -->
+        <div id="ob-tieredit" style="display:none;margin-top:8px;padding:10px 12px;border:1px solid var(--bd);border-radius:8px">
+          <div style="font-size:12px;color:var(--sub);margin-bottom:7px">量價級距（本單可調）：每款公升數（瓶數×容量）達門檻自動套該折數，例 20 公升＝100ml 200 瓶／500ml 40 瓶／1000ml 20 瓶；未達最低門檻以原價計。改這裡只影響這張單。</div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+            <span style="display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink)">
+              <input class="fi" type="number" id="ob-t1-min" min="0.1" step="0.1" style="width:76px;padding:5px 7px" oninput="obTierEdited()">公升↑
+              <input class="fi" type="number" id="ob-t1-disc" min="0.1" max="10" step="0.1" style="width:58px;padding:5px 7px" oninput="obTierEdited()">折
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink)">
+              <input class="fi" type="number" id="ob-t2-min" min="0.1" step="0.1" style="width:76px;padding:5px 7px" oninput="obTierEdited()">公升↑
+              <input class="fi" type="number" id="ob-t2-disc" min="0.1" max="10" step="0.1" style="width:58px;padding:5px 7px" oninput="obTierEdited()">折
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink)">
+              <input class="fi" type="number" id="ob-t3-min" min="0.1" step="0.1" style="width:76px;padding:5px 7px" oninput="obTierEdited()">公升↑
+              <input class="fi" type="number" id="ob-t3-disc" min="0.1" max="10" step="0.1" style="width:58px;padding:5px 7px" oninput="obTierEdited()">折
+            </span>
+            <button type="button" class="rec-act-btn" onclick="obResetTiers()">還原標準級距</button>
+          </div>
+        </div>
+        <div id="ob-moqwarn"></div>
+        <div class="ch-opt" id="ob-modenote" style="margin-top:6px;padding:0">依每款公升數自動套 6/5.5/5 折（20/50/100 公升），帶入後每格單價仍可改。</div>
+      </div>
+    </div>
+
+    <!-- 2026-08-28：開放客戶寄倉——代工／一次性採購／客製標 三種單型都可勾（同日下午從公版酒卡片搬出來擴充）；
+         勾了條款會印在報價單與正式文件上；成交後到左側「客戶寄倉」登記入倉／提領 -->
+    <div class="card" id="storage-card" style="display:none">
+      <div class="cb">
+        <div id="ob-storage-wrap">
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--sub);cursor:pointer">
+            <input type="checkbox" id="ob-storage" onchange="obStorageToggle()" style="width:15px;height:15px">
+            開放客戶寄倉（勾選後下方條款會印在報價單上；成交後到左側「客戶寄倉」登記入倉／提領）
+          </label>
+          <textarea class="fi" id="ob-storage-terms" rows="2" style="display:none;margin-top:7px;resize:vertical" oninput="FORM_DIRTY=true"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><i class="ti ti-user"></i><span>客戶資訊</span><span class="ch-opt">全部選填</span></div>
+      <div class="cb">
+        <div class="fl" style="margin-bottom:12px">
+          <label>選既有客戶自動帶入 <span class="opt" title="資料來自「客戶管理」的客戶主檔；付款條件會沿用這位客戶上一張報價單">選填</span></label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <select class="fi" id="f-cuspick" style="flex:1;min-width:200px" onchange="pickQuoteCustomer()"><option value="">— 不帶入，手動填 —</option></select>
+            <button type="button" class="rec-act-btn" data-owner-only onclick="gotoPage('customer')"><i class="ti ti-users"></i> 管理客戶</button>
+          </div>
+        </div>
+        <div class="fg fg2">
+          <div class="fl"><label>客戶名稱 <span style="color:#C0453F">*</span></label><input class="fi" id="f-cli" placeholder="必填，請輸入客戶名稱" oninput="upNo()"></div>
+          <div class="fl"><label>聯絡人</label><input class="fi" id="f-con" placeholder="請輸入聯絡人姓名"></div>
+          <div class="fl"><label>客戶統編 <span class="opt">選填</span></label><input class="fi" id="f-tax" placeholder="請輸入統一編號"></div>
+          <div class="fl"><label>發票抬頭 <span class="opt">選填，開發票用的正式公司名</span></label><input class="fi" id="f-inv" placeholder="與客戶名稱不同時填寫"></div>
+          <div class="fl"><label>聯絡電話 <span class="opt">選填</span></label><input class="fi" id="f-ph" placeholder="請輸入聯絡電話"></div>
+          <div class="fl" style="grid-column:span 2"><label>聯絡地址（發票／帳單地址） <span class="opt">選填</span></label><input class="fi" id="f-ad" placeholder="請輸入聯絡地址"></div>
+        </div>
+        <div style="margin-top:14px">
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--sub);cursor:pointer">
+            <input type="checkbox" id="f-shipsame" checked onchange="toggleShipSame('f')" style="width:15px;height:15px">
+            出貨地址與上方聯絡地址相同
+          </label>
+          <div id="f-ship-group" style="display:none;margin-top:10px">
+            <div class="fg fg2">
+              <div class="fl"><label>出貨收件人 <span class="opt">選填</span></label><input class="fi" id="f-shipcon" placeholder="請輸入收件人姓名"></div>
+              <div class="fl"><label>收件人電話 <span class="opt">選填</span></label><input class="fi" id="f-shipph" placeholder="請輸入收件人電話"></div>
+              <div class="fl" style="grid-column:span 2"><label>出貨地址 <span class="opt">選填</span></label><input class="fi" id="f-shipad" placeholder="請輸入實際出貨地址"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><i class="ti ti-file-description"></i><span>報價單資訊</span></div>
+      <div class="cb">
+        <!-- 2026-12-02 Molly「區塊重排」：單號・日期・處理人・出貨日・Lot 排成緊湊兩排 -->
+        <div class="fg qf-info1">
+          <div class="fl"><label>報價單號（自動）</label><input class="fi ro" id="f-no" readonly></div>
+          <div class="fl"><label>流水號</label><input class="fi" type="number" id="f-ser" value="1" min="1" max="99" oninput="upNo()"></div>
+          <div class="fl"><label>報價日期</label><input class="fi" type="date" id="f-dt" oninput="onDate()"></div>
+          <div class="fl"><label>有效至（自動+1月）</label><input class="fi ro" id="f-ex" readonly></div>
+          <div class="fl"><label>處理人員</label><input class="fi" id="f-hdl" value="Molly" title="預設是目前登入的人，可以改"></div>
+        </div>
+        <div class="fg qf-info2" style="margin-top:12px">
+          <div class="fl"><label>預計出貨日 <span class="opt">選填</span></label><input class="fi" type="date" id="f-shipdate">
+            <label class="qf-chk"><input type="checkbox" id="f-shipdate-show" checked> 印在報價單上</label></div>
+          <div class="fl"><label>Lot／日期標記 <span class="opt" title="批次標籤：僅供識別用，不影響正式資料">選填</span></label><input class="fi" id="f-tag-lot" placeholder="如：Lot 31 或 2026/06/18"></div>
+          <div class="fl"><label>客戶名稱標籤 <span class="opt" title="批次標籤：僅供識別用，不影響正式資料">選填</span></label><input class="fi" id="f-tag-cli" placeholder="如：南野子"></div>
+        </div>
+        <!-- 2026-08-28：純報價單（僅報價、不建訂單）——存 docopts quoteOnly＋主表「純報價」欄 -->
+        <div style="margin-top:16px;padding:10px 12px;background:#FAF9F5;border:1px dashed var(--bd);border-radius:8px">
+          <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-weight:600;font-size:13px;line-height:1.5"><input type="checkbox" id="f-quoteonly" style="width:auto;margin:3px 0 0" onchange="onQuoteOnlyChange()"> <span title="只是報價、還不是訂單：不會出現在「訂單追蹤」與月報表，也不建行事曆出貨提醒。之後成交時，開啟這張單把勾取消再存檔，就會變回正式單">純報價單<span style="color:var(--hint);font-weight:400">（還不是訂單，不進訂單追蹤；成交時取消勾選再存檔）</span></span></label>
+        </div>
+        <!-- 2026-12-01 Molly 選「存新單可勾『取代舊單』」：同一筆生意重開一張（改版）時，舊單作廢、訂單追蹤／廠務連結搬到這張。只有老闆帳號看得到（02_core_api.js rqUpdateBlock） -->
+        <div id="replace-block" data-owner-only style="margin-top:10px;padding:10px 12px;background:#FAF9F5;border:1px dashed var(--bd);border-radius:8px">
+          <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-weight:600;font-size:13px;line-height:1.5"><input type="checkbox" id="f-replace" style="width:auto;margin:3px 0 0" onchange="onReplaceChange(true)"> <span title="同一筆生意重開一張時勾：舊單作廢（資料都還在、可救回），訂單追蹤的收款／出貨日／進度、廠務連結都搬到這張，不會變成兩筆訂單。存檔後會先列出要搬什麼給妳確認">這張是改版：存檔後取代舊單<span style="color:var(--hint);font-weight:400">（舊單作廢，進度與廠務連結搬到這張）</span></span></label>
+          <div id="f-replace-row" style="display:none;margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
+            <label for="f-replace-no" style="font-size:12px;font-weight:600">舊單單號</label>
+            <input class="fi" id="f-replace-no" list="f-replace-list" placeholder="例：20261027-01" style="max-width:170px" oninput="onReplaceChange(false)" autocomplete="off">
+            <datalist id="f-replace-list"></datalist>
+            <span id="f-replace-info" style="font-size:12px;color:var(--hint)"></span>
+          </div>
+        </div>
+        <div id="ordprog-block" style="margin-top:16px">
+          <div class="sub-label">訂單追蹤進度 <span class="ln"></span> <span style="font-style:italic;color:var(--bd);font-weight:400">選填，存檔時一起建立</span></div>
+          <div class="fg fg2">
+            <div class="fl"><label>訂金日期 <span class="opt">選填，已收訂金才填</span></label><input class="fi" type="date" id="f-ord-depdate"></div>
+            <div class="fl"><label>客戶批號 <span class="opt">選填</span></label><input class="fi" id="f-ord-lot" placeholder="客戶自己的批號／貨號"></div>
+          </div>
+          <div class="fl" style="margin-top:8px"><label>訂單備註 <span class="opt">選填</span></label><input class="fi" id="f-ord-note" placeholder="給「訂單追蹤」看的補充說明"></div>
+          <div style="font-size:11.5px;color:var(--hint);margin-top:4px" title="三格都留空就不會建立訂單追蹤進度（之後仍可到「訂單追蹤」手動編輯）；訂金／尾款金額會依付款條款自動算好。此區只在新增報價單時顯示，編輯既有單不會影響已存的進度資料。">留空就不建立；只在新增報價單時顯示。</div>
+        </div>
+        <div id="ban-meta" style="display:none;margin-top:16px">
+          <div class="sub-label">活動資訊 <span class="ln"></span> <span style="font-style:italic;color:var(--bd);font-weight:400">選填</span></div>
+          <div class="fg fg3">
+            <div class="fl" style="grid-column:span 3"><label>佈置地點</label><input class="fi" id="f-ven" placeholder="台北市…"></div>
+            <div class="fl"><label>進場時間</label><input class="fi" type="datetime-local" id="f-ent"></div>
+            <div class="fl"><label>供酒時間</label><input class="fi" id="f-svc" placeholder="18:00 – 21:00"></div>
+            <div class="fl"><label>撤場時間</label><input class="fi" type="datetime-local" id="f-ext"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== BOTTLE ITEMS ===== -->
+    <div class="card" id="bottle-items-card">
+      <div class="ch"><i class="ti ti-list-details"></i><span>品項明細</span></div>
+      <div class="col-toggle-bar">
+        <span><i class="ti ti-adjustments" style="font-size:13px;vertical-align:-2px"></i> 此批是否需要：</span>
+        <div class="ctg" id="ctg-lot" onclick="toggleCol('lot')"><span class="dot"></span><span id="ctg-lot-lbl">出貨批次</span></div>
+        <div class="ctg" id="ctg-ded" onclick="toggleCol('ded')"><span class="dot"></span>前標費扣除</div>
+        <div class="ctg" id="ctg-logo" onclick="toggleCol('logo')"><span class="dot"></span>LOGO印刷費</div>
+        <div class="ctg" id="ctg-gift" onclick="toggleCol('gift')"><span class="dot"></span>贈品／不計價</div>
+        <div class="ctg" id="ctg-pdisc" onclick="toggleCol('pdisc')" title="品項單價打折（例：製程多產出的酒 9 折）：每列填折數，9＝9折"><span class="dot"></span>單價打折</div>
+      </div>
+      <div class="tbl-scroll">
+        <div id="ith-bot" class="ith" style="grid-template-columns:2fr 68px 80px 60px 88px 44px">
+          <span>品名</span><span id="th-lot" style="display:none">出貨批次</span><span>容量ml</span><span id="th-lp" style="display:none;text-align:right">原價</span><span id="th-disc" style="display:none;text-align:center">折數</span><span id="th-price">單價</span><span id="th-pdisc" style="display:none;text-align:center">折數</span><span id="th-ded" style="display:none">前標費扣除</span><span id="th-logo" style="display:none">LOGO印刷</span><span>瓶數</span><span style="text-align:right">小計</span><span id="th-mark" style="display:none;text-align:center">代工／貼牌</span><span id="th-gift" style="display:none;text-align:center">贈</span><span></span>
+        </div>
+        <datalist id="vol-options"><option value="100"><option value="500"><option value="550"><option value="4000"></datalist>
+        <div id="itbody-bot"></div>
+      </div>
+      <button class="add-row" onclick="addBotRow()"><i class="ti ti-plus"></i> 新增品項</button>
+    </div>
+
+    <!-- ===== BANQUET ITEMS (structured) ===== -->
+    <div class="card" id="banquet-items-card" style="display:none">
+      <div class="ch"><i class="ti ti-list-details"></i><span>必要品項</span></div>
+      <div class="cb">
+        <!-- group 1: 客製化調酒（2026-08-31 起：每款各自填數量／單價，不再整組共用一個價） -->
+        <div class="item-group">
+          <div class="ig-head">
+            <span class="ig-name">客製化調酒</span>
+            <select class="ig-unit-sel" id="ban-g1-unit" onchange="onBanUnitChange('g1')" title="計價方式：以杯計價或以 ML 計價">
+              <option value="cup">以杯計價</option>
+              <option value="ml">以 ml 計價</option>
+              <option value="keg">以桶（10公升）計價</option>
+            </select>
+          </div>
+          <div class="ig-body">
+            <div id="ban-g1-body"></div>
+            <div class="flavor-add">
+              <textarea id="ban-g1-input" rows="1" placeholder="輸入酒款名稱後按 Enter 新增一款（如：甘蔗檸檬Mojito），各自填數量／單價；可貼上多行一次新增多款" onkeydown="handleBanGroupKeydown(event,'g1')" onpaste="handleBanGroupPaste(event,'g1')"></textarea>
+              <button onclick="addBanGroupRowFromInput('g1')">+ 新增酒款</button>
+            </div>
+            <div class="ig-qty-row" style="justify-content:flex-end">
+              <span class="ig-sub" id="ban-g1-sub">$0</span>
+            </div>
+          </div>
+        </div>
+        <!-- group 2: 客製化無酒精雞尾酒（同上，每款各自填數量／單價） -->
+        <div class="item-group">
+          <div class="ig-head">
+            <span class="ig-name">客製化無酒精雞尾酒</span>
+            <select class="ig-unit-sel" id="ban-g2-unit" onchange="onBanUnitChange('g2')" title="計價方式：以杯計價或以 ML 計價">
+              <option value="cup">以杯計價</option>
+              <option value="ml">以 ml 計價</option>
+              <option value="keg">以桶（10公升）計價</option>
+            </select>
+          </div>
+          <div class="ig-body">
+            <div id="ban-g2-body"></div>
+            <div class="flavor-add">
+              <textarea id="ban-g2-input" rows="1" placeholder="輸入酒款名稱後按 Enter 新增一款；各自填數量／單價；可貼上多行一次新增多款" onkeydown="handleBanGroupKeydown(event,'g2')" onpaste="handleBanGroupPaste(event,'g2')"></textarea>
+              <button onclick="addBanGroupRowFromInput('g2')">+ 新增酒款</button>
+            </div>
+            <div class="ig-qty-row" style="justify-content:flex-end">
+              <span class="ig-sub" id="ban-g2-sub">$0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="ban-free-body"></div>
+      <button class="add-row" onclick="addBanFreeRow()"><i class="ti ti-plus"></i> 新增自訂品項</button>
+    </div>
+
+    <!-- ===== BANQUET OPTIONAL SERVICE FEE ===== -->
+    <div class="card" id="banquet-svc-card" style="display:none">
+      <div class="ch"><i class="ti ti-steering-wheel"></i><span>調酒師服務費 <span style="font-weight:400;font-size:11px">(選填，四種計價方式任選一)</span></span></div>
+      <div class="cb">
+        <select class="fi" id="svc-mode" onchange="onSvcModeChange()">
+          <option value="">— 不需要此項 —</option>
+          <option value="basic">調酒師服務費及運費（基礎運費）</option>
+          <option value="equip">調酒師費（含設備）</option>
+          <option value="travel">調酒師費＋車馬費及酒水運費</option>
+          <option value="travelonly">車馬費（單獨計算）</option>
+        </select>
+        <div class="svc-detail" id="svc-detail-wrap" style="margin-top:12px">
+          <div class="fg fg3">
+            <div class="fl"><label id="svc-label-1">服務費</label><input class="fi" type="number" id="svc-amt1" placeholder="9500" oninput="calcBan()"></div>
+            <div class="fl" id="svc-field-2-wrap" style="display:none"><label id="svc-label-2">車馬費</label><input class="fi" type="number" id="svc-amt2" placeholder="2000" oninput="calcBan()"></div>
+            <div class="fl"><label>人數／單位</label><input class="fi" type="number" id="svc-qty" placeholder="2" value="1" oninput="calcBan()"></div>
+          </div>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;align-items:center;gap:6px">
+            <label style="font-size:12.5px;color:var(--hint)">小計（可反向輸入，自動回算單價）：</label>
+            <span style="font-size:12.5px;color:var(--ink);font-weight:700">$</span>
+            <input class="fi" type="number" id="svc-sub" style="width:110px;text-align:right;font-weight:700" placeholder="0" oninput="svcReverseCalc()">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== BANQUET OPTIONAL ADDONS ===== -->
+    <div class="card" id="banquet-addon-card" style="display:none">
+      <div class="ch"><i class="ti ti-plus" ></i><span>加購項目 <span style="font-weight:400;font-size:11px">(選填)</span></span></div>
+      <div class="tbl-scroll">
+        <div class="ith" style="grid-template-columns:3fr 60px 56px 86px 86px 26px">
+          <span>項目</span><span>數量</span><span>單位</span><span>單價</span><span style="text-align:right">小計</span><span></span>
+        </div>
+        <div id="ban-addon-body"></div>
+      </div>
+      <button class="add-row" onclick="addBanAddonRow()"><i class="ti ti-plus"></i> 新增加購項目</button>
+    </div>
+
+    <!-- ===== EXTRA FEES (bottle only) ===== -->
+    <div class="card" id="ext-card">
+      <div class="ch"><i class="ti ti-tag"></i><span>額外費用 <span style="font-weight:400;font-size:11px">(選填)</span></span></div>
+      <div class="cb">
+        <div class="ext-list" id="ext-list"></div>
+        <div class="ext-add">
+          <input id="en" placeholder="項目名稱" style="width:150px" class="fi">
+          <input id="ea" type="number" placeholder="金額" style="width:90px" class="fi">
+          <button class="pres-btn" onclick="addExt()">+ 加入</button>
+          <div style="width:1px;height:20px;background:var(--bd);margin:0 2px"></div>
+          <select class="fi" id="ext-preset" style="width:auto;min-width:180px" onchange="handleExtPreset(this)">
+            <option value="">+ 快速加入常用項目…</option>
+            <option value="sgs">SGS 檢驗費（$4,000/款）</option>
+            <option value="gs1">GS1 條碼登記費（$1,500/款）</option>
+            <option value="freeship">整批出貨免運（$0）</option>
+            <option value="shipping">運費（自填金額）</option>
+            <option value="customlabel">客製化前標（預設免費，可自填）</option>
+            <option value="chamber">商會特別優惠（折抵，自填金額）</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- tax mode (shared) -->
+    <div class="card">
+      <div class="ch"><i class="ti ti-calculator"></i><span>價格模式與金額總計</span></div>
+      <div class="qf-taxbar">
+      <div class="tax-toggle" style="border-top:none">
+        <span>輸入價格為：</span>
+        <button class="tpill on" id="tp-inc" onclick="setTaxMode('inc')">含稅價</button>
+        <button class="tpill" id="tp-exc" onclick="setTaxMode('exc')">未稅價</button>
+        <span style="font-size:11px;color:var(--hint);margin-left:6px">稅率</span>
+        <input class="tax-rate-in" type="number" id="taxrate" value="5" min="0" max="50" oninput="calc()">
+        <span style="font-size:11px;color:var(--hint)">%</span>
+        <span id="tax-status" style="font-size:11px;color:var(--gold-deep);margin-left:4px">輸入含稅價，自動反推稅額</span>
+      </div>
+      <!-- 2026-08-28：報價單稅金顯示（存 docopts taxDisplay；只影響印出來的報價單，畫面總計照舊） -->
+      <div class="tax-toggle" style="border-top:none;padding-top:0;flex-wrap:wrap">
+        <span>報價單上顯示：</span>
+        <select id="f-taxdisplay" style="font-size:12.5px;padding:4px 8px;border:1px solid var(--bd);border-radius:6px;background:#fff" onchange="onTaxDisplayChange()">
+          <option value="">含稅（照現在：印合計、營業稅、總計）</option>
+          <option value="excl">未稅價（只印合計（未稅），下方註明稅額另計）</option>
+        </select>
+        <span id="taxdisp-hint" style="font-size:11px;color:var(--hint);margin-left:4px"></span>
+      </div>
+      </div>
+      <div class="cb">
+        <div class="tot-box">
+          <div class="tr"><span id="lb-sub">合計（未稅）</span><span id="t-sub">$0</span></div>
+          <div class="tr" id="tr-tax" style="display:none"><span id="lb-tax">營業稅</span><span id="t-tax">$0</span></div>
+          <div class="tr" id="tr-ext"><span>額外費用</span><span id="t-ext">$0</span></div>
+          <div class="tr" id="tr-freeship"><span>免運優惠</span><span style="display:flex;align-items:center;gap:6px">$<input type="number" id="f-freeship" min="0" step="1" placeholder="0" style="width:92px;text-align:right;border:1px solid var(--bd);border-radius:6px;padding:3px 6px;font-size:12.5px" oninput="FORM_DIRTY=true"><span style="font-size:10.5px;color:var(--hint)">顯示給客戶、不計入總計</span></span></div>
+          <div class="tr big"><span>總計</span><span id="t-tot">$0</span></div>
+        </div>
+        <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-weight:400;font-size:12.5px;margin-top:10px;line-height:1.5"><input type="checkbox" id="f-hidetotals" style="width:auto;margin:3px 0 0" onchange="FORM_DIRTY=true"> <span title="合計、稅額、總計都不印；品項的單價、小計照印">報價單／PDF 不顯示這個總計區</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><i class="ti ti-cash"></i><span>付款條件</span></div>
+      <div class="cb">
+        <div class="pay-tabs">
+          <button class="ptab on" onclick="setPay(0)">比例訂金＋尾款</button>
+          <button class="ptab" onclick="setPay(1)">到貨驗收後付款</button>
+          <!-- 2026-09-24 Molly：「隔月指定日付款」併進「比例訂金＋尾款」（尾款可選隔 N 月 N 號）。
+               按鈕與 pp2 面板保留但隱藏——setPay 靠位置對應分頁，舊單存的 paymentType 2 載入時改走 Tab0。 -->
+          <button class="ptab" onclick="setPay(2)" style="display:none">隔月指定日付款</button>
+          <button class="ptab" onclick="setPay(3)">自訂</button>
+          <button class="ptab" onclick="setPay(4)">不顯示此欄位</button>
+        </div>
+        <div class="pay-panel on" id="pp0">
+          <div style="font-size:12px;color:var(--hint);margin-bottom:12px" title="訂金比例只套用在「酒款金額」（品項表小計）上；額外費用列裡的正數項目（如 SGS 檢驗費、GS1 條碼費）100% 併入訂金，負數項目（如運費折抵）從尾款扣除。營業稅按比例分攤，訂金＋尾款必等於總計。">訂金％只算酒款；額外費用正數併入訂金、負數扣尾款。</div>
+          <div class="fg fg3" style="margin-bottom:14px">
+            <div class="fl">
+              <label>訂金比例 <span class="opt">只算酒款</span></label>
+              <div style="display:flex;align-items:center;gap:7px">
+                <input class="fi" type="number" id="dep-pct" value="50" min="0" max="100" style="width:70px" oninput="calcPay()">
+                <span style="color:var(--hint);font-size:13px">%</span>
+              </div>
+            </div>
+            <div class="pc"><div class="pl">訂金金額<span id="dep-amt-tag"></span></div><div class="pv" id="dep-amt">$0</div><div id="dep-amt-net" style="display:none;font-size:11.5px;color:var(--hint);margin-top:2px"></div></div>
+            <div class="pc"><div class="pl">尾款金額<span id="dep-bal-tag"></span></div><div class="pv" id="dep-bal">$0</div><div id="dep-bal-net" style="display:none;font-size:11.5px;color:var(--hint);margin-top:2px"></div></div>
+          </div>
+          <!-- 2026-10-01 Molly：條款同時列出未稅／含稅金額（勾了才並列；條款寫法「$未稅 元（未稅）／$含稅 元（含稅）」） -->
+          <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-weight:400;font-size:12.5px;margin:-4px 0 14px;line-height:1.5"><input type="checkbox" id="dep-dual" style="width:auto;margin:3px 0 0" onchange="onDepDualChange()"> <span title="訂金、尾款都寫成「$未稅 元（未稅）／$含稅 元（含稅）」">條款同時列出未稅／含稅金額<span id="dep-dual-hint" style="color:#8A2F2C"></span></span></label>
+          <div class="fg fg3" style="margin-bottom:14px">
+            <div class="fl"><label>製造前幾日內付訂金</label><input class="fi" id="dep-days1" type="number" value="15" min="0" oninput="calcPay()"></div>
+            <div class="fl"><label>到貨後幾日內驗收</label><input class="fi" id="dep-days" type="number" value="3" min="0" oninput="calcPay()"></div>
+            <div class="fl"><label>尾款付款時間</label>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <select class="fi" id="dep-fmode" style="width:auto;flex:0 0 auto" onchange="depFModeSync();calcPay()">
+                  <option value="days">驗收後幾日內</option>
+                  <option value="month">隔幾月幾號</option>
+                </select>
+                <span id="dep-fm-days" style="display:flex;align-items:center;gap:6px"><input class="fi" id="dep-fdays" type="number" value="7" min="0" style="width:70px" oninput="calcPay()"><span style="color:var(--hint);font-size:13px">日內</span></span>
+                <span id="dep-fm-month" style="display:none;align-items:center;gap:6px"><span style="color:var(--hint);font-size:13px">隔</span><input class="fi" id="dep-fmon" type="number" value="1" min="1" style="width:58px" oninput="calcPay()"><span style="color:var(--hint);font-size:13px">月</span><input class="fi" id="dep-fday" type="number" value="10" min="1" max="31" style="width:62px" oninput="calcPay()"><span style="color:var(--hint);font-size:13px">號</span></span>
+              </div>
+            </div>
+          </div>
+          <div class="fl"><label>付款條件備註 <span class="opt">選填</span></label><input class="fi" id="dep-ded" placeholder="請輸入備註說明（選填）"></div>
+        </div>
+        <div class="pay-panel" id="pp1">
+          <div class="fg fg3">
+            <div class="fl"><label>到貨後幾日驗收</label><input class="fi" type="number" id="p1-vdays" placeholder="7" min="1"></div>
+            <div class="fl"><label>付款比例 <span class="opt">若需分期</span></label>
+              <div style="display:flex;align-items:center;gap:6px"><input class="fi" type="number" id="p1-pct" placeholder="100" min="1" max="100" style="width:70px"><span style="color:var(--hint);font-size:13px">%</span></div>
+            </div>
+          </div>
+          <div class="fl" style="margin-top:12px"><label>補充說明 <span class="opt">選填</span></label><input class="fi" id="p1-note" placeholder="如：需附驗收單"></div>
+        </div>
+        <div class="pay-panel" id="pp2">
+          <div class="fg fg3">
+            <div class="fl"><label>收貨後第幾個月</label>
+              <div style="display:flex;align-items:center;gap:6px"><input class="fi" type="number" id="p2-mon" placeholder="1" value="1" min="1"><span style="color:var(--hint);font-size:13px">月</span></div>
+            </div>
+            <div class="fl"><label>該月幾號付款</label>
+              <div style="display:flex;align-items:center;gap:6px"><input class="fi" type="number" id="p2-day" placeholder="15" min="1" max="31"><span style="color:var(--hint);font-size:13px">號</span></div>
+            </div>
+            <div class="fl"><label>預估付款日 <span class="opt">自動計算</span></label><input class="fi ro" id="p2-est" readonly placeholder="—"></div>
+          </div>
+        </div>
+        <div class="pay-panel" id="pp3">
+          <div class="fl"><label>自訂付款條件</label><textarea class="fta" id="p3-txt" placeholder="請輸入完整付款條款說明…"></textarea></div>
+          <!-- 2026-10-01：自訂條款裡的金額是手打的、不會跟著總計變；讀得出訂金＋尾款而且跟總計對不上時在這裡提醒（不擋存檔） -->
+          <div id="p3-warn" style="display:none;margin-top:8px;font-size:12.5px;line-height:1.6;color:#8A2F2C"></div>
+        </div>
+        <div class="pay-panel" id="pp4">
+          <div style="font-size:12px;color:var(--hint);font-style:italic;padding:6px 2px">已選擇不顯示，這張報價單列印/匯出時將完全不會出現「付款條件」這個區塊。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><i class="ti ti-photo"></i><span>附加圖片 <span style="font-weight:400;font-size:11px">(選填)</span></span></div>
+      <div class="cb">
+        <div class="uarea" id="ua">
+          <input type="file" accept="image/*" multiple onchange="handleImg(event)">
+          <i class="ti ti-cloud-upload"></i>
+          <div style="font-size:12.5px;color:var(--hint);margin-top:3px">點擊或拖曳上傳圖片</div>
+          <div style="font-size:11px;color:var(--bd);margin-top:2px">圖片將排列於報價單圖片區域</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;flex-wrap:wrap">
+          <span>圖片大小</span>
+          <select class="fi" id="f-imgsize" style="width:auto;padding:5px 9px" onchange="onImgSizeChange()"><option value="s">小（一排三張）</option><option value="m" selected>中（一排兩張）</option><option value="l">大（一排一張）</option></select>
+          <span style="font-size:11px;color:var(--hint)">每張圖也可以在下方縮圖個別選大小</span>
+        </div>
+        <div class="uprev" id="uprev"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:32px">
+      <div class="ch"><i class="ti ti-notes"></i><span>備註欄 <span style="font-weight:400;font-size:11px">(選填)</span></span></div>
+      <div class="cb">
+        <div class="fl" style="margin-bottom:16px">
+          <label>自由備註</label>
+          <textarea class="fta" id="f-note" placeholder="可輸入特殊條件、補充說明等…"></textarea>
+        </div>
+        <div style="font-size:10.5px;color:var(--hint);font-weight:600;letter-spacing:.4px;margin-bottom:8px">固定條款（自動附上）</div>
+        <ul class="rem-ul">
+          <li>雙方確認此報價單內容無誤並於雙方各執一份，以維雙方權利</li>
+          <li>匯款資訊：陽信銀行中興分行 (108)，帳號 02142-00230-91，戶名：凱文南坡萬實業社</li>
+          <li>匯款完成後，敬請提供轉帳截圖或帳號後五碼，以便核對入帳</li>
+        </ul>
+      </div>
+    </div>
+
+  </div>
+  <div class="page" id="page-custom">
+
+    <div class="card">
+      <div class="ch"><i class="ti ti-building-store"></i><span>公司報價檔</span><span class="ch-opt">選公司帶入客戶資料，可從價目帶入品項；帶入後照樣自由編輯</span></div>
+      <div class="cb"><div class="fg fg2">
+        <div class="fl"><label>選擇公司</label><select class="fi" id="qfc-company" onchange="onSelectCompanyCustom()"><option value="">不指定（自由輸入）</option></select></div>
+        <div class="fl" id="qfc-row" style="display:none"><label>從價目帶入品項</label>
+          <div style="display:flex;gap:8px"><select class="fi" id="qfc-product" style="flex:1" onchange="showProdInfo('qfc-product','qfc-prodinfo')"></select>
+          <button class="btn btn-gold" style="white-space:nowrap" onclick="quickAddProductCustom()">帶入</button></div>
+          <div id="qfc-prodinfo" class="prodinfo"></div></div>
+      </div></div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><i class="ti ti-cloud-download"></i><span>我的自訂單（後台備份）</span><span class="ch-opt">儲存到後台的自訂單可在這裡載入編輯或複製成新單</span>
+        <button class="rec-act-btn" onclick="loadMyCustomQuotes()">載入列表</button></div>
+      <div class="cb"><div id="cq-list"><div class="rec-empty" style="padding:8px;font-size:12px;color:#A8A69C">按「載入列表」查看已備份的自訂單</div></div></div>
+    </div>
+
+    <div class="pills">
+      <div class="pill"><i class="ti ti-hash" style="font-size:12px"></i>單號：<strong id="c-pl-no">—</strong></div>
+      <div class="pill"><i class="ti ti-calendar" style="font-size:12px"></i>報價日：<strong id="c-pl-dt">—</strong></div>
+      <div class="pill"><i class="ti ti-calendar-event" style="font-size:12px"></i>有效至：<strong id="c-pl-ex">—</strong></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="ch"><i class="ti ti-file-description"></i><span>自訂報價單資訊</span><span class="ch-opt">完全自由填寫・不進資料庫・不動後端</span></div>
+      <div class="cb">
+        <div class="fg fg4">
+          <div class="fl"><label>單號</label><input class="fi" id="c-no" placeholder="例：20260708-01" oninput="syncCustomPills()"></div>
+          <div class="fl"><label>報價日</label><input class="fi" type="date" id="c-dt" oninput="syncCustomPills()"></div>
+          <div class="fl"><label>有效至</label><input class="fi" type="date" id="c-ex" oninput="syncCustomPills()"></div>
+          <div class="fl"><label>案名標籤 <span class="opt">選填</span></label><input class="fi" id="c-tag" placeholder="例：活動酒水 · KKBar"></div>
+        </div>
+        <div class="fg fg4" style="margin-top:14px">
+          <div class="fl"><label>客戶名稱 <span style="color:#C0453F">*</span></label><input class="fi" id="c-cli" placeholder="必填，請輸入客戶名稱"></div>
+          <div class="fl"><label>聯絡人 <span class="opt">選填</span></label><input class="fi" id="c-con" placeholder="請輸入聯絡人姓名"></div>
+          <div class="fl"><label>計價方式</label>
+            <select class="fi" id="c-taxmode" onchange="calcCustom()">
+              <option value="inc">含稅價（內含稅額）</option>
+              <option value="exc">未稅價（外加稅額）</option>
+            </select>
+          </div>
+          <div class="fl"><label>稅率 (%)</label><input class="fi" type="number" id="c-taxrate" value="5" min="0" max="50" oninput="calcCustom()"></div>
+        </div>
+        <div class="fg fg2" style="margin-top:14px">
+          <div class="fl"><label>客戶統編 <span class="opt">選填</span></label><input class="fi" id="c-tax" placeholder="請輸入統一編號"></div>
+          <div class="fl"><label>發票抬頭 <span class="opt">選填，開發票用的正式公司名</span></label><input class="fi" id="c-inv" placeholder="與客戶名稱不同時填寫"></div>
+          <div class="fl"><label>聯絡電話 <span class="opt">選填</span></label><input class="fi" id="c-ph" placeholder="請輸入聯絡電話"></div>
+          <div class="fl" style="grid-column:span 2"><label>聯絡地址（發票／帳單地址） <span class="opt">選填</span></label><input class="fi" id="c-ad" placeholder="請輸入聯絡地址"></div>
+        </div>
+        <div style="margin-top:14px">
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--sub);cursor:pointer">
+            <input type="checkbox" id="c-shipsame" checked onchange="toggleShipSame('c')" style="width:15px;height:15px">
+            出貨地址與上方聯絡地址相同
+          </label>
+          <div id="c-ship-group" style="display:none;margin-top:10px">
+            <div class="fg fg2">
+              <div class="fl"><label>出貨收件人 <span class="opt">選填</span></label><input class="fi" id="c-shipcon" placeholder="請輸入收件人姓名"></div>
+              <div class="fl"><label>收件人電話 <span class="opt">選填</span></label><input class="fi" id="c-shipph" placeholder="請輸入收件人電話"></div>
+              <div class="fl" style="grid-column:span 2"><label>出貨地址 <span class="opt">選填</span></label><input class="fi" id="c-shipad" placeholder="請輸入實際出貨地址"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px" id="c-order-card">
+      <div class="ch"><i class="ti ti-truck-delivery"></i><span>訂單設定</span><span class="ch-opt">純報價・預計出貨日・改版取代舊單・訂單追蹤進度</span></div>
+      <div class="cb">
+        <div class="fg fg3">
+          <div class="fl"><label>預計出貨日 <span class="opt">選填</span></label><input class="fi" type="date" id="c-shipdate" oninput="FORM_DIRTY=true">
+            <label class="qf-chk"><input type="checkbox" id="c-shipdate-show" checked onchange="FORM_DIRTY=true"> 印在報價單上</label></div>
+        </div>
+        <div style="margin-top:16px;padding:10px 12px;background:#FAF9F5;border:1px dashed var(--bd);border-radius:8px">
+          <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-weight:600;font-size:13px;line-height:1.5"><input type="checkbox" id="c-quoteonly" style="width:auto;margin:3px 0 0" onchange="onCxQuoteOnlyChange()"> <span title="只是報價、還不是訂單：不會出現在「訂單追蹤」與月報表，也不建行事曆出貨提醒。成交時，開啟這張單把勾取消再存檔，就會變回正式單">純報價單<span style="color:var(--hint);font-weight:400">（還不是訂單，不進訂單追蹤；成交時取消勾選再存檔）</span></span></label>
+        </div>
+        <div id="c-replace-block" data-owner-only style="margin-top:10px;padding:10px 12px;background:#FAF9F5;border:1px dashed var(--bd);border-radius:8px">
+          <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-weight:600;font-size:13px;line-height:1.5"><input type="checkbox" id="c-replace" style="width:auto;margin:3px 0 0" onchange="cxReplaceChange(true)"> <span title="同一筆生意重開一張時勾：舊單作廢，訂單追蹤的收款／出貨日／進度、廠務連結都搬到這張，不會變成兩筆訂單。存檔後會先列出要搬什麼給妳確認。舊單是自訂單的話會從自訂單清單移除（內容留在異動紀錄）">這張是改版：存檔後取代舊單<span style="color:var(--hint);font-weight:400">（舊單作廢，進度與廠務連結搬到這張；舊單可以是標準單或自訂單）</span></span></label>
+          <div id="c-replace-row" style="display:none;margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
+            <label for="c-replace-no" style="font-size:12px;font-weight:600">舊單單號</label>
+            <input class="fi" id="c-replace-no" list="c-replace-list" placeholder="例：20261027-01" style="max-width:170px" oninput="cxReplaceChange(false)" autocomplete="off">
+            <datalist id="c-replace-list"></datalist>
+            <span id="c-replace-info" style="font-size:12px;color:var(--hint)"></span>
+          </div>
+        </div>
+        <div id="c-ordprog-block" style="margin-top:16px">
+          <div class="sub-label">訂單追蹤進度 <span class="ln"></span> <span style="font-style:italic;color:var(--bd);font-weight:400">選填，存檔時一起建立</span></div>
+          <div class="fg fg2">
+            <div class="fl"><label>訂金日期 <span class="opt">選填，已收訂金才填</span></label><input class="fi" type="date" id="c-ord-depdate"></div>
+            <div class="fl"><label>客戶批號 <span class="opt">選填</span></label><input class="fi" id="c-ord-lot" placeholder="客戶自己的批號／貨號"></div>
+          </div>
+          <div class="fl" style="margin-top:8px"><label>訂單備註 <span class="opt">選填</span></label><input class="fi" id="c-ord-note" placeholder="給「訂單追蹤」看的補充說明"></div>
+          <div style="font-size:11.5px;color:var(--hint);margin-top:4px">三格都留空（也沒填預計出貨日）就不會建立進度；只在新增自訂單時顯示。自訂單存檔後一定會出現在「訂單追蹤」（勾純報價除外）。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="ch"><i class="ti ti-table"></i><span>品項表格</span><span class="ch-opt">欄位標題可自行修改・支援手動小計 / 免費劃線 / 備註</span></div>
+      <div class="cb">
+        <div class="tbl-scroll">
+          <div class="fg c-hdr-row" style="grid-template-columns:2fr 70px 70px 90px 90px 26px;margin-bottom:10px">
+            <input class="fi" id="c-h-name" value="項目" style="font-weight:600">
+            <input class="fi" id="c-h-qty" value="數量" style="font-weight:600;text-align:center">
+            <input class="fi" id="c-h-unit" value="單位" style="font-weight:600;text-align:center">
+            <input class="fi" id="c-h-price" value="單價" style="font-weight:600;text-align:right">
+            <input class="fi" id="c-h-sub" value="小計" style="font-weight:600;text-align:right">
+            <div></div>
+          </div>
+          <div id="c-rows"></div>
+        </div>
+        <button class="btn btn-g" style="margin-top:10px" onclick="addCustomRow()"><i class="ti ti-plus"></i>新增項目</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="ch"><i class="ti ti-receipt"></i><span>額外費用</span><span class="ch-opt">選填・檢驗費、條碼費等；折抵填負數・一併計稅</span></div>
+      <div class="cb">
+        <div id="c-ext-rows"></div>
+        <button class="btn btn-g" onclick="addCxExt()"><i class="ti ti-plus"></i>新增額外費用</button>
+        <div style="font-size:11.5px;color:var(--hint);margin-top:6px">會印在品項表最後、併入合計計稅；付款條件的訂金比例只算上面的品項，正數費用 100% 併入訂金，負數折抵從尾款扣。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><i class="ti ti-calculator"></i><span>金額試算</span></div>
+      <div class="cb">
+        <div style="display:flex;justify-content:flex-end;gap:28px;font-size:13px;color:var(--sub)">
+          <div>合計（未稅）：<strong id="c-t-sub" style="color:var(--ink)">$0</strong></div>
+          <div>營業稅：<strong id="c-t-tax" style="color:var(--ink)">$0</strong></div>
+          <div>總計：<strong id="c-t-tot" style="color:var(--gold);font-size:16px">$0</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="ch"><i class="ti ti-cash"></i><span>付款條件</span><span class="ch-opt">印在報價單條款裡；訂單追蹤會讀這裡的訂金／尾款金額</span></div>
+      <div class="cb">
+        <div class="fg fg3" style="margin-bottom:12px">
+          <div class="fl"><label>付款方式</label>
+            <select class="fi" id="cx-pay-mode" onchange="cxPayTouch();cxPayModeSync()">
+              <option value="ratio">比例訂金＋尾款</option>
+              <option value="text">自訂文字</option>
+              <option value="hide">不顯示此欄位</option>
+            </select></div>
+        </div>
+        <div id="cx-pay-ratio">
+          <div class="fg fg3" style="margin-bottom:14px">
+            <div class="fl"><label>訂金比例 <span class="opt">只算品項金額</span></label>
+              <div style="display:flex;align-items:center;gap:7px"><input class="fi" type="number" id="cx-pct" value="50" min="0" max="100" style="width:70px" oninput="cxPayTouch()"><span style="color:var(--hint);font-size:13px">%</span></div></div>
+            <div class="pc"><div class="pl">訂金金額</div><div class="pv" id="cx-dep-amt">$0</div></div>
+            <div class="pc"><div class="pl">尾款金額</div><div class="pv" id="cx-bal-amt">$0</div></div>
+          </div>
+          <div class="fg fg3" style="margin-bottom:14px">
+            <div class="fl"><label>製造前幾日內付訂金</label><input class="fi" id="cx-d1" type="number" value="15" min="0" oninput="cxPayTouch()"></div>
+            <div class="fl"><label>到貨後幾日內驗收</label><input class="fi" id="cx-vd" type="number" value="3" min="0" oninput="cxPayTouch()"></div>
+            <div class="fl"><label>驗收後幾日內付尾款</label><input class="fi" id="cx-fd" type="number" value="7" min="0" oninput="cxPayTouch()"></div>
+          </div>
+          <div class="fl"><label>付款條件備註 <span class="opt">選填</span></label><input class="fi" id="cx-pnote" placeholder="請輸入備註說明（選填）" oninput="cxPayTouch()"></div>
+        </div>
+        <div id="cx-pay-text" style="display:none"><div class="fl"><label>條款文字</label><textarea class="fi" id="cx-pay-txt" rows="3" placeholder="例：簽約後付 30% 訂金，其餘出貨前結清" oninput="cxPayTouch()"></textarea></div>
+          <div style="font-size:11.5px;color:var(--hint);margin-top:4px">自訂文字讀不出金額，訂單追蹤的訂金／尾款需自行填寫。</div></div>
+      </div>
+    </div>
+
+
+  </div>
+</div>
+<div class="v2ov" id="cl-overlay">
+  <div class="v2box" style="max-width:660px">
+    <div class="v2h"><span id="cl-title">修改紀錄</span><button class="v2x" onclick="closeChangeLog()">✕</button></div>
+    <div id="cl-body" style="max-height:62vh;overflow-y:auto"></div>
+  </div>
+</div>
+<div class="pov" id="pov">
+  <div class="pdoc">
+    <div class="phead">
+      <span>報價單預覽</span>
+      <div class="phbtns">
+        <button class="btn btn-g" id="pv-btn-edit" style="display:none;font-size:12px;padding:6px 13px;color:#fff;border-color:rgba(255,255,255,.45)" onclick="pvEditThis()"><i class="ti ti-pencil"></i>編輯這張</button>
+        <button class="btn btn-gold" style="font-size:12px;padding:6px 13px" onclick="previewExportPDF()"><i class="ti ti-file-type-pdf"></i>列印 / PDF</button>
+        <button class="btn btn-g" id="pv-btn-secondary" style="font-size:12px;padding:6px 13px;color:rgba(255,255,255,.7);border-color:rgba(255,255,255,.2)" onclick="previewSecondaryAction()"><i class="ti ti-file-text"></i>下載 Word</button>
+        <button style="background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;font-size:20px;line-height:1;margin-left:4px" onclick="closePreview()">✕</button>
+      </div>
+    </div>
+    <div id="pcon"></div>
+  </div>
+</div>
+<div id="qe-cs" style="display:none">
+<!-- 階段 5 E：寄售帳（照報價系統「寄售」頁） -->
+<div class="page" id="page-consign">
+    <div class="rec-wrap">
+      <div class="card"><div class="cb">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div class="fl" style="flex:1;min-width:200px"><label>寄售客戶</label>
+            <select class="fi" id="cs-customer" onchange="onSelectConsignCustomer()"><option value="">載入中…</option></select></div>
+          <button class="btn btn-gold" onclick="openConsignCustomerEdit('')"><i class="ti ti-plus"></i>新增客戶</button>
+          <button class="btn btn-dk" id="cs-editbtn" style="display:none" onclick="openConsignCustomerEdit(CS_CUR)"><i class="ti ti-settings"></i>客戶設定</button>
+          <button class="btn btn-dk" id="cs-fxsync-btn" onclick="csFxSyncNow(this)" title="把廠務 APP「經銷商寄售」的進貨／售出／退貨抓進來（打開這頁時也會自動抓）"><i class="ti ti-refresh"></i>同步廠務</button>
+        </div>
+        <div id="cs-cusinfo" class="prodinfo"></div>
+        <!-- 2026-09-23 寄售以廠務為主：同步狀態＋沒對到的提醒 -->
+        <div id="cs-fxstatus" style="font-size:11.5px;color:var(--hint);margin-top:6px;line-height:1.6"></div>
+      </div></div>
+
+      <div id="cs-detail" style="display:none">
+        <div class="card"><div class="cb">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+            <div style="display:flex;gap:22px;flex-wrap:wrap">
+              <div><div style="font-size:11px;color:var(--hint)">在客戶端總庫存</div><strong id="cs-totstock" style="font-size:20px;color:var(--ink)">0 瓶</strong></div>
+            </div>
+            <button class="btn btn-gold" onclick="openConsignMove()"><i class="ti ti-plus"></i>登記異動</button>
+          </div>
+          <div style="font-size:11px;color:var(--hint);margin-top:8px">登記類型：鋪貨/補貨（進客戶端）、銷售（客戶賣出）、退貨（退回我方）、盤點調整。已連結廠務的客戶，進貨／售出／退貨由廠務自動同步進來（標「廠務」）。</div>
+        </div></div>
+
+        <!-- 2026-11-26 廠務還沒出貨的寄售鋪貨單：出貨前先開驗收單（沒有待出貨就整張卡不顯示） -->
+        <div class="card" id="cs-fxpending-card" style="display:none">
+          <div class="ch"><i class="ti ti-truck-delivery"></i><span>廠務待出貨</span><span class="ch-opt">廠務還沒出貨的鋪貨單：出貨後才進庫存，可以先開隨貨的驗收單</span></div>
+          <div class="tbl-scroll">
+            <table class="rec-table mcard">
+              <thead><tr><th style="white-space:nowrap">預計出貨</th><th>廠務單號</th><th>門市</th><th>品項（還沒出的）</th><th style="text-align:right;white-space:nowrap">瓶數</th><th>操作</th></tr></thead>
+              <tbody id="cs-fxpending-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="ch"><i class="ti ti-packages"></i><span>目前庫存</span><span class="ch-opt">實體庫存＝進−銷−退±盤點</span></div>
+          <div class="tbl-scroll">
+            <table class="rec-table mcard">
+              <thead><tr><th>公版酒</th><th style="text-align:center">容量</th><th style="text-align:right">實體庫存</th></tr></thead>
+              <tbody id="cs-inv-body"><tr><td colspan="3" class="rec-empty">請先選擇客戶</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="ch"><i class="ti ti-calendar-dollar"></i><span>月結單</span><span class="ch-opt">帳期為自然月；金額＝當月銷售數量 × 折後單價（含稅）</span></div>
+          <div class="cb">
+            <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+              <div class="fl"><label>結算月份</label><input class="fi" type="month" id="cs-month" style="width:180px" onchange="csClearMonthly()"></div>
+              <button class="btn btn-dk" onclick="loadConsignMonthly()"><i class="ti ti-report"></i>產生月結</button>
+              <button class="btn btn-gold" onclick="exportConsignMonthly()"><i class="ti ti-download"></i>匯出月結單 PDF</button>
+              <button class="btn btn-gold" onclick="consignMonthlyToQuote()"><i class="ti ti-file-invoice"></i>轉為報價單</button>
+            </div>
+            <div id="cs-monthly" style="margin-top:12px"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="ch"><i class="ti ti-list-details"></i><span>進出貨明細</span></div>
+          <div class="tbl-scroll">
+            <table class="rec-table mcard">
+              <thead><tr><th>日期</th><th>類型</th><th>公版酒</th><th style="text-align:right">數量</th><th style="text-align:right">折後單價</th><th>備註</th><th>操作</th></tr></thead>
+              <tbody id="cs-ledger-body"><tr><td colspan="7" class="rec-empty">請先選擇客戶</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+<div class="v2ov" id="cs-cus-overlay">
+  <div class="v2box" style="max-width:560px">
+    <div class="v2h"><span id="cs-cus-title">新增寄售客戶</span><button class="v2x" onclick="closeConsignCustomerEdit()">✕</button></div>
+    <div class="fgm2">
+      <div class="fl"><label>客戶代碼 <span class="opt">英數，建立後不改</span></label><input class="fi" id="cs-f-id" placeholder="如 CS001"></div>
+      <div class="fl"><label>客戶名稱</label><input class="fi" id="cs-f-name" placeholder="客戶顯示名稱"></div>
+      <div class="fl"><label>預設折數 <span class="opt">0–1，標準 0.75</span></label><input class="fi" type="number" step="0.01" min="0" max="1" id="cs-f-disc" placeholder="0.75"></div>
+      <div class="fl"><label>每月請款日 <span class="opt">1–31</span></label><input class="fi" type="number" min="1" max="31" id="cs-f-bill" placeholder="5"></div>
+      <div class="fl"><label>聯絡人 <span class="opt">選填</span></label><input class="fi" id="cs-f-contact"></div>
+      <div class="fl"><label>電話 <span class="opt">選填</span></label><input class="fi" id="cs-f-phone"></div>
+      <div class="fl" style="grid-column:span 2"><label>鋪貨/出貨地址 <span class="opt">選填</span></label><input class="fi" id="cs-f-addr"></div>
+      <div class="fl" style="grid-column:span 2"><label>備註 <span class="opt">選填</span></label><input class="fi" id="cs-f-note"></div>
+      <div class="fl"><label>狀態</label><select class="fi" id="cs-f-active"><option value="Y">啟用中</option><option value="N">已終止/停用</option></select></div>
+      <div class="fl"><label>價格基準 <span class="opt">售出單價＝牌價×折數</span></label><select class="fi" id="cs-f-pricebasis"><option value="">新價（主檔現行牌價，均一價）</option><option value="old">舊價客戶（第一批客戶，依酒精濃度分價）</option></select>
+        <!-- 2026-11-26 Molly：記下寄售客戶價格有兩種的原因 -->
+        <div style="font-size:11px;color:var(--hint);margin-top:3px">為什麼有兩種價：第一批合作的客戶，酒款價格依酒精濃度有分；後來才改成均一價（100ml 250）。</div></div>
+      <div class="fl" style="grid-column:span 2"><label>對應廠務經銷商 <span class="opt">連結後，廠務的進貨／售出／退貨會自動同步到這位客戶的寄售帳</span></label>
+        <div id="cs-f-fxdealer" style="display:flex;flex-wrap:wrap;align-items:center;min-height:34px;padding:4px 8px;border:1px solid var(--bd);border-radius:8px;background:var(--card,#fff)"><span style="color:var(--hint);font-size:12px">（載入中…）</span></div>
+        <div id="cs-f-fxdealer-hint" style="font-size:11px;color:var(--hint);margin-top:3px"></div></div>
+    </div>
+    <div id="cs-exc-wrap" style="margin-top:14px;display:none">
+      <div class="sub-label">品項例外折數 <span class="ln"></span> <span style="font-style:italic;color:var(--bd);font-weight:400">選填，少數品項與預設折不同時才設</span></div>
+      <div id="cs-exc-list" style="margin:6px 0"></div>
+      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <div class="fl" style="flex:1;min-width:180px"><label>公版酒</label><select class="fi" id="cs-exc-sku"></select></div>
+        <div class="fl" style="width:110px"><label>折數(0–1)</label><input class="fi" type="number" step="0.01" min="0" max="1" id="cs-exc-disc" placeholder="0.7"></div>
+        <button class="btn btn-dk" onclick="addConsignException()">加入例外</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn btn-gold" id="cs-cus-save" onclick="saveConsignCustomerForm()">儲存</button>
+      <button class="btn" style="border:1px solid #D9D6CC;background:#fff;color:#6B6B63" onclick="closeConsignCustomerEdit()">取消</button>
+    </div>
+  </div>
+</div>
+<div class="v2ov" id="cs-move-overlay">
+  <div class="v2box" style="max-width:560px">
+    <div class="v2h"><span>登記寄售異動</span><button class="v2x" onclick="closeConsignMove()">✕</button></div>
+    <div id="cs-m-fxbanner" style="display:none;background:#FBF8F1;border:1px solid #E8D9B5;border-radius:8px;padding:8px 10px;font-size:12px;color:#7A5A1E;line-height:1.6;margin-bottom:8px"></div>
+    <div class="fl"><label>類型</label><select class="fi" id="cs-m-type" onchange="onConsignMoveType()">
+      <option value="in">鋪貨 / 補貨（進客戶端）</option>
+      <option value="out">銷售（客戶賣出）</option>
+      <option value="return">退貨（退回我方）</option>
+      <option value="adjust">盤點調整</option>
+    </select></div>
+    <div class="fl" style="margin-top:8px"><label>日期</label><input class="fi" type="date" id="cs-m-date"></div>
+    <!-- 單款登記（鋪貨/補貨以外的類型用這組） -->
+    <div id="cs-m-single-wrap">
+      <div class="fl" style="margin-top:8px"><label>公版酒</label><select class="fi" id="cs-m-sku"></select></div>
+      <div class="fl" style="margin-top:8px"><label>數量 <span class="opt" id="cs-m-qtyhint"></span></label><input class="fi" type="number" id="cs-m-qty" placeholder="數量"></div>
+      <div class="fl" style="margin-top:8px"><label>折後單價 <span class="opt">選填，留空由系統依折數自動算（僅銷售用）</span></label><input class="fi" type="number" id="cs-m-price" placeholder="留空自動"></div>
+    </div>
+    <!-- 多款鋪貨（type=in 時顯示，一次可登記好幾款酒） -->
+    <div id="cs-m-multi-wrap" style="display:none">
+      <div class="fl" style="margin-top:8px"><label>鋪貨酒款 <span class="opt">可新增多款，一次登記</span></label></div>
+      <div id="cs-m-items-body"></div>
+      <button type="button" class="btn" style="border:1px solid #D9D6CC;background:#fff;color:#6B6B63;font-size:12px;padding:6px 12px;margin-top:4px" onclick="csAddMoveRow()">＋ 新增酒款</button>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12.5px;color:var(--fg);cursor:pointer">
+        <input type="checkbox" id="cs-m-genvf" checked> 同時產生「出貨驗收單」（簡化版，含掃碼回報客訴 QR）
+      </label>
+      <div id="cs-m-genvf-hint" style="display:none;font-size:11px;color:#7A5A1E;margin-top:2px">有勾試飲瓶時，驗收單是唯一能查到「送了幾支、什麼時候送」的地方，已自動勾選並鎖定。</div>
+      <div class="fl" style="margin-top:8px"><label>經手人 <span class="opt">選填，會印在驗收單上</span></label><input class="fi" id="cs-m-handler" placeholder="選填"></div>
+    </div>
+    <div class="fl" style="margin-top:8px"><label>備註 <span class="opt">選填</span></label><input class="fi" id="cs-m-note"></div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn btn-gold" id="cs-mv-save" onclick="saveConsignMove()">儲存</button>
+      <button class="btn" style="border:1px solid #D9D6CC;background:#fff;color:#6B6B63" onclick="closeConsignMove()">取消</button>
+    </div>
+  </div>
+</div>
+<div id="qe-vm" style="display:none">
+<!-- 階段 5 D：驗收管理（照報價系統「驗收管理」頁） -->
+  <div class="page" id="page-verify">
+    <div class="rec-wrap">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+        <div id="vm-filters" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+        <div style="display:flex;gap:8px">
+          <button class="rec-act-btn" onclick="loadVerifyMgmt(true)"><i class="ti ti-refresh"></i> 重新整理</button>
+          <button class="rec-act-btn" onclick="openMultiShip()">📦 合併出貨單</button>
+          <button class="btn btn-gold" onclick="openVmManual()"><i class="ti ti-plus"></i>登記客訴／回報</button>
+          <!-- 2026-09-01 複檢 #20：這一頁沒有「開新驗收單」的入口，只能繞去別頁找。先給明確指路。 -->
+          <span style="font-size:11.5px;color:var(--hint);align-self:center">要開新的驗收單：在廠務「訂單」登記出貨後，按那一筆出貨的「🧾 驗收單」。</span>
+        </div>
+      </div>
+      <div id="vm-body"></div>
+    </div>
+  </div>
+
+<div class="v2ov" id="vmp-overlay">
+  <div class="v2box" style="max-width:520px">
+    <div class="v2h"><span id="vmp-title">處理客戶回報</span><button class="v2x" onclick="closeVmProc()">✕</button></div>
+    <div id="vmp-info" style="font-size:12px;color:var(--sub);background:var(--gold-pale);border-radius:8px;padding:10px 12px;margin-bottom:12px;line-height:1.6"></div>
+    <div class="fgm2">
+      <div class="fl"><label>處理狀態</label><select class="fi" id="vmp-status">
+        <option value="待處理">待處理</option><option value="退費">退費</option><option value="補發">補發</option><option value="結案">結案（無需處理）</option></select></div>
+      <div class="fl"><label>金額（退費／補發，選填）</label><input class="fi" type="number" id="vmp-amount" placeholder="例 1200"></div>
+      <div class="fl"><label>結案日</label><input class="fi" type="date" id="vmp-closed_date"></div>
+      <div></div>
+      <div class="fl" style="grid-column:1/-1"><label>處理說明／內部備註</label><textarea class="fi" id="vmp-handle_note" rows="3" style="resize:vertical" placeholder="例：已寄補發 6 瓶，宅配單號…"></textarea></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px">
+      <button class="btn btn-gold" id="vmp-save" onclick="saveVmProc()">儲存處理</button>
+      <button class="btn" style="border:1px solid #D9D6CC;background:#fff;color:#6B6B63" onclick="closeVmProc()">取消</button>
+    </div>
+  </div>
+</div>
+<div class="v2ov" id="vmm-overlay">
+  <div class="v2box" style="max-width:520px">
+    <div class="v2h"><span>登記客訴／回報（手動）</span><button class="v2x" onclick="closeVmManual()">✕</button></div>
+    <div style="font-size:12px;color:var(--sub);margin-bottom:12px;line-height:1.6">客戶用 LINE／電話反映、沒走掃碼時，在這裡手動補一筆進系統，方便一起追蹤處理。</div>
+    <div class="fgm2">
+      <div class="fl"><label>訂單單號</label><input class="fi" id="vmm-no" list="vmm-nolist" placeholder="輸入或選單號"><datalist id="vmm-nolist"></datalist></div>
+      <div class="fl"><label>客戶</label><input class="fi" id="vmm-client" placeholder="客戶名稱"></div>
+      <div class="fl"><label>回報類型</label><select class="fi" id="vmm-type"><option value="回報問題">回報問題</option><option value="驗收無誤">驗收無誤</option><option value="其他">其他</option></select></div>
+      <div class="fl"><label>品項（選填）</label><input class="fi" id="vmm-item" placeholder="例 蜂蜜醋 500ml"></div>
+      <div class="fl" style="grid-column:1/-1"><label>問題說明</label><textarea class="fi" id="vmm-desc" rows="3" style="resize:vertical" placeholder="客戶反映的內容"></textarea></div>
+      <div class="fl"><label>回報人／來源（選填）</label><input class="fi" id="vmm-reporter" placeholder="例 LINE・王小姐"></div>
+      <div></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px">
+      <button class="btn btn-gold" id="vmm-save" onclick="saveVmManual()">登記</button>
+      <button class="btn" style="border:1px solid #D9D6CC;background:#fff;color:#6B6B63" onclick="closeVmManual()">取消</button>
+    </div>
+  </div>
+</div>
+</div>
+<script src="qs/00_utils.js?v=20261212j"></script>
+<script src="qs/01_quote_form.js?v=20261212j"></script>
+<script src="qs/01b_quote_preview.js?v=20261212j"></script>
+<script src="qs/02_core_api.js?v=20261212j"></script>
+<script src="qs/03_quote_custom.js?v=20261212j"></script>
+<script src="qs/04_company.js?v=20261212j"></script>
+<script src="qs/06b_custom_save.js?v=20261212j"></script>
+<script src="qs/08_ownbrand.js?v=20261212j"></script>
+<script src="qs/11_customers.js?v=20261212j"></script>
+<script src="qs/15_pricesheet.js?v=20261212j"></script>
+<script src="qs/17_quote_ux.js?v=20261212j"></script>
+<script src="qs/18_custom_ext.js?v=20261212j"></script>
+<script src="qs/12_storage.js?v=20261212j"></script>
+<script src="qs/09_verify_form.js?v=20261212j"></script>
+<script src="qs/16_multi_ship.js?v=20261212j"></script>
+<script src="qs/06a_verify_mgmt.js?v=20261212j"></script>
+<script src="qe_shell.js?v=20261212j"></script>
+</body>
+</html>
