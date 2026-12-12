@@ -346,7 +346,7 @@ let QE_ROLE = '';
    畫面、計算、PDF 都是原本報價系統的程式；QR 改連廠務的客戶回報頁（09_verify_form verifyQrUrl） */
 const QE_P0 = new URLSearchParams(location.search);
 const QE_VIEW = QE_P0.get('view') === 'verify' ? 'verify' : (QE_P0.get('vfo') ? 'ship' : '');
-var ORDERS_CACHE = null;   // 驗收管理用的「單號 → 客戶」（原本報價系統的訂單追蹤；廠務改讀報價單清單）
+// ORDERS_CACHE（04_company.js 宣告）：驗收管理用的「單號 → 客戶」，原本是報價系統的訂單追蹤，廠務改讀報價單清單（loadOrders）
 async function loadOrders(force) {
   if (ORDERS_CACHE && !force) return ORDERS_CACHE;
   const d = await readCall({ action: 'getQuotes', token: AUTH_TOKEN, filters: {} }, !!force);
