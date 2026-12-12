@@ -247,7 +247,7 @@ function qeChips() {
       const extra = [p.label_fee !== '' && p.label_fee != null && Number(p.label_fee) ? '前標 ' + p.label_fee : '', p.logo_fee !== '' && p.logo_fee != null && Number(p.logo_fee) ? '印刷 +' + p.logo_fee : ''].filter(Boolean).join('・');
       return `<button type="button" class="qe-chip" data-pid="${escAttr(p.product_id)}"><b>${escHtml(p.name)}</b> <span>${escHtml(String(p.spec || ''))}ml・$${escHtml(String(p.unit_price))}${extra ? '・' + escHtml(extra) : ''}</span></button>`;
     }).join('') : (cid ? '' : '<div class="qe-chiph">先在上面選客戶，就會列出他的價目</div>');
-  } else if (QE_KIND === 'ownbrand') {
+  } else if (QE_KIND === 'ownbrand' && qType !== 'consign') {   // 寄售月結單：品項由月結帶入，不列公版酒膠囊
     const ps = (typeof OWNBRAND_PRODUCTS !== 'undefined' && OWNBRAND_PRODUCTS) || [];
     box.innerHTML = ps.length ? '<div class="qe-chiph">點公版酒帶入（折數依量價級距自動算）</div>' + ps.map(p =>
       `<button type="button" class="qe-chip" data-sku="${escAttr(p.sku_id)}"><b>${escHtml(p.name)}</b> <span>${escHtml(p.volume)}・$${escHtml(String(p.list_price))}</span></button>`).join('') : '';
@@ -411,14 +411,16 @@ async function qeConsignBoot() {
   // 開頁自動同步廠務寄售帳；有新進帳才重讀
   try {
     const r = await apiCall({ action: 'factoryConsignSync', token: AUTH_TOKEN });
-    if (r && r.ok && ((r.inserted || []).length || (r.linked || []).length)) { toast('已從廠務同步 ' + ((r.inserted || []).length + (r.linked || []).length) + ' 筆寄售進出', 'ok'); await initConsignPage(true).catch(() => {}); if (typeof onSelectConsignCustomer === 'function' && CS_CUR) onSelectConsignCustomer(); }
-    else if (typeof csFxRenderStatus === 'function') { await csFxLoad(true).catch(() => {}); csFxRenderStatus(); }
+    if (r && r.ok && ((r.inserted || []).length || (r.linked || []).length)) toast('已從廠務同步 ' + ((r.inserted || []).length + (r.linked || []).length) + ' 筆寄售進出', 'ok');
+    // 同步是寫入動作，會清掉讀取快取（含公版酒清單）→ 一律重讀一次，明細才認得酒名
+    await initConsignPage(true).catch(() => {});
+    if (typeof onSelectConsignCustomer === 'function' && typeof CS_CUR !== 'undefined' && CS_CUR) onSelectConsignCustomer();
   } catch (e) {}
   const _toQ = consignMonthlyToQuote;
   consignMonthlyToQuote = function () {
     const n = $q('f-note'); const before = n ? n.value : '';
     _toQ();
-    if (qType === 'consign' && n && n.value !== before && /^寄售月結/.test(n.value)) { QE_KIND_PICKED = true; qeConsignShow(false); }   // 真的帶入了才切到報價單
+    if (qType === 'consign' && n && n.value !== before && /^寄售月結/.test(n.value)) { QE_KIND_PICKED = true; qeConsignShow(false); qeSelectCustomerByName($q('f-cli').value); }   // 真的帶入了才切到報價單
   };
 }
 async function qeBoot() {
