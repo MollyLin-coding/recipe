@@ -112,7 +112,7 @@ function qeRowLabels() {
 }
 function qeTypeButtons() {
   $q('qe-types').innerHTML = QE_TYPES.map(([k, n]) => `<button type="button" data-k="${k}">${n}</button>`).join('');
-  $q('qe-types').addEventListener('click', e => { const b = e.target.closest('button'); if (b) qeSetKind(b.dataset.k); });
+  $q('qe-types').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { QE_KIND_PICKED = true; qeSetKind(b.dataset.k); } });
 }
 function qeSetKind(k, quiet) {
   QE_KIND = k;
@@ -140,6 +140,8 @@ function qeSync() {
 }
 
 /* ---------- ③ 選客戶 ---------- */
+// 使用者自己點過類型（或開舊單）就不再依客戶類型自動切換
+let QE_KIND_PICKED = false;
 const QE_TYPE_OF_TAG = { '代工': 'bottle', '換前標': 'bottle', '買斷': 'ownbrand', '寄售': 'ownbrand', '零售': 'ownbrand' };
 function qeFillCustomers() {
   const m = QE_M; if (!m) return;
@@ -159,7 +161,7 @@ function qeApplyCustomer(cid, keepType) {
     $q('qe-cusdetail').open = !!cid; qeSync(); return;
   }
   const c = qeCustomer(cid); if (!c) return;
-  if (!keepType) {
+  if (!keepType && !QE_KIND_PICKED) {
     const k = QE_TYPE_OF_TAG[c.tags] || 'bottle';
     if (QE_KIND !== 'custom' && QE_KIND !== k) qeSetKind(k, true);
   }
@@ -345,6 +347,7 @@ async function qeBoot() {
   // 網址帶單號：?no=單號（&kind=custom）（&copy=1）
   const P = new URLSearchParams(location.search), no = P.get('no'), copy = P.get('copy') === '1';
   if (no) {
+    QE_KIND_PICKED = true;
     if (P.get('kind') === 'custom') { qeSetKind('custom', true); await loadCustomQuoteByNo(no, copy, { noNav: true }); }
     else {
       const d = await readCall({ action: 'getQuoteById', token: AUTH_TOKEN, quoteNo: no });
