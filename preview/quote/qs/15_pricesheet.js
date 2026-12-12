@@ -185,7 +185,7 @@ table.summary td.val{text-align:right;color:var(--gold);font-weight:700}table.su
 .footer .dept{color:var(--green);font-weight:700}
 .warn{text-align:center;font-size:11pt;font-weight:800;color:#fff;background:#111;letter-spacing:1px;padding:2.2mm 2mm;margin-top:2.5mm;line-height:1.45}`;
 
-function psAsset(name, base){ return name==='fig' ? PS_FIG : (base||'')+'assets/logo.png'; }
+function psAsset(name, base){ return name==='fig' ? PS_FIG : (base||'')+'assets/logo.png'; }   // 廠務：base＝quote/，logo 在 quote/assets/
 function psEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 /* 模型 → 完整 HTML 文件（給 iframe srcdoc 與列印用） */
@@ -268,7 +268,7 @@ async function loadPriceSheet(force){
     fr.srcdoc=psSheetHtml(PS_MODEL, base);
     psFit();
     const synced=(OWNBRAND_PRODUCTS||[]).map(p=>String(p.synced_at||'')).sort().pop()||'';
-    if(st) st.innerHTML=`價格來源：公版酒主檔（試算表「南坡萬公版_v2」，每天凌晨 3 點自動同步${synced?`；上次同步 ${escHtml(String(synced).replace('T',' ').slice(0,16))}`:''}）。改價請改試算表，報價單會跟著更新。`;
+    if(st) st.innerHTML='價格來源：廠務「客戶與價目」的公版酒牌價（即時）。改價請到「客戶與價目」改，這張報價單會跟著更新。';   // 廠務
   }catch(e){
     if(st) st.textContent='讀取失敗：'+(e.message||e);
   }
