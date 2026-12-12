@@ -247,6 +247,22 @@ tbody tr:hover td{background:#faf3e8;}
 /* modal */
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:500;}
 @media(min-width:600px){.modal-bg{align-items:center;}}
+/* v4.66 手機：金流進度、報價單清單改成一張張卡片（data-l＝欄名） */
+@media(max-width:640px){
+  table.mcard thead{display:none;}
+  table.mcard,table.mcard tbody,table.mcard tr,table.mcard td{display:block;width:100%;}
+  table.mcard tr{border:1px solid var(--border);border-radius:10px;margin:8px 0;padding:8px 10px;background:var(--card);}
+  table.mcard tr.mc-head{border:0;background:transparent;padding:4px 2px;margin:10px 0 0;}
+  table.mcard td{border:0!important;padding:3px 0!important;text-align:left!important;}
+  table.mcard td[data-l]{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+  table.mcard td[data-l]::before{content:attr(data-l);color:var(--ink3);font-size:11px;flex:0 0 auto;}
+  table.mcard td.mc-ops{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;padding-top:6px!important;}
+}
+/* v4.66 訂單明細分頁 */
+.od-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:10px 0 6px;overflow-x:auto;}
+.od-tab{border:0;background:transparent;padding:7px 12px;font-size:13px;color:var(--ink3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;font-family:inherit;}
+.od-tab.on{color:var(--gold-dk);border-bottom-color:var(--gold-dk);font-weight:600;}
+.od-pane{display:none;}.od-pane.on{display:block;}
 .modal-box{background:var(--card);border-radius:20px 20px 0 0;padding:20px;width:100%;max-height:92vh;overflow-y:auto;}
 @media(min-width:600px){.modal-box{border-radius:var(--r);max-width:640px;max-height:88vh;}}
 @media(min-width:1100px){.modal-box{max-width:1080px;}} /* v3.4 桌機建單視野加大(主公指示) */
@@ -627,7 +643,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab qt-tab" data-tab="quote"     onclick="switchTab('quote')">    <span class="ni">🧾</span><span>報價單</span></div><!-- v4.35 階段 3 admin＋PM -->
     <div class="nav-tab qt-tab" data-tab="pricesheet" onclick="switchTab('pricesheet')"><span class="ni">📑</span><span>通路報價單</span></div><!-- v4.61 階段 5 C admin＋PM -->
     <div class="nav-tab qt-tab" data-tab="verify" onclick="switchTab('verify')"><span class="ni">✅</span><span>驗收單</span></div><!-- v4.62 階段 5 D admin＋PM -->
-    <div class="nav-tab qt-tab" data-tab="csledger" onclick="switchTab('csledger')"><span class="ni">🧾</span><span>寄售帳・月結</span></div><!-- v4.63 階段 5 E admin＋PM -->
+    <div class="nav-tab qt-tab" data-tab="csledger" onclick="switchTab('csledger')"><span class="ni">📒</span><span>寄售帳・月結</span></div><!-- v4.63 階段 5 E admin＋PM -->
     <div class="nav-tab"        data-tab="po"        onclick="switchTab('po')">       <span class="ni">🛒</span><span>叫料／記帳</span></div><!-- v4.04 admin／PM／倉管／財務 -->
     <div class="nav-tab active" data-tab="recipe"    onclick="switchTab('recipe')">   <span class="ni">📋</span><span>酒譜/run card</span></div>
     <div class="nav-tab"        data-tab="meeting"   onclick="switchTab('meeting')">  <span class="ni">📝</span><span>工務/業務會議</span></div><!-- v3.58 原「📊 毛利分析」降為原料/資材庫頁內一張卡（admin／PM） -->
@@ -641,10 +657,10 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab admin-only" data-tab="perf" onclick="switchTab('perf')"><span class="ni">📈</span><span>業績模型</span></div><!-- v3.39 admin-only -->
     <div class="nav-tab admin-only" data-tab="expense" onclick="switchTab('expense')"><span class="ni">💸</span><span>廠務支出</span></div><!-- v3.40 admin-only -->
     <div class="nav-tab admin-only" data-tab="apply" onclick="switchTab('apply')">   <span class="ni">✏️</span><span>審核</span></div>
-    <div class="nav-tab admin-only" data-tab="customers" onclick="switchTab('customers')"> <span class="ni">👥</span><span>客戶往來</span></div><!-- v4.64 原報價系統「客戶」頁 admin-only -->
+    <div class="nav-tab admin-only" data-tab="customers" onclick="switchTab('customers')"> <span class="ni">💼</span><span>客戶往來</span></div><!-- v4.64 原報價系統「客戶」頁 admin-only -->
     <div class="nav-tab admin-only" data-tab="master" onclick="switchTab('master')"> <span class="ni">🗂️</span><span>客戶與價目</span></div><!-- v4.30 階段 1b admin-only -->
     <div class="nav-tab admin-only" data-tab="contract" onclick="switchTab('contract')"> <span class="ni">📜</span><span>合約</span></div><!-- v4.41 階段 3 第 5 步 admin-only -->
-    <div class="nav-tab admin-only" data-tab="users" onclick="switchTab('users')">   <span class="ni">👥</span><span>帳號管理</span></div><!-- v4.03 admin-only -->
+    <div class="nav-tab admin-only" data-tab="users" onclick="switchTab('users')">   <span class="ni">🔐</span><span>帳號管理</span></div><!-- v4.03 admin-only -->
   </div>
   <div id="mnav"></div><!-- v4.50 手機底部 5 顆：由 renderNav() 產生 -->
   </div><!-- /appCol -->
@@ -680,7 +696,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.65-preview';
+const APP_VERSION='v4.66-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1603,8 +1619,8 @@ function renderProfitData(res) {
       <div class="pn">${nm}${d.warn?' <span title="售價或成本讀取為 0，疑似毛利分頁欄位跑掉，請檢查 Sheet" style="cursor:help;">⚠️</span>':''}</div>
       <div style="font-size:11px;color:var(--ink3);margin-bottom:2px;">售價</div>
       <div class="pp">${fm(pr)}</div>
-      <div class="pm-row"><span>總成本</span><span>NT$${Math.round(d.totalCostTax)}</span></div>
-      <div class="pm-row"><span>毛利</span><span class="pv">NT$${Math.round(d.profit)}</span></div>
+      <div class="pm-row"><span>總成本</span><span>NT$${_nt(Math.round(d.totalCostTax))}</span></div>
+      <div class="pm-row"><span>毛利</span><span class="pv">NT$${_nt(Math.round(d.profit))}</span></div>
       <div class="pm-row"><span>毛利率</span><span style="font-weight:600;">${nt(rate,1)}%</span></div>
     </div>`;
     }).join('') + '</div>';
@@ -1629,8 +1645,8 @@ function renderProfitData(res) {
             <div style="font-size:10px;color:var(--ink3);margin-bottom:1px;">售價</div>
             <div class="bv">${fm(pr)}</div>
             <div class="br">毛利率 ${nt(rate,1)}%</div>
-            <div class="bt2">毛利 NT$${Math.round(d.price) - Math.round(d.totalCostTax)}</div>
-            <div class="bt2">總成本 NT$${Math.round(d.totalCostTax)}</div>
+            <div class="bt2">毛利 NT$${_nt(Math.round(d.price) - Math.round(d.totalCostTax))}</div>
+            <div class="bt2">總成本 NT$${_nt(Math.round(d.totalCostTax))}</div>
           </div>`;
         }).join('')}</div>
       </div>`;
@@ -3098,9 +3114,8 @@ async function doCompleteTask(oi,ii){
 async function renderRuncardPage(mc) {
   const isAdmin = curUser && curUser.role === 'admin';
   mc.innerHTML = `
-    ${isFinanceUser() ? '<div id="financeSummaryCard"></div>' : ''}
     ${isAdmin ? cfSegHtml() : ''}
-    ${isAdmin ? '<div class="card" id="cfCard" style="margin-bottom:10px;display:none;"><div class="card-title" style="margin:0 0 8px;">💰 金流進度（原報價系統訂單追蹤）</div><div id="cfArea"></div></div>' : ''}
+    ${isAdmin ? '<div id="cfCard" style="display:none;">' + (isFinanceUser() ? '<div style="display:flex;justify-content:flex-end;margin-bottom:6px;"><input type="month" id="cfMonthPick" value="' + _orderMonth + '" onchange="_orderMonth=this.value;loadFinanceSummary()" style="font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);"></div><div id="financeSummaryCard"></div>' : '') + '<div class="card" style="margin-bottom:10px;"><div class="card-title" style="margin:0 0 8px;">💰 金流進度（原報價系統訂單追蹤）</div><div id="cfArea"></div></div></div>' : ''}
     <div class="card" id="ordListCard" style="margin-bottom:10px;">
       <div class="sec-hd"><div class="card-title" style="margin:0">📦 訂單列表</div>
         <div class="ord-tools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
@@ -3120,8 +3135,7 @@ async function renderRuncardPage(mc) {
     <div id="runcardArea" style="display:none"></div>`; // v3.1.5 製作記錄區隱藏(主公指示，程式保留可復原)
   _syncOrderScopeUI();   // v4.57 進行中／全部模式下月份選單一開始就停用（手機版直接收起來）
   if (isAdmin && _ordView === 'cash') cfSetView('cash'); else _ordView = 'prod';   // v4.65 回到訂單頁時停在上次的檢視
-  if (isFinanceUser()) loadFinanceSummary();
-  loadOrderMgmt();
+  loadOrderMgmt();   // v4.66：當月金流總覽移進「💰 金流進度」，切過去才讀
   // v3.1.5 製作記錄區隱藏：不再初始渲染 renderBatchPage（函式保留；完成回報處的呼叫無害）
 }
 
@@ -3865,7 +3879,10 @@ function cfEff(o) {
   if (ctD10(o.finalPaidDate)) d = 'paid';
   return (CF_IDX[d] || 1) > (CF_IDX[s] || 1) ? d : s;
 }
-function cfBilled(o) { if (!o) return 0; return (Number(o.total) || 0) + ((o.shipFeePayer === '客戶付運費') ? (Number(o.shipFee) || 0) : 0); }
+// 應收＝貨款（套用尾款調整，同業績模型）＋客戶付的運費
+function cfBilled(o) { if (!o) return 0; let t = Number(o.total) || 0;
+  if (o.finalAdjusted && o.finalAdjustedAmount !== '' && o.finalAdjustedAmount != null) { const orig = (o.finalAmount !== '' && o.finalAmount != null) ? Number(o.finalAmount) : (Number(o.balance) || 0); t = t - orig + (Number(o.finalAdjustedAmount) || 0); }
+  return t + ((o.shipFeePayer === '客戶付運費') ? (Number(o.shipFee) || 0) : 0); }
 function cfSteps(o, qDate) {
   const s = cfEff(o), ge = a => a.indexOf(s) >= 0, x = o || {};
   const noFinal = !!ctD10(x.depositPaidDate) && String(x.finalAmount) !== '' && x.finalAmount != null && Number(x.finalAmount) === 0;
@@ -3956,7 +3973,7 @@ function cfSetView(v) {
   if (c) c.style.display = _ordView === 'cash' ? '' : 'none';
   document.querySelectorAll('.ord-vbtn').forEach(b => b.classList.toggle('btn-primary', b.dataset.v === _ordView));
   document.querySelectorAll('.ord-vbtn').forEach(b => b.classList.toggle('btn-ghost', b.dataset.v !== _ordView));
-  if (_ordView === 'cash') cfLoad(false);
+  if (_ordView === 'cash') { cfLoad(false); if (typeof isFinanceUser === 'function' && isFinanceUser()) { const mp = document.getElementById('cfMonthPick'); if (mp) mp.value = _orderMonth; loadFinanceSummary(); } }
 }
 function cfSegHtml() {
   const b = (v, t) => '<button class="btn btn-sm ord-vbtn ' + (_ordView === v ? 'btn-primary' : 'btn-ghost') + '" data-v="' + v + '" onclick="cfSetView(\'' + v + '\')">' + t + '</button>';
@@ -3981,7 +3998,7 @@ function cfRender() {
   const fs = [['all', '全部'], ['quoted', '報價中'], ['production', '排產中'], ['toship', '待出貨'], ['toinv', '待開發票'], ['tofinal', '待收尾款'], ['done', '已結案'], ['cancelled', '已取消']];
   const chips = fs.map(([k, l]) => { const n = all.filter(r => cfPassFilter(r, k) && hit(r)).length;
     return '<span onclick="_cfFilter=\'' + k + '\';cfRender()" style="cursor:pointer;display:inline-block;border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:12px;margin:0 5px 5px 0;' + (_cfFilter === k ? 'background:var(--gold-dk);color:#fff;border-color:var(--gold-dk);' : 'background:var(--card);') + '">' + l + ' <b>' + n + '</b></span>'; }).join('');
-  const sorts = [['def', '排序：未出貨在前（預設）'], ['ship_asc', '出貨日 早→晚'], ['ship_desc', '出貨日 晚→早'], ['no_desc', '單號 新→舊'], ['no_asc', '單號 舊→新'], ['total_desc', '總計 高→低'], ['total_asc', '總計 低→高'], ['stage_asc', '進度 前→後']];
+  const sorts = [['def', '排序：未出貨在前（預設）'], ['ship_asc', '出貨日 早→晚'], ['ship_desc', '出貨日 晚→早'], ['no_desc', '單號 新→舊'], ['no_asc', '單號 舊→新'], ['total_desc', '應收 高→低'], ['total_asc', '應收 低→高'], ['stage_asc', '進度 前→後']];
   const rows = cfSortRows(all.filter(r => cfPassFilter(r, _cfFilter) && hit(r))), e = _escf;
   const btn = (t, js, pri) => '<button class="btn ' + (pri ? 'btn-primary' : 'btn-ghost') + ' btn-sm" style="padding:3px 8px;font-size:11.5px;margin:1px;" onclick="event.stopPropagation();' + js + '">' + t + '</button>';
   const tr = r => {
@@ -3989,24 +4006,24 @@ function cfRender() {
     const ship = r.shipAct ? r.shipAct.slice(5) + ' ✓' : (r.shipEst ? r.shipEst.slice(5) : '—');
     const ops = (r.o ? btn('明細', 'showOrderDetail(\'' + e(r.orderNo) + '\')', true) : '')
       + (r.qNo ? btn('預覽報價單', 'qtPreviewByNo(\'' + e(r.qNo) + '\')') : '')
-      + (r.o ? btn('修改紀錄', 'showOrderDetail(\'' + e(r.orderNo) + '\');setTimeout(()=>toggleOrderHistory(\'' + e(r.orderNo) + '\'),300)') : '')
+      + (r.o ? btn('修改紀錄', 'showOrderDetail(\'' + e(r.orderNo) + '\');setTimeout(()=>odOpenTab(\'log\',\'' + e(r.orderNo) + '\'),200)') : '')
       + (r.qOnly && !r.custom && ['bottle', 'ownbrand', 'ownlabel'].indexOf(r.qt) >= 0 ? btn('轉訂單', 'qtToOrder(\'' + e(r.qNo) + '\',this)') : '');
     return '<tr' + (r.o ? ' style="cursor:pointer;" onclick="showOrderDetail(\'' + e(r.orderNo) + '\')"' : '') + '>'
       + '<td><b>' + e(r.client || '⚠ 未填客戶名稱') + '</b>' + (r.lot ? ' <span style="color:var(--gold-dk);font-size:11px;font-weight:600;">' + e(/^lot/i.test(r.lot) ? r.lot : 'Lot ' + r.lot) + '</span>' : '')
       + '<div style="font-size:11px;color:var(--ink3);">' + e(r.qNo || '（無報價單）') + (r.orderNo ? '・' + e(r.orderNo) : '') + '・' + e(r.type) + (r.by ? '・' + e(r.by) : '') + '</div></td>'
-      + '<td>' + cfDotsHtml(r.o || { _qOnly: true }, r.qDate) + (note ? '<div style="font-size:11px;color:var(--ink3);">📌 ' + e(note) + (String(r.note).indexOf('\n') >= 0 ? '…' : '') + '</div>' : '') + '</td>'
-      + '<td style="text-align:right;font-weight:600;white-space:nowrap;">' + (r.total ? r.total.toLocaleString() : '—') + '</td>'
-      + '<td style="text-align:center;white-space:nowrap;font-size:12px;">' + ship + '</td>'
-      + '<td>' + cfBadges(r) + '</td><td style="white-space:nowrap;" onclick="event.stopPropagation()">' + ops + '</td></tr>';
+      + '<td data-l="進度">' + cfDotsHtml(r.o || { _qOnly: true }, r.qDate) + (note ? '<div style="font-size:11px;color:var(--ink3);">📌 ' + e(note) + (String(r.note).indexOf('\n') >= 0 ? '…' : '') + '</div>' : '') + '</td>'
+      + '<td data-l="應收" style="text-align:right;font-weight:600;white-space:nowrap;">' + (r.total ? r.total.toLocaleString() : '—') + '</td>'
+      + '<td data-l="出貨日" style="text-align:center;white-space:nowrap;font-size:12px;">' + ship + '</td>'
+      + (cfBadges(r) ? '<td data-l="提醒">' + cfBadges(r) + '</td>' : '<td class="mc-empty"></td>') + '<td class="mc-ops" style="white-space:nowrap;" onclick="event.stopPropagation()">' + ops + '</td></tr>';
   };
   area.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">'
     + '<input type="search" placeholder="🔍 搜單號／客戶／Lot" value="' + e(_cfKw) + '" oninput="_cfKw=this.value;cfRender();const i=document.querySelector(\'#cfArea input[type=search]\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);flex:0 1 200px;">'
     + '<select onchange="_cfSort=this.value;cfRender()" style="font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);">' + sorts.map(([k, l]) => '<option value="' + k + '"' + (_cfSort === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'
     + '<button class="btn btn-ghost btn-sm" onclick="cfLoad(true)">↻</button></div>'
     + '<div>' + chips + '</div>'
-    + '<div class="tbl-wrap"><table><thead><tr><th>客戶・Lot／單號</th><th>進度</th><th style="text-align:right;">總計</th><th style="text-align:center;">出貨日</th><th>提醒</th><th>操作</th></tr></thead><tbody>'
+    + '<div class="tbl-wrap"><table class="mcard"><thead><tr><th>客戶・Lot／單號</th><th>進度</th><th style="text-align:right;">應收<br><span style="font-weight:400;font-size:10.5px;">含客戶付運費</span></th><th style="text-align:center;">出貨日</th><th>提醒</th><th>操作</th></tr></thead><tbody>'
     + (rows.length ? rows.map(tr).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ink3);">' + (kw ? '沒有符合「' + e(_cfKw) + '」的訂單' : '沒有符合的訂單') + '</td></tr>') + '</tbody></table></div>'
-    + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;line-height:1.6;">進度：報價→訂金→排產→出貨→發票→尾款→結案（出貨看出貨紀錄、發票看發票紀錄）。總計＝貨款＋客戶付的運費。沒轉訂單的報價單（不含純報價）列在「報價中」。點一列開訂單明細（可改金流、發票、交貨紀錄）。</div>';
+    + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;line-height:1.6;">進度：報價→訂金→排產→出貨→發票→尾款→結案（出貨看出貨紀錄、發票看發票紀錄）。應收＝貨款（有尾款調整就用調整後金額，同業績模型）＋客戶付的運費；業績模型不含運費，所以每月會差客戶付的運費。沒轉訂單的報價單（不含純報價）列在「報價中」。點一列開訂單明細（可改金流、發票、交貨紀錄）。</div>';
 }
 // 報價單號 → 預覽報價單（自訂報價單要帶 kind）
 async function qtPreviewByNo(no) {
@@ -4135,7 +4152,7 @@ function showCashEditModal(orderNo) {
       <input class="inp ce-dnote" placeholder="備註" style="margin:0;flex:1 1 120px;font-size:12px;">
       <button class="btn btn-primary btn-sm" onclick="cashDlvSave('${e(orderNo)}',this)">＋ 新增</button></div>`;
   makeModal(`<div class="modal-title">💳 金流狀態／發票／交貨：${e(o.orderNo)}</div>
-    <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${clientLabel(o.client)}${o.lot ? ' · Lot ' + e(o.lot) : ''} · 總金額 NT$${o.total || 0}｜訂金、尾款、收款日請用「💰 金流」修改</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${clientLabel(o.client)}${o.lot ? ' · Lot ' + e(o.lot) : ''} · 總金額 NT$${_nt(o.total || 0)}｜訂金、尾款、收款日請用「💰 金流」修改</div>
     <div class="form-row">
       <div class="fg"><label>金流狀態</label><select class="inp" id="ce_cs" style="margin:0;">${opts}</select></div>
       <div class="fg"><label>結案日</label><input class="inp" id="ce_closed" type="date" value="${e(d10(o.closedAt))}" style="margin:0;"></div>
@@ -4204,18 +4221,18 @@ function showOrderDetail(orderNo) {
     + (tsMatch(o) ? `<div style="margin-top:6px;">${tsBtnHtml(o)}</div>` : '');   // v3.83 🥃 基酒品評
   const row = (k, val) => `<div style="display:flex;gap:8px;font-size:12px;margin-top:3px;"><span style="flex:0 0 92px;color:var(--ink3);">${k}</span><span style="flex:1;">${val}</span></div>`;
   const finShown = o.finalAdjusted && o.finalAdjustedAmount !== '' && o.finalAdjustedAmount != null
-    ? `<s style="opacity:.6;">NT$${o.finalAmount !== '' ? o.finalAmount : (o.balance || 0)}</s> → NT$${o.finalAdjustedAmount}（特殊調整）`
-    : (o.finalAmount !== '' ? 'NT$' + o.finalAmount : (o.balance ? 'NT$' + o.balance : '—'));
+    ? `<s style="opacity:.6;">NT$${_nt(o.finalAmount !== '' ? o.finalAmount : (o.balance || 0))}</s> → NT$${_nt(o.finalAdjustedAmount)}（特殊調整）`
+    : (o.finalAmount !== '' ? 'NT$' + _nt(o.finalAmount) : (o.balance ? 'NT$' + _nt(o.balance) : '—'));
   const moneyHtml = isConsignOrder(o) ? consignHintHtml() : (canSeeMoney && !_isNoFinanceType(o.orderType)) ? `
     <div style="margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">金流</div>
-    ${row('總金額', 'NT$' + (o.total || 0) + '（訂金狀態 ' + (o.depositStatus || '—') + '）')}
-    ${row('訂金', (o.depositAmount !== '' && o.depositAmount != null ? 'NT$' + o.depositAmount : '—') + '（預計 ' + (o.depositDueDate || '—') + '｜實收 ' + (o.depositPaidDate || '未收') + '）')}
+    ${row('總金額', 'NT$' + _nt(o.total || 0) + '（訂金狀態 ' + (o.depositStatus || '—') + '）')}
+    ${row('訂金', (o.depositAmount !== '' && o.depositAmount != null ? 'NT$' + _nt(o.depositAmount) : '—') + '（預計 ' + (o.depositDueDate || '—') + '｜實收 ' + (o.depositPaidDate || '未收') + '）')}
     ${row('尾款', finShown + '（預計 ' + (o.finalDueDate || '—') + '｜實收 ' + (o.finalPaidDate || '未收') + '）')}
     ${o.finalAdjustNote ? row('調整備註', o.finalAdjustNote) : ''}${cashExtrasHtml(o, row)}${isAdmin ? `<div style="margin-top:6px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showCashEditModal('${o.orderNo}')">✏️ 編輯金流狀態／發票／交貨紀錄</button></div>` : ''}` : '';
   const dlvHtml = o.orderType === TYPE_NO_FINANCE ? '' : `
     <div style="margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">配送資訊</div>
     ${o.orderNote ? row('📝 客戶備註', _escf(o.orderNote)) : ''}
-    ${row('配送方式', (o.shipMethod || '—') + (o.shipFee !== '' && o.shipFee != null ? '（運費 NT$' + o.shipFee + '）' : '') + (o.shipFeePayer ? '｜' + o.shipFeePayer : ''))}
+    ${row('配送方式', (o.shipMethod || '—') + (o.shipFee !== '' && o.shipFee != null ? '（運費 NT$' + _nt(o.shipFee) + '）' : '') + (o.shipFeePayer ? '｜' + o.shipFeePayer : ''))}
     ${row('收件人', (o.recvName || '—') + (o.recvPhone ? ' · ' + o.recvPhone : ''))}
     ${row('收件地址', o.recvAddr || '—')}
     ${row('公司統編', o.taxId || '—')}
@@ -4229,16 +4246,26 @@ function showOrderDetail(orderNo) {
     ${row('PM', o.pm || '—')}
     ${row('Lot批號', o.lot || '—')}
     ${(o.orderType === TYPE_OEM || o.qsQuoteNo) ? row('報價單號', `<span id="od_quote_${o.orderNo}">${_escf(o.qsQuoteNo || '—')}</span>` + ((o.qsQuoteNo && canQuote()) ? ` <a href="javascript:void(0)" style="margin-left:6px;" onclick="qtPreviewByNo('${_escf(o.qsQuoteNo)}')">📄 預覽報價單</a>` : '') + ((o.orderType === TYPE_OEM && (!o.qsQuoteNo || isAdmin) && !isFbViewer()) ? ` <a href="javascript:void(0)" style="margin-left:8px;" onclick="orderQuoteEdit('${o.orderNo}', document.getElementById('od_quote_${o.orderNo}').textContent === '—' ? '' : document.getElementById('od_quote_${o.orderNo}').textContent)">${o.qsQuoteNo ? '更正' : '補填'}</a>` : '')) : ''}
-    <div style="margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">酒款明細（共 ${(o.items || []).length} 款）</div>
+    <div class="od-tabs">
+      <button class="od-tab on" data-p="items" onclick="odTab(this)">🍶 品項・生產</button>
+      ${moneyHtml ? '<button class="od-tab" data-p="money" onclick="odTab(this)">💰 金流・發票</button>' : ''}
+      ${(dlvHtml || !(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o))) ? '<button class="od-tab" data-p="ship" onclick="odTab(this)">🚚 出貨・配送</button>' : ''}
+      <button class="od-tab" data-p="log" onclick="odTab(this,'${o.orderNo}')">📜 修改紀錄</button>
+    </div>
+    <div class="od-pane on" data-p="items">
+    <div style="margin:4px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">酒款明細（共 ${(o.items || []).length} 款）</div>
     ${items}
-    ${moneyHtml}
+    </div>
+    <div class="od-pane" data-p="money">${moneyHtml}</div>
+    <div class="od-pane" data-p="ship">
     ${dlvHtml}
     ${(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o)) ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（分批出貨）</div>
     <div id="shipRecArea" style="font-size:11px;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div>`}
-    <div style="margin:10px 0 2px;">
-      <button class="btn btn-ghost btn-sm" id="ordHistBtn" style="font-size:12px;" onclick="toggleOrderHistory('${o.orderNo}')">📜 查看訂單歷史修改紀錄</button>
     </div>
-    <div id="orderHistArea" style="display:none;font-size:11px;color:var(--ink3);max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:4px 6px;"></div>
+    <div class="od-pane" data-p="log">
+    <button class="btn btn-ghost btn-sm" id="ordHistBtn" style="font-size:12px;display:none;" onclick="toggleOrderHistory('${o.orderNo}')">📜 查看訂單歷史修改紀錄</button>
+    <div id="orderHistArea" style="display:none;font-size:11px;color:var(--ink3);max-height:360px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:4px 6px;"></div>
+    </div>
     <div class="fe" style="margin-top:10px;gap:6px;flex-wrap:wrap;">
       ${(isAdmin || isPM()) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();editOrder(${idx})">✏️ 編輯訂單</button>` : ''}
       ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:#c0392b;border:1px solid #e74c3c;" onclick="deleteOrderFromDetail('${o.orderNo}')">🗑 刪除訂單</button>` : ''}
@@ -4250,6 +4277,14 @@ function showOrderDetail(orderNo) {
     </div>`);
   if (o.orderType !== TYPE_CONSIGN_SETTLE) loadShipments(o.orderNo);
 }
+// v4.66 訂單明細分頁（上面進度條，下面 品項／金流／出貨／修改紀錄）；切到修改紀錄時才讀
+function odTab(btn, orderNo) {
+  const box = btn.closest('.modal-box') || document;
+  box.querySelectorAll('.od-tab').forEach(b => b.classList.toggle('on', b === btn));
+  box.querySelectorAll('.od-pane').forEach(p => p.classList.toggle('on', p.dataset.p === btn.dataset.p));
+  if (btn.dataset.p === 'log' && orderNo) { const a = document.getElementById('orderHistArea'); if (a && a.style.display === 'none') toggleOrderHistory(orderNo); }
+}
+function odOpenTab(p, orderNo) { const b = document.querySelector('.od-tab[data-p="' + p + '"]'); if (b) odTab(b, orderNo); }
 // ✏️ 編輯整張訂單（admin）：帶入既有資料的建單 modal，儲存走 updateOrder
 function editOrder(oi) {
   const o = (window._mgmtOrders || [])[oi]; if (!o) return;
@@ -4448,7 +4483,7 @@ function showFinanceModal(oi) {
   if (isConsignOrder(o)) { toast('寄售訂單不記金流，請至「經銷商寄售統計」對帳結清'); return; }   // v3.28
   const modal = makeModal(`
     <div class="modal-title">💰 金流紀錄：${o.orderNo}</div>
-    <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${clientLabel(o.client)} · 總金額 NT$${o.total || 0}</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${clientLabel(o.client)} · 總金額 NT$${_nt(o.total || 0)}</div>
     ${financeFieldsHtml(o)}
     <div class="fe" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="fin_sub">💾 儲存並關閉</button></div>`, { locked: true });
   const b = modal.querySelector('#fin_sub');
@@ -4935,7 +4970,7 @@ function showConfirmShipModal(oi) {
 // ════════════════════════════════════════════════
 const NAV_ITEMS = [
   { tab: 'me', icon: '👤', label: '我的' },
-  { tab: 'today', icon: '📋', label: '今日待辦' },
+  { tab: 'today', icon: '📅', label: '今日待辦' },
   { tab: 'batch', icon: '📦', label: '訂單' },
   { tab: 'po', icon: '🛒', label: '叫料／記帳' },
   { grp: '生產' },
@@ -4949,20 +4984,20 @@ const NAV_ITEMS = [
   { tab: 'quote', icon: '🧾', label: '報價單' },
   { tab: 'verify', icon: '✅', label: '驗收單' },   // v4.62 階段 5 D：驗收單留底、客戶回報、合併出貨單
   { tab: 'pricesheet', icon: '📑', label: '通路報價單' },   // v4.61 階段 5 C（Molly 12/12）：通路報價單、方案說明搬進廠務
-  { tab: 'customers', icon: '👥', label: '客戶往來' },   // v4.64（Molly 12/12「比照報價系統」）：原報價系統「客戶」頁（往來統計、成交、未收尾款、客訴）
+  { tab: 'customers', icon: '💼', label: '客戶往來' },   // v4.64（Molly 12/12「比照報價系統」）：原報價系統「客戶」頁（往來統計、成交、未收尾款、客訴）
   { tab: 'master', icon: '🗂️', label: '客戶與價目' },
   { tab: 'contract', icon: '📜', label: '合約' },
   { tab: 'event', icon: '🎪', label: '外勤活動' },   // v4.57（Molly 12/12）：【訂單】群組拿掉，外勤活動併到【銷售】最後
   { grp: '寄售' },
   { tab: 'consign', icon: '🤝', label: '經銷商寄售' },
-  { tab: 'csledger', icon: '🧾', label: '寄售帳・月結' },   // v4.63 階段 5 E：原報價系統「寄售」頁（寄售帳、售出單價、月結轉報價單、寄售驗收單）
+  { tab: 'csledger', icon: '📒', label: '寄售帳・月結' },   // v4.63 階段 5 E：原報價系統「寄售」頁（寄售帳、售出單價、月結轉報價單、寄售驗收單）
   { grp: '財務' },
   { tab: 'perf', icon: '📈', label: '業績模型' },
   { tab: 'expense', icon: '💸', label: '廠務支出' },
   { grp: '管理' },
   { tab: 'meeting', icon: '📝', label: '工務／業務會議' },
   { tab: 'hr', icon: '🧑‍💼', label: '人事' },
-  { tab: 'users', icon: '👥', label: '帳號管理' }
+  { tab: 'users', icon: '🔐', label: '帳號管理' }
 ];
 const MNAV_TABS = ['today', 'recipe', 'batch', 'stock'];   // 手機底部固定 4 顆＋「更多」
 function _todayVisible() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM' || curUser.role === '倉管')); }   // 跟原橫幅的對象相同
@@ -5084,7 +5119,7 @@ async function showShipDateAlerts(pre) {
   const bar = document.createElement('div');
   bar.id = 'shipDateAlertBar';
   bar.style.cssText = 'display:flex;align-items:center;gap:8px;background:var(--gold-dk);color:#fff;font-size:12px;padding:6px 10px;line-height:1.5;cursor:pointer;';
-  bar.innerHTML = `<span style="flex:1;">📋 今日待辦：${parts.join('｜')}</span><span style="padding:0 6px;font-weight:bold;white-space:nowrap;">查看 ›</span>`;
+  bar.innerHTML = `<span style="flex:1;">📅 今日待辦：${parts.join('｜')}</span><span style="padding:0 6px;font-weight:bold;white-space:nowrap;">查看 ›</span>`;
   bar.onclick = showTodoModal;
   const _mc = document.getElementById('mainContent');
   _mc.parentNode.insertBefore(bar, _mc);   // v4.50 mainContent 外多一層 #appCol，改用 parentNode
@@ -5096,7 +5131,7 @@ function showTodoModal() {
   const sec = (title, rows, empty) => `<div style="margin-top:10px;"><div style="font-weight:700;color:var(--gold-dk);margin-bottom:4px;">${title}</div>${rows.length ? `<div class="tbl-wrap"><table>${rows.join('')}</table></div>` : `<div style="font-size:12px;color:var(--ink3);">${empty}</div>`}</div>`;
   const red = b => b ? 'color:var(--red);font-weight:700;' : '';
   const shipRows = t.ship.map(x => `<tr style="cursor:pointer;" ${go(x.orderNo)}><td>${e(clientLabel(x.client))} ${lotTxt(x)}<div style="font-size:11px;color:var(--ink3);">${e(x.orderNo)}・表訂 ${e(x.due)}</div></td><td class="tr" style="${red(x.late > 0)}">${x.late > 0 ? '逾期 ' + x.late + ' 天' : '今天'}</td><td class="tr">未出貨 <b>${x.left}</b> 瓶</td></tr>`);
-  let html = `<div class="modal-title">📋 今日待辦</div>` + sec('🚚 要出貨（' + t.ship.length + '）', shipRows, '沒有逾期未出貨的訂單');
+  let html = `<div class="modal-title">📅 今日待辦</div>` + sec('🚚 要出貨（' + t.ship.length + '）', shipRows, '沒有逾期未出貨的訂單');
   if (t.isAdmin) {
     if (!t.dgOk) html += `<div style="margin-top:10px;font-size:12px;color:var(--red);">尾款／發票讀取失敗，請重新整理</div>`;
     else {
@@ -5754,19 +5789,19 @@ function qtRender() {
     let head = '';
     const ym = ymOf(q);
     if (ym !== lastYm) { lastYm = ym; const g = grp[ym] || { n: 0, sum: 0 };
-      head = '<tr><td colspan="7" style="background:var(--gold-lt);font-size:12px;padding:6px 10px;"><b>' + (ym ? ym.replace(/^(\d{4})-0?(\d+)$/, '$1 年 $2 月') : '未填日期') + '</b><span style="color:var(--ink3);margin-left:10px;">' + g.n + ' 張・合計 NT$' + _qN(g.sum) + '</span></td></tr>'; }
+      head = '<tr class="mc-head"><td colspan="7" style="background:var(--gold-lt);font-size:12px;padding:6px 10px;"><b>' + (ym ? ym.replace(/^(\d{4})-0?(\d+)$/, '$1 年 $2 月') : '未填日期') + '</b><span style="color:var(--ink3);margin-left:10px;">' + g.n + ' 張・合計 NT$' + _qN(g.sum) + '</span></td></tr>'; }
     const cli = String(q.client || '').trim() ? e(q.client) : '<span style="color:#c0392b;">⚠ 未填客戶名稱</span>';
     const btn = (label, js, primary) => '<button class="btn ' + (primary ? 'btn-primary' : 'btn-ghost') + ' btn-sm" style="padding:3px 9px;font-size:12px;" onclick="event.stopPropagation();' + js + '">' + label + '</button>';
     const ops = btn('開啟', 'qtOpenForm({no:\'' + no + '\'' + kd + '})', true) + ' ' + btn('預覽', 'qtOpenForm({no:\'' + no + '\'' + kd + ',pv:true})')
       + ' ' + btn('⋯', 'qtMore(event,\'' + no + '\',' + (q.custom ? 'true' : 'false') + ')');
     return head + '<tr style="cursor:pointer;' + (q.qo ? 'opacity:.72;' : '') + '" onclick="qtOpenForm({no:\'' + no + '\'' + kd + ',pv:true})">'
       + '<td>' + (lot ? '<div style="font-size:12px;color:var(--gold-dk);font-weight:600;">' + lot + '</div>' : '') + cli + '</td>'
-      + '<td style="font-size:12px;white-space:nowrap;"><b>' + no + '</b>' + (q.creator ? '<span style="color:var(--ink3);"> · ' + e(q.creator) + '</span>' : '') + '</td>'
-      + '<td style="font-size:12px;">' + e(q.type) + (q.qo ? ' <span style="font-size:10px;background:#eee;color:#666;border-radius:4px;padding:1px 5px;">純報價</span>' : '') + '</td><td style="font-size:12px;white-space:nowrap;">' + e(q.date || '') + '</td>'
-      + '<td style="text-align:right;white-space:nowrap;">' + _qN(q.total) + '</td><td>' + ord + '</td><td style="white-space:nowrap;" onclick="event.stopPropagation()">' + ops + '</td></tr>';
+      + '<td data-l="單號" style="font-size:12px;white-space:nowrap;"><b>' + no + '</b>' + (q.creator ? '<span style="color:var(--ink3);"> · ' + e(q.creator) + '</span>' : '') + '</td>'
+      + '<td data-l="類型" style="font-size:12px;">' + e(q.type) + (q.qo ? ' <span style="font-size:10px;background:#eee;color:#666;border-radius:4px;padding:1px 5px;">純報價</span>' : '') + '</td><td data-l="報價日" style="font-size:12px;white-space:nowrap;">' + e(q.date || '') + '</td>'
+      + '<td data-l="總計" style="text-align:right;white-space:nowrap;">' + _qN(q.total) + '</td><td data-l="廠務訂單">' + ord + '</td><td class="mc-ops" style="white-space:nowrap;" onclick="event.stopPropagation()">' + ops + '</td></tr>';
   };
   area.innerHTML = '<div class="card"><div class="sec-hd" style="flex-wrap:wrap;gap:6px;"><div class="card-title" style="margin:0;">報價單（' + list.length + '）</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + typeSel + chip('', '全部', all.length) + chip('order', '正式訂單', nOrder) + chip('qo', '純報價', nQo) + '</div></div>'
-    + '<div class="tbl-wrap"><table><thead><tr><th>Lot ／ 客戶</th><th>單號 · 建立者</th><th>類型</th><th>報價日</th><th style="text-align:right;">總計</th><th>廠務訂單</th><th>操作</th></tr></thead><tbody>'
+    + '<div class="tbl-wrap"><table class="mcard"><thead><tr><th>Lot ／ 客戶</th><th>單號 · 建立者</th><th>類型</th><th>報價日</th><th style="text-align:right;">總計</th><th>廠務訂單</th><th>操作</th></tr></thead><tbody>'
     + (list.length ? list.map(row).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--ink3);">沒有資料</td></tr>') + '</tbody></table></div>'
     + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;">正式訂單＝不是純報價的單（含已轉、未轉廠務訂單）；Lot 看已連結的廠務訂單，沒連結就看報價單品項批次。點一列＝預覽報價單；「開啟」直接進編輯。</div></div>';
 }
@@ -6061,7 +6096,7 @@ function _uDealerOpts(cur) {
 function renderUsersPage(mc) {
   if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
-    + '<div class="sec-hd"><div class="card-title" style="margin:0;">👥 帳號管理</div><div><button class="btn btn-ghost btn-sm" onclick="usersLoad()" title="重新讀取">↻</button></div></div>'
+    + '<div class="sec-hd"><div class="card-title" style="margin:0;">🔐 帳號管理</div><div><button class="btn btn-ghost btn-sm" onclick="usersLoad()" title="重新讀取">↻</button></div></div>'
     + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">改角色、經銷商或密碼後，那個帳號要重新登入一次。密碼至少 4 碼，系統只存加密後的結果，這裡看不到原密碼，忘記就直接重設。新帳號不會自動出現在登入頁的按鈕上，請同仁在登入頁點「用其他帳號登入」輸入帳號名稱。</div>'
     + '</div>'
     + '<div class="card" style="margin-bottom:10px;"><div class="card-title">＋ 新增帳號</div>'
@@ -7825,6 +7860,8 @@ function showStockNotices(res) {
 }
 function _periodLabel(p) { return p ? (p.slice(0, 4) + ' 年 ' + Number(p.slice(5, 7)) + ' 月') : '—'; }
 const _ntf = n => 'NT$' + (Math.round(Number(n) || 0)).toLocaleString('zh-TW');
+// v4.66 金額一律千分位（原本有幾處直接接字串，出現 NT$5094）；不是數字就原樣
+function _nt(v) { if (v === '' || v == null) return ''; const n = Number(v); return isNaN(n) ? String(v) : n.toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
 const _pctf = d => { const p = Math.round((Number(d) || 0) * 100); return (p % 10 === 0 ? (p / 10) : (p / 10).toFixed(1)) + ' 折'; };
 const _escf = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
