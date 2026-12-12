@@ -468,6 +468,32 @@ async function qeBoot() {
   if (QE_CS) qeConsignBoot();
   qeSync(); qeLive();
   $q('qe-loading').style.display = 'none';
+  if (no && !copy && P.get('pv') === '1') qePvOpen(no);   // 從廠務清單點一張單：先看報價單本身（跟報價系統「預覽」一樣），要改才按「編輯這張」
+}
+// ---------- 只看不編輯（廠務報價單清單點一列）：照報價系統 12/02 的做法 ----------
+//   預覽視窗＝真正的報價單版面；✕ 直接回廠務清單（不留在填單頁）；「編輯這張」才進編輯；另加「複製成新單」「轉成訂單」
+let QE_PV = false;
+function qePvOpen(no) {
+  QE_PV = true; FORM_DIRTY = false;
+  pvSetPreviewOnly(QE_KIND === 'custom' ? 'custom' : 'new');
+  const box = document.querySelector('#pov .phbtns');
+  if (box && !$q('pv-btn-copy')) {
+    const mk = (id, html, fn) => { const b = document.createElement('button'); b.id = id; b.className = 'btn btn-g'; b.style.cssText = 'font-size:12px;padding:6px 13px;color:#fff;border-color:rgba(255,255,255,.45)'; b.innerHTML = html; b.onclick = fn; box.insertBefore(b, box.firstChild.nextSibling); return b; };
+    mk('pv-btn-toorder', '<i class="ti ti-truck"></i>轉成訂單', () => { qePvExit(); qeToOrder(); });
+    mk('pv-btn-copy', '<i class="ti ti-copy"></i>複製成新單', () => { qePvExit(); try { parent.postMessage({ qe: 'copy', no, kind: QE_KIND === 'custom' ? 'custom' : '' }, location.origin); } catch (e) {} });
+  }
+  const to = $q('pv-btn-toorder'); if (to) to.style.display = (QE_ROLE === 'admin' && QE_KIND !== 'custom' && qType !== 'consign' && editingQuoteNo) ? '' : 'none';
+  const cp = $q('pv-btn-copy'); if (cp) cp.style.display = '';
+  qePreview();
+}
+function qePvExit() {
+  QE_PV = false; pvSetPreviewOnly(null); $q('pov').style.display = 'none';
+  ['pv-btn-copy', 'pv-btn-toorder'].forEach(id => { const b = $q(id); if (b) b.style.display = 'none'; });
+}
+{
+  const _close = closePreview, _edit = pvEditThis;
+  closePreview = function () { if (!QE_PV) return _close(); qePvExit(); FORM_DIRTY = false; try { if (parent !== window) { parent.postMessage({ qe: 'close' }, location.origin); return; } } catch (e) {} location.href = '../'; };
+  pvEditThis = function () { if (!QE_PV) return _edit(); qePvExit(); qeSync(); };   // 單已經載在表單裡，關掉預覽就是編輯畫面
 }
 // 舊單：照客戶名稱（含舊寫法）把上面的客戶下拉選好（只選，不重新帶資料）
 function qeSelectCustomerByName(name) {
