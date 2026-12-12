@@ -17,6 +17,9 @@ function qeMasters(force) {
   }, e => { QE_M_P = null; throw e; });
   return QE_M_P;
 }
+const QE_CS_ROUTE = { getConsignCustomers: 'csGetCustomers', saveConsignCustomer: 'csSaveCustomer', saveConsignDiscount: 'csSaveDiscount', deleteConsignDiscount: 'csDeleteDiscount',
+  addConsignMovement: 'csAddMovement', addConsignMovements: 'csAddMovements', getConsignInventory: 'csGetInventory', getConsignLedger: 'csGetLedger', getConsignMonthly: 'csGetMonthly',
+  factoryConsignSync: 'csFactorySync', getFactoryConsignDealers: 'csGetFactoryDealers', getFactoryConsignPending: 'csGetFactoryPending', saveFactoryMap: 'csSaveFactoryMap' };
 async function qeLocalRoute(p) {
   const a = p.action;
   if (a === 'getCompanyData') { const m = await qeMasters(p.refresh); return { ok: true, companies: m.companies, products: m.products, rules: m.rules || [] }; }
@@ -26,7 +29,14 @@ async function qeLocalRoute(p) {
   if (a === 'syncCustomerProducts') { await qeMasters(true); return { ok: true }; }
   if (a === 'nextExportVer') { return fxPost({ action: 'qeExportVer', key: p.key, filename: p.filename }); }
   if (a === 'syncCalendarNow' || a === 'getOrderStatusList') return { ok: true, list: [], rows: [] };
-  if (a === 'getVerifyKey') return fxPost({ action: 'qsVerifyKey', no: p.no });   // 階段 5 D：QR 驗證碼改由廠務算
+  if (a === 'getVerifyKey') return fxPost({ action: 'qsVerifyKey', no: p.no });
+  if (QE_CS_ROUTE[a]) {   // 階段 5 E：寄售帳改走廠務（參數照舊傳）
+    const b = Object.assign({}, p); delete b.token; b.action = QE_CS_ROUTE[a];
+    const d = await fxPost(b);
+    if (!rcIsRead(a)) rcClear();   // 寫入後清讀取快取（同 fxRoute），畫面才會讀到新的
+    return d;
+  }
+  if (a === 'listShipments') return { ok: true, shipments: [] };   // 階段 5 D：QR 驗證碼改由廠務算
   if (a === 'generateQuoteDocument' || a === 'listQuotePdfs') return { ok: false, error: '正式文件改成直接下載 Word' };
   return undefined;
 }
@@ -128,7 +138,7 @@ function qeSetKind(k, quiet) {
     if (typeof syncCustomPills === 'function') syncCustomPills();
   }
   if (!custom) {
-    const t = k === 'ownbrand' ? (qType === 'ownlabel' ? 'ownlabel' : 'ownbrand') : k;
+    const t = k === 'ownbrand' ? ((qType === 'ownlabel' || qType === 'consign') ? qType : 'ownbrand') : k;   // 寄售月結單（consign）歸在自有品牌，類型不改
     if (qType !== t) setType(t);
   }
   if (!quiet && $q('qe-cus').value) qeApplyCustomer($q('qe-cus').value, true);
@@ -137,7 +147,7 @@ function qeSetKind(k, quiet) {
 function qeSync() {
   const k = QE_KIND;
   [...$q('qe-types').children].forEach(b => b.classList.toggle('on', b.dataset.k === k));
-  $q('qe-ownsub').style.display = (k === 'ownbrand') ? 'flex' : 'none';
+  $q('qe-ownsub').style.display = (k === 'ownbrand' && qType !== 'consign') ? 'flex' : 'none';   // 寄售月結單不顯示一次性採購／客製標切換
   [...$q('qe-ownsub').children].forEach(b => b.classList.toggle('on', b.dataset.t === qType));
   qeChips(); qeBar(); qeLiveSoon();
   const ed = k === 'custom' ? (typeof CX_EDITING !== 'undefined' && CX_EDITING) : editingQuoteNo;
@@ -275,7 +285,7 @@ function qeBar() {
   } else if ($q('cx-dep-amt') && (typeof cxPayMode !== 'function' || cxPayMode() === 'ratio')) sub = '訂金 ' + $q('cx-dep-amt').textContent;
   $q('qe-totsub').textContent = sub + (($q(custom ? 'c-taxmode' : 'tp-exc') && (custom ? $q('c-taxmode').value === 'exc' : taxMode === 'exc')) ? '（未稅價＋稅）' : '');
   const saved = custom ? !!(typeof CX_EDITING !== 'undefined' && CX_EDITING) : !!editingQuoteNo;
-  $q('qe-toorder').style.display = (saved && !FORM_DIRTY && QE_ROLE === 'admin') ? '' : 'none';
+  $q('qe-toorder').style.display = (saved && !FORM_DIRTY && QE_ROLE === 'admin' && qType !== 'consign') ? '' : 'none';   // 寄售月結單是請款單，廠務那邊用「經銷商寄售」結清，不轉訂單
 }
 let QE_LIVE_T = 0;
 function qeLiveSoon() { clearTimeout(QE_LIVE_T); QE_LIVE_T = setTimeout(qeLive, 350); qeBar(); }
@@ -316,6 +326,7 @@ function qeIsDirty() {
   return typeof isFormDirty === 'function' && isFormDirty();
 }
 function qeClose() {
+  if (QE_CS && QE_CS_MODE === 'quote') { if (qeIsDirty() && !confirm('還有沒儲存的內容，確定要回寄售帳？')) return; FORM_DIRTY = false; qeConsignShow(true); return; }
   if (qeIsDirty() && !confirm('還有沒儲存的內容，確定要關閉？')) return;
   try { if (parent !== window) { parent.postMessage({ qe: 'close' }, location.origin); return; } } catch (e) {}
   location.href = '../';
@@ -346,6 +357,7 @@ let QE_ROLE = '';
    畫面、計算、PDF 都是原本報價系統的程式；QR 改連廠務的客戶回報頁（09_verify_form verifyQrUrl） */
 const QE_P0 = new URLSearchParams(location.search);
 const QE_VIEW = QE_P0.get('view') === 'verify' ? 'verify' : (QE_P0.get('vfo') ? 'ship' : '');
+const QE_CS = QE_P0.get('view') === 'consign';   // 階段 5 E：寄售帳（編輯器照常開好、藏起來，月結「轉為報價單」直接切過去）
 // ORDERS_CACHE（04_company.js 宣告）：驗收管理用的「單號 → 客戶」，原本是報價系統的訂單追蹤，廠務改讀報價單清單（loadOrders）
 async function loadOrders(force) {
   if (ORDERS_CACHE && !force) return ORDERS_CACHE;
@@ -376,6 +388,37 @@ function qeVerifyBoot() {
     w.innerHTML = '<div style="font-size:16px;margin-bottom:14px">驗收單視窗已關閉。</div>'
       + '<button class="qe-btn" onclick="qeClose()">回廠務</button>'
       + '<div style="font-size:12.5px;margin-top:12px">按了「產生」的話：留底已在存，列印視窗會另外打開。要重印或修改，到廠務「驗收單」分頁找這一筆。</div>';
+  };
+}
+/* ---------- 階段 5 E：寄售帳（Molly 12/12：報價系統寄售帳原樣搬進廠務）----------
+   ?view=consign：照報價系統「寄售」頁（寄售客戶、庫存、明細帳、月結、廠務待出貨、寄售驗收單）。
+   打開時先自動跟廠務寄售帳同步一次（原本報價系統每小時排程）。月結「轉為報價單」＝切到同一頁的報價單編輯器，存好後按「✕」回寄售帳。 */
+let QE_CS_MODE = 'consign';
+function qeConsignShow(on) {
+  QE_CS_MODE = on ? 'consign' : 'quote';
+  document.body.classList.toggle('qe-cmode', !!on);
+  $q('qe-cs').style.display = on ? '' : 'none';
+  $q('page-consign').classList.toggle('on', !!on);
+  let embedded = false; try { embedded = parent !== window; } catch (e) {}
+  document.querySelector('.qe-top').style.display = (on && embedded) ? 'none' : '';
+  $q('qe-title').textContent = on ? '寄售帳' : '寄售月結報價單';
+  if (!on) qeSetKind('ownbrand', true);
+  qeSync(); qeLiveSoon();
+}
+async function qeConsignBoot() {
+  qeConsignShow(true);
+  await initConsignPage(true).catch(e => toast(e.message || '讀取寄售帳失敗', 'err'));
+  // 開頁自動同步廠務寄售帳；有新進帳才重讀
+  try {
+    const r = await apiCall({ action: 'factoryConsignSync', token: AUTH_TOKEN });
+    if (r && r.ok && ((r.inserted || []).length || (r.linked || []).length)) { toast('已從廠務同步 ' + ((r.inserted || []).length + (r.linked || []).length) + ' 筆寄售進出', 'ok'); await initConsignPage(true).catch(() => {}); if (typeof onSelectConsignCustomer === 'function' && CS_CUR) onSelectConsignCustomer(); }
+    else if (typeof csFxRenderStatus === 'function') { await csFxLoad(true).catch(() => {}); csFxRenderStatus(); }
+  } catch (e) {}
+  const _toQ = consignMonthlyToQuote;
+  consignMonthlyToQuote = function () {
+    const n = $q('f-note'); const before = n ? n.value : '';
+    _toQ();
+    if (qType === 'consign' && n && n.value !== before && /^寄售月結/.test(n.value)) { QE_KIND_PICKED = true; qeConsignShow(false); }   // 真的帶入了才切到報價單
   };
 }
 async function qeBoot() {
@@ -420,6 +463,7 @@ async function qeBoot() {
     FORM_DIRTY = copy;
   } else qeSetKind('bottle', true);
   if (FX_MODE.user && $q('f-hdl') && !no) $q('f-hdl').value = FX_MODE.user;
+  if (QE_CS) qeConsignBoot();
   qeSync(); qeLive();
   $q('qe-loading').style.display = 'none';
 }

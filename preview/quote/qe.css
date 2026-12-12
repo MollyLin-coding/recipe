@@ -97,3 +97,7 @@ body{display:flex;flex-direction:column;background:var(--qe-bg);font-family:'DM 
 body.qe-vmode .qe-body,body.qe-vmode .qe-bar{display:none!important}
 body.qe-vmode #qe-vm{flex:1;overflow:auto;padding:12px}
 body.qe-vmode #page-verify .rec-wrap{max-width:1200px;margin:0 auto}
+/* 階段 5 E：寄售帳模式 */
+body.qe-cmode .qe-body,body.qe-cmode .qe-bar{display:none!important}
+body.qe-cmode #qe-cs{flex:1;overflow:auto;padding:12px}
+body.qe-cmode #page-consign .rec-wrap{max-width:1200px;margin:0 auto}
