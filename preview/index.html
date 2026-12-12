@@ -717,7 +717,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.70-preview';
+const APP_VERSION='v4.71-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1243,7 +1243,7 @@ function switchTab(tab) {
   if (tab === 'gift' && !canGift()) { toast('🔒 禮盒組出貨僅 admin／PM／倉管可用'); return; }   // v4.67
   if (tab === 'today' && !_todayVisible()) { toast('🔒 今日待辦僅 admin／PM／倉管可用'); return; }   // v4.50
   // v3.39 業績模型有未儲存變更 → 離開前確認（留在原分頁）
-  if (tab !== curTab && curTab === 'perf' && _perfDirty && !confirm('📈 業績模型有未儲存的變更，離開將捨棄，確定離開？')) return;
+  if (tab !== curTab && curTab === 'perf' && _perfDirty && !switchTab._ok) { askConfirm({ title: '離開業績模型？', note: '📈 有未儲存的變更，離開會捨棄。', ok: '捨棄並離開', cancel: '留在這頁' }).then(ok => { if (ok) { switchTab._ok = true; try { switchTab(tab); } finally { switchTab._ok = false; } } }); return; }
   curTab = tab;
   _sessTab(tab); // v3.19 F5 還原到原分頁：切分頁即記錄
 
@@ -1593,7 +1593,7 @@ function showApplyModal() {
     // 占比總和檢查（B）：套用後總和 = 有填新值用新值，其餘維持原 pct
     const chg = {}; items.forEach(it => { chg[it.name] = it.newVal; });
     const sumPct = rdata.ingredients.reduce((s,ing) => s + (chg[ing.name] !== undefined ? chg[ing.name] : (ing.pct||0)), 0);
-    if (Math.abs(sumPct - 100) >= 0.1 && !confirm(`套用後占比總和為 ${sumPct.toFixed(1)}%（與 100% 不符），體積與 ABV 會失真。確定仍要送出申請？`)) return;
+    if (Math.abs(sumPct - 100) >= 0.1 && !await askConfirm({ title: '占比總和不是 100%', rows: [['套用後總和', sumPct.toFixed(1) + '%']], note: '體積與 ABV 會失真。仍要送出申請？', ok: '仍要送出', cancel: '回去修正' })) return;
     const res = await api({ action:'submitApply', creator:curUser.username, client:curClient, sheet:curSheet, recipe:rdata.recipeName||rdata._dn, items:JSON.stringify(items) });
     if (res.ok) { toast('申請已送出'); modal.remove(); } else toast('送出失敗:' + res.error);
   });
@@ -2377,18 +2377,19 @@ function rdDraftBar() {
   if (bar) { bar.innerHTML = html; }
   else { card.insertAdjacentHTML('beforebegin', `<div id="rdDraftBar">${html}</div>`); }
 }
-function rdResumeDraft() {
+async function rdResumeDraft() {
   const d = lsGet('np_rdDraft');
   if (!d || !d.state) { toast('暫存不存在'); return; }
-  if (rdState.ings.length && !confirm('目前畫面上的試算內容將被暫存草稿取代，繼續？')) return;
+  if (rdState.ings.length && !await askConfirm({ title: '載入暫存草稿？', rows: [['目前畫面', (rdState.title || '未命名') + '（' + rdState.ings.length + ' 項原料）'], ['草稿', (d.state.title || '未命名')]], note: '目前畫面上的試算內容會被草稿取代。', ok: '載入草稿', danger: false })) return;
   rdState = d.state;
   if (!rdState.matSel) rdState.matSel = {};
   if (!Array.isArray(rdState.ings)) rdState.ings = [];
   renderRdPage(document.getElementById('mainContent'));
   toast('已載入暫存草稿，繼續編輯吧');
 }
-function rdDiscardDraft() {
-  if (!confirm('捨棄這份暫存草稿？')) return;
+async function rdDiscardDraft() {
+  const d = lsGet('np_rdDraft');
+  if (!await askConfirm({ title: '捨棄這份暫存草稿？', rows: [['草稿', d && d.state ? (d.state.title || '未命名') : '']], ok: '捨棄' })) return;
   try { localStorage.removeItem('np_rdDraft'); } catch (e) {}
   rdDraftBar();
   toast('已捨棄暫存');
@@ -2738,10 +2739,14 @@ async function rdSave() {
   // v3.44 改名防呆（主公 9/6 事故：載入 V2.2→改標題成 V2.3→按儲存＋確定＝V2.2 就地改名覆寫消失）：
   //   標題與載入時不同＝十之八九要另存新版 → 預設走「另存」，要覆蓋得再明確按一次取消
   if (_sid && rdState.srcName && (rdState.title || '') !== rdState.srcName) {
-    if (confirm('偵測到名稱已從「' + rdState.srcName + '」改為「' + (rdState.title || '未命名') + '」。\n\n按「確定」＝另存成新的一筆（原「' + rdState.srcName + '」保留不動）✅ 建議\n按「取消」＝覆蓋原記錄（舊名稱與舊內容將永久消失）')) _sid = '';
-  } else if (_sid && !confirm('「' + (rdState.title || '未命名') + '」是從既有記錄載入編輯的。\n\n按「確定」＝更新原記錄（覆蓋舊內容）\n按「取消」＝另存成新的一筆')) _sid = '';
+    const a1 = await askConfirm({ title: '名稱改了，要另存還是覆蓋？', rows: [['原名稱', rdState.srcName], ['新名稱', rdState.title || '未命名']], note: '建議「另存成新的一筆」（原記錄保留不動）。選「覆蓋原記錄」舊名稱與舊內容會永久消失。', ok: '另存成新的一筆（建議）', alt: '覆蓋原記錄', danger: false });
+    if (!a1) return; if (a1 === true) _sid = '';
+  } else if (_sid) {
+    const a2 = await askConfirm({ title: '更新原記錄，還是另存？', rows: [['記錄', rdState.title || '未命名']], note: '這筆是從既有記錄載入編輯的。', ok: '更新原記錄', alt: '另存成新的一筆', danger: false });
+    if (!a2) return; if (a2 === 'alt') _sid = '';
+  }
   const sp = window._rdPctSum;
-  if (sp !== undefined && Math.abs(sp - 100) >= 0.1 && !confirm(`目前占比總和 ${sp.toFixed(1)}%（與 100% 不符），確定仍要儲存？`)) return;
+  if (sp !== undefined && Math.abs(sp - 100) >= 0.1 && !await askConfirm({ title: '占比總和不是 100%', rows: [['目前總和', sp.toFixed(1) + '%']], note: '仍要儲存？', ok: '仍要儲存', cancel: '回去修正' })) return;
   const res = await api({ action:'saveRdRecord', id:_sid, creator:curUser.username, client:rdState.client||'', name:rdState.title||'未命名', volume:rdState.tv, bottle:rdState.bt, ingredients:JSON.stringify(_kept), results:JSON.stringify(window._rdRes||{}) });
   if (res.ok) {
     if (_dropped > 0) { rdState.ings = _kept; rdRender(); rdCalc(); }   // 畫面同步濾除結果
@@ -2763,7 +2768,7 @@ async function rdSaveAs() {
   const nm = _nn.trim();
   if (!nm) { toast('名稱不可空白，未儲存'); return; }
   const sp = window._rdPctSum;
-  if (sp !== undefined && Math.abs(sp - 100) >= 0.1 && !confirm(`目前占比總和 ${sp.toFixed(1)}%（與 100% 不符），確定仍要另存？`)) return;
+  if (sp !== undefined && Math.abs(sp - 100) >= 0.1 && !await askConfirm({ title: '占比總和不是 100%', rows: [['目前總和', sp.toFixed(1) + '%']], note: '仍要另存？', ok: '仍要另存', cancel: '回去修正' })) return;
   const res = await api({ action:'saveRdRecord', id:'', creator:curUser.username, client:rdState.client||'', name:nm, volume:rdState.tv, bottle:rdState.bt, ingredients:JSON.stringify(_kept), results:JSON.stringify(window._rdRes||{}) });
   if (res.ok) {
     if (_dropped > 0) { rdState.ings = _kept; rdRender(); rdCalc(); }
@@ -3329,7 +3334,8 @@ const EXTRA_CLIENT_RECIPES = {
 const EXTRA_CLIENTS = Object.keys(EXTRA_CLIENT_RECIPES);
 function clientLabel(key) { return CLIENT_LABELS[key] || key; }
 // v4.70 頁內確認卡（Molly 12/12：取代瀏覽器 confirm()，在頁面內寫清楚要動的是哪一筆）
-// askConfirm({ title, rows:[[欄名,值]], items:[文字], note, ok, cancel, danger }) → Promise<true|false>；Esc／點外面＝取消，預設焦點在「取消」
+// askConfirm({ title, rows:[[欄名,值]], items:[文字], note, ok, cancel, danger, alt }) → Promise<true|false|'alt'>；Esc／點外面＝取消，預設焦點在「取消」
+// v4.71 alt：第三顆按鈕（例：「另存」vs「覆蓋」），按了回 'alt'；取消永遠是「什麼都不做」
 function askConfirm(o) {
   o = o || {};
   const danger = o.danger !== false;
@@ -3343,14 +3349,14 @@ function askConfirm(o) {
     bg.innerHTML = `<div class="modal-box ac-box" role="alertdialog" aria-modal="true" aria-labelledby="acTitle">
       <div class="modal-title" id="acTitle" style="margin-bottom:10px;color:${danger ? 'var(--red)' : 'var(--gold-dk)'};">${danger ? '⚠️ ' : ''}${e(o.title || '確定？')}</div>
       ${rows ? `<div class="ac-rows">${rows}</div>` : ''}${its.length ? `<div class="ac-items">${its.map(x => `<div>${e(x)}</div>`).join('')}</div>` : ''}${o.note ? `<div class="ac-note">${e(o.note).replace(/\n/g, '<br>')}</div>` : ''}
-      <div class="ac-btns"><button type="button" class="btn btn-ghost" data-ac="0">${e(o.cancel || '取消')}</button><button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ac="1">${e(o.ok || (danger ? '確定刪除' : '確定'))}</button></div>
+      <div class="ac-btns"><button type="button" class="btn btn-ghost" data-ac="0">${e(o.cancel || '取消')}</button>${o.alt ? `<button type="button" class="btn btn-ghost" data-ac="2" style="border:1px solid var(--border);">${e(o.alt)}</button>` : ''}<button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ac="1">${e(o.ok || (danger ? '確定刪除' : '確定'))}</button></div>
     </div>`;
     let done = false, downOnBg = false;
     const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); finish(false); } };
     const finish = v => { if (done) return; done = true; window.removeEventListener('keydown', onKey, true); bg.remove(); try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (x) {} resolve(v); };
     window.addEventListener('keydown', onKey, true);
     bg.addEventListener('mousedown', ev => { downOnBg = ev.target === bg; });
-    bg.addEventListener('click', ev => { if (ev.target === bg) { if (downOnBg) finish(false); return; } const b = ev.target.closest('[data-ac]'); if (b) finish(b.dataset.ac === '1'); });
+    bg.addEventListener('click', ev => { if (ev.target === bg) { if (downOnBg) finish(false); return; } const b = ev.target.closest('[data-ac]'); if (b) finish(b.dataset.ac === '2' ? 'alt' : b.dataset.ac === '1'); });
     document.body.appendChild(bg);
     bg.querySelector('[data-ac="0"]').focus();
   });
@@ -4567,7 +4573,7 @@ async function showShipModal(oi) {
         + (res.storageIn ? "｜已入客戶寄倉 " + res.storageIn + " 款" : ""), 3600);
       modal.remove(); loadOrderMgmt(); showShipDateAlerts();
       if (typeof renderStockPage === "function" && curTab === "stock") renderStockPage();
-      if (vfCanOpen(o.orderNo) && confirm("已登記第 " + res.seq + " 次出貨。\n要現在印這次出貨的驗收單嗎？")) qtOpenVerify(o.orderNo, res.seq);   // v4.36 階段 3 第 2 步
+      if (vfCanOpen(o.orderNo) && await askConfirm({ title: '已登記第 ' + res.seq + ' 次出貨', rows: acOrderRows(o.orderNo), note: '要現在印這次出貨的驗收單嗎？', ok: '印驗收單', cancel: '先不印', danger: false })) qtOpenVerify(o.orderNo, res.seq);   // v4.36 階段 3 第 2 步
     } else toast("登記失敗：" + (res.error || ""));
   });
 }
@@ -4648,12 +4654,17 @@ function orderDraftArm(){
     if(meat) lsSet('np_orderDraft',{ts:Date.now(),snap:s});
   },4000);
 }
+async function orderModalCancel(btn, isEdit) {   // v4.71 取消編輯（原本是 inline confirm）
+  if (!await askConfirm({ title: '放棄未儲存的變更？', note: isEdit ? '這張訂單的修改不會存。' : '這張新單不會建立，草稿也會刪除。', ok: '放棄', cancel: '繼續編輯' })) return;
+  if (!isEdit) orderDraftClear();
+  btn.closest('.modal-bg').remove();
+}
 function orderDraftTryRestore(){
   const d=lsGet('np_orderDraft'); if(!d||!d.snap) return;
   if(Date.now()-(d.ts||0)>86400000){ orderDraftClear(); return; } // 超過24小時視為過期
   const w=new Date(d.ts), t=('0'+w.getHours()).slice(-2)+':'+('0'+w.getMinutes()).slice(-2);
-  if(!confirm('💾 發現上次未儲存的建單草稿（'+t+' 留存）。\n按「確定」還原草稿；按「取消」開全新建單（草稿將刪除）。')){ orderDraftClear(); return; }
-  const s=d.snap;
+  if(!orderDraftTryRestore._go){ askConfirm({ title: '💾 發現上次未儲存的建單草稿', rows: [['留存時間', t], ['客戶', (d.snap.header && d.snap.header.om_client && d.snap.header.om_client.v) || '']], note: '要還原草稿繼續填，還是開全新建單（草稿將刪除）？', ok: '還原草稿', cancel: '開全新建單', danger: false }).then(ok => { if (ok) { orderDraftTryRestore._go = d; try { orderDraftTryRestore(); } finally { orderDraftTryRestore._go = null; } } else orderDraftClear(); }); return; }
+  const s=orderDraftTryRestore._go.snap;
   // 1) 訂單類型：dispatch change 讓客戶欄位連動重建
   const typeEl=document.getElementById('om_type');
   if(typeEl&&s.header.om_type){ typeEl.value=(s.header.om_type.v==='代工訂單(全客製)'?TYPE_OEM_CUSTOM_UI:s.header.om_type.v); typeEl.dispatchEvent(new Event('change')); }
@@ -4704,7 +4715,7 @@ function showOrderModal(edit) {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
       <div class="modal-title" style="margin:0;">${isEdit ? ('✏️ 編輯訂單 ' + edit.orderNo) : '＋ 新增出貨訂單'}</div>
       <div style="display:flex;gap:6px;flex:0 0 auto;">
-        <button class="btn btn-ghost btn-sm" style="white-space:nowrap;" onclick="if(confirm('放棄未儲存的變更？')){${isEdit?'':'orderDraftClear();'}this.closest('.modal-bg').remove()}">✕ 取消編輯</button>
+        <button class="btn btn-ghost btn-sm" style="white-space:nowrap;" onclick="orderModalCancel(this,${isEdit?1:0})">✕ 取消編輯</button>
         <button class="btn btn-primary btn-sm" id="om_sub_top" style="white-space:nowrap;">💾 儲存並關閉</button>
       </div>
     </div>
@@ -4733,7 +4744,7 @@ function showOrderModal(edit) {
     <div id="omConsignHint" style="display:none;margin:0 0 10px;padding:9px 12px;border:1px dashed var(--border);border-radius:8px;background:var(--bg);color:var(--ink3);font-size:12px;line-height:1.6;">🤝 此為寄售訂單，只看出貨量，金額結算請看「經銷商寄售統計」頁面（總金額／訂金／尾款一律不填，月結後由系統自動建立認列單）</div><!-- v3.28 -->
     <div id="omFinWrap">${isPM() ? '' : financeFieldsHtml(isEdit ? edit : null)}</div><!-- v3.9 PM 不見金流明細；後端 PM 編輯亦不寫 N~V -->
     <div id="omDeliveryWrap">${deliveryFieldsHtml(isEdit ? edit : null)}</div>
-    <div class="fe" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="if(confirm('放棄未儲存的變更？')){${isEdit?'':'orderDraftClear();'}this.closest('.modal-bg').remove()}">✕ 取消編輯</button><button class="btn btn-primary btn-sm" id="om_sub">💾 儲存並關閉</button></div>`, { locked: true });
+    <div class="fe" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="orderModalCancel(this,${isEdit?1:0})">✕ 取消編輯</button><button class="btn btn-primary btn-sm" id="om_sub">💾 儲存並關閉</button></div>`, { locked: true });
   if (isEdit) {
     document.getElementById('om_client').value = edit.client;
     if (t0 === '自行keyin') { const c = document.getElementById('om_type_custom'); if (c) { c.style.display = ''; c.value = edit.orderType || ''; } }
@@ -4990,7 +5001,7 @@ async function consignShipItem(oi, ii) {
   if (tracked && qty > stock) {   // v3.47 不擋、改警告視窗（負庫存）
     const go = await consignShortWarn([{ product: it.product, have: stock, need: qty }]);
     if (!go) return;
-  } else if (!confirm(`確認 ${date} 寄出 ${it.product} × ${qty} 瓶給 ${clientLabel(o.client)}？\n會扣南坡萬成品庫存、自動加入經銷商門市在庫，並把叫貨單標為已出貨。`)) return;
+  } else if (!await askConfirm({ title: '確認寄出？', rows: [['客戶', clientLabel(o.client)], ['Lot', o.lot || '—'], ['訂單', o.orderNo], ['日期', date]], items: [it.product + ' × ' + qty], note: '會扣南坡萬成品庫存、自動加入經銷商門市在庫，並把叫貨單標為已出貨。', ok: '確認寄出', danger: false })) return;
   const res = await api({ action: 'addShipment', orderNo: o.orderNo, date, lines: JSON.stringify([{ product: it.product, bottleType: it.bottleType || '', volume: it.volume || '', qty }]), note: '寄出給經銷商（單款一鍵）', operator: (curUser && curUser.username) || '', allowShort: '1' });
   if (!res.ok) {   // v3.33 失敗改彈窗（toast 5 秒容易漏看：9/3 主公按寄出被成品庫存擋下卻沒看到）
     makeModal('<div class="modal-title" style="color:var(--red);">✕ 寄出失敗，未寫入任何資料</div>'
@@ -5049,7 +5060,7 @@ function showCompleteModal(oi, ii) {
 //    舊 shipOrder 是拿「訂單的客戶」扣庫存，對經銷商/樣品客戶永遠找不到帳（成品庫存只有南坡萬v.2 一本）。
 async function confirmShip(oi) {
   const o = window._mgmtOrders[oi]; if (!o) return;
-  if (!confirm(`確認出貨 ${o.orderNo}？將自動扣成品庫存，不可復原。`)) return;
+  if (!await askConfirm({ title: '確認整張出貨？', rows: acOrderRows(o.orderNo), items: acOrderItems(o.orderNo), note: '將自動扣成品庫存，不可復原。', ok: '確認出貨', danger: false })) return;
   const res = await api({ action: 'shipOrder', orderNo: o.orderNo, operator: (curUser && curUser.username) || '' });
   if (res.ok) { toast(`已出貨 ${o.orderNo}（扣 ${res.shippedItems} 款）`); loadOrderMgmt(); }
   else toast(res.error || '出貨失敗');
@@ -5367,7 +5378,7 @@ function giftNew() {
     if (!r || !r.ok) { toast('開單失敗：' + ((r && r.error) || ''), 5000); return; }
     m.remove(); toast('已開 ' + r.checkNo + '，禮盒組件已扣庫存', 3000);
     await giftLoad(); giftRender();
-    if (confirm('已開單 ' + r.checkNo + '。要現在列印給倉管點檢／客戶簽收嗎？')) giftPrint(r.id);
+    if (await askConfirm({ title: '已開單 ' + r.checkNo, rows: [['客戶', client], ['組數', sets]], note: '要現在列印給倉管點檢／客戶簽收嗎？', ok: '列印', cancel: '先不印', danger: false })) giftPrint(r.id);
   });
 }
 function giftEdit(id) {
@@ -5814,7 +5825,7 @@ async function stgWithdraw() {
     if (!res || !res.ok) { toast('提領失敗：' + ((res && res.error) || '')); return; }
     modal.remove(); toast('已提領 ' + (res.saved || []).length + ' 款', 3000);
     await stgLoad();
-    if (confirm('已提領。要現在印「寄倉提領單」給客戶簽嗎？')) stgPrint(gid);
+    if (await askConfirm({ title: '已提領 ' + (res.saved || []).length + ' 款', note: '要現在印「寄倉提領單」給客戶簽嗎？', ok: '印提領單', cancel: '先不印', danger: false })) stgPrint(gid);
   });
 }
 function stgPrint(gid) {
@@ -5958,8 +5969,7 @@ async function stockInDupGuard(item, qty) {
     const ds = mm ? (MO.indexOf(mm[1]) / 3 + 1) + '/' + Number(mm[2]) : String(x.date || '');
     return '・' + ds + '  +' + x.qty + ' 瓶  Run Card ' + (m ? m[1] : '') + (x.lot ? '（' + (/^lot/i.test(x.lot) ? '' : 'Lot ') + x.lot + '）' : '');
   }).join('\n');
-  return confirm('⚠️ 此批已由 Run Card 入庫，確定要再入庫嗎？\n\n「' + item + '」近 14 天已有 Run Card 完工自動入庫：\n' + lines
-    + '\n\nRun Card 結單後系統會自動入庫，不需要再手動入一次。\n只有「另一批酒」或「補 Run Card 瓶數的差額」才按「確定」；\n同一批請按「取消」。\n\n本次要手動入庫：+' + qty + ' 瓶');
+  return await askConfirm({ title: '此批可能已由 Run Card 入庫', rows: [['酒款', item], ['本次手動入庫', '+' + qty + ' 瓶']], items: lines.split('\n'), note: 'Run Card 結單後系統會自動入庫，不需要再手動入一次。只有「另一批酒」或「補 Run Card 瓶數的差額」才確定再入庫；同一批請取消。', ok: '確定再入庫', cancel: '取消（同一批）' });
 }
 
 async function doStockIn() {
@@ -6050,7 +6060,7 @@ async function loadHistory() {
   }).join('');
 }
 async function doReview(id, approved) {
-  if (!confirm(`確認${approved?'核准並寫入酒譜':'拒絕'}？`)) return;
+  if (!await askConfirm({ title: approved ? '核准並寫入酒譜？' : '拒絕這筆申請？', rows: [['申請', id]], ok: approved ? '核准' : '拒絕', danger: !approved })) return;
   const res = await api({ action:'reviewApply', id, approve:String(approved), reviewer:curUser.username });
   if (res.ok) { toast(approved?'已核准':'已拒絕'); renderApplyPage(document.getElementById('mainContent')); }
   else toast('操作失敗:'+res.error);
@@ -6105,7 +6115,7 @@ async function loadRdHistory() {
 
 async function doRdReview(id, approved) {
   // QC-4：更新確認文字（Batch 3 已上線，核准後自動建立分頁）
-  if (!confirm(`確認${approved?'核准此研發申請？核准後將自動建立新酒譜分頁。':'拒絕此研發申請？'}？`)) return;
+  if (!await askConfirm({ title: approved ? '核准此研發申請？' : '拒絕此研發申請？', rows: [['申請', id]], note: approved ? '核准後將自動建立新酒譜分頁。' : '', ok: approved ? '核准' : '拒絕', danger: !approved })) return;
   const res = await api({ action:'reviewRdApply', id, approve:String(approved), reviewer:curUser.username });
   if (res.ok) {
     // QC-1：顯示 warn（createRecipeSheet 失敗時 GAS 回傳 ok:true + warn）
@@ -6209,7 +6219,7 @@ async function qtToOrder(no, btn) {
   const its = JSON.parse(pre.payload.items || '[]');
   const msg = (pre.update ? '更新訂單 ' + pre.orderNo + '（訂金、尾款、收款日留訂單上的，不會被報價單蓋掉）' : '建立新訂單') + '\n客戶：' + pre.payload.client + '\n總金額（不含運費）：' + pre.payload.total
     + '\n品項：\n' + its.map(function (i) { return '・' + i.product + ' ' + (i.volume || '') + ' ×' + i.qty; }).join('\n') + (pre.notes.length ? '\n\n變動：\n' + pre.notes.join('\n') : '') + '\n\n確定要' + (pre.update ? '更新' : '建立') + '嗎？';
-  if (!confirm(msg)) return;
+  if (!await askConfirm({ title: pre.update ? '更新訂單 ' + pre.orderNo + '？' : '建立新訂單？', rows: [['客戶', pre.payload.client], ['報價單', no], ['總金額（不含運費）', 'NT$' + Number(pre.payload.total || 0).toLocaleString()]], items: its.map(i => i.product + ' ' + (i.volume || '') + ' × ' + i.qty), note: (pre.update ? '訂金、尾款、收款日留訂單上的，不會被報價單蓋掉。' : '') + (pre.notes.length ? '\n變動：\n' + pre.notes.join('\n') : ''), ok: pre.update ? '更新訂單' : '建立訂單', danger: false })) return;
   lockRun(btn, async () => {
     const r = await api({ action: 'quoteToOrder', quoteNo: no });
     if (!r || !r.ok) { alert('失敗：' + ((r && r.error) || '')); return; }
@@ -7087,7 +7097,7 @@ async function usersSave(i) {
   if ((role === '經銷商' ? dealer : '') !== (u.dealer || '')) chg.push('經銷商');
   if (password) chg.push('重設密碼');
   if (!chg.length) { toast('沒有變更'); return; }
-  if (!confirm('確定修改「' + u.username + '」？\n' + chg.join('、') + '\n\n修改後這個帳號要重新登入。')) return;
+  if (!await askConfirm({ title: '修改這個帳號？', rows: [['帳號', u.username]], items: chg, note: '修改後這個帳號要重新登入。', ok: '確定修改', danger: false })) return;
   const p = { action: 'userSave', mode: 'update', username: u.username, role: role, dealer: dealer };
   if (password) p.password = password;
   const r = await api(p);
@@ -7184,10 +7194,10 @@ async function rcStockAsk(){
       +'<div style="font-size:12px;color:var(--ink3);margin-top:6px;line-height:1.6;">預設帶最終產出瓶數，留樣或不入庫的瓶數請自行扣掉。按「確認入庫」後成品庫存會立刻更新。</div>'
       +'<div class="fe" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="rsa_ok">✔ 確認入庫</button><button class="btn btn-sm" id="rsa_no">取消</button></div>',{locked:true});
     const inp=m.querySelector('#rsa_qty'); try{ inp.focus(); inp.select(); }catch(e){}
-    m.querySelector('#rsa_ok').onclick=function(){
+    m.querySelector('#rsa_ok').onclick=async function(){
       const raw=String(inp.value).trim(), n=Number(raw);
       if(raw===''||!(n>=0)||Math.floor(n)!==n){ toast('入庫瓶數請填 0 以上的整數'); return; }
-      if(n>cnt&&!confirm('入庫 '+n+' 瓶比最終產出瓶數 '+cnt+' 瓶還多，確定嗎？')) return;
+      if(n>cnt&&!await askConfirm({ title:'入庫比產出還多', rows:[['入庫',n+' 瓶'],['最終產出',cnt+' 瓶']], note:'確定要入這個數量？', ok:'確定入庫', cancel:'回去改' })) return;
       f.stockInQty=n; m.remove(); resolve('asked');
     };
     m.querySelector('#rsa_no').onclick=function(){ m.remove(); resolve('cancel'); };
@@ -7659,7 +7669,7 @@ async function tsOpen(orderNo) {
       if (!pref) { err.textContent = '請先選「比較想用哪一支」'; return; }
       const untouched = [];
       ['A', 'B'].forEach(s => TS_AXES.forEach(([k, lb]) => { if (!F.touched[s + k]) untouched.push((s === 'A' ? '金門' : '皇家') + lb); }));
-      if (untouched.length && !confirm('這幾項還停在預設 5 分：\n' + untouched.join('、') + '\n\n確定就是 5 分嗎？')) return;
+      if (untouched.length && !await askConfirm({ title: '有幾項還停在預設 5 分', items: untouched, note: '確定就是 5 分嗎？', ok: '就是 5 分，儲存', cancel: '回去打分', danger: false })) return;
       const res = await apiBusy({ action: 'tastingSave', orderNo, client: o.client || '', a: m.querySelector('#ts_a').value.trim(), b: m.querySelector('#ts_b').value.trim(),
         scores: JSON.stringify({ A: F.A, B: F.B }), pref, note: m.querySelector('#ts_note').value.trim() }, '儲存中…');
       if (!res || !res.ok) { err.textContent = '儲存失敗：' + ((res && res.error) || '請稍後再試'); return; }
@@ -7835,7 +7845,7 @@ async function qcOpen(orderNo, ii) {
   window._qcCtx = { o, ii, it, std, list: r.list || [], hist: r.hist || [] };
 }
 async function qcSetStd(orderNo, ii, id, on) {
-  if (on && !confirm('把這張設為「' + ((window._qcCtx && window._qcCtx.it.product) || '') + '」的標準樣？\n同酒款原本的標準會被取代；之後的批次都會跟這張比。')) return;
+  if (on && !await askConfirm({ title: '設為標準樣？', rows: acOrderRows(orderNo).concat([['酒款', (window._qcCtx && window._qcCtx.it.product) || '']]), note: '同酒款原本的標準會被取代；之後的批次都會跟這張比。', ok: '設為標準', danger: false })) return;
   const r = await api({ action: 'qcSetStd', id, on: on ? '1' : '0' });
   if (!r || !r.ok) { reqWarn('設定失敗', (r && r.error) || ''); return; }
   toast(on ? '⭐ 已設為標準樣' : '已取消標準'); await ensureQcIndex(true); qcOpen(orderNo, ii);
@@ -8137,11 +8147,11 @@ async function accOpen(orderNo, ii) {
     } catch (e) { }
     peek();
   });
-  modal.querySelector('#accGenBtn').onclick = () => {
+  modal.querySelector('#accGenBtn').onclick = async () => {
     const d = accReadFrame(fr);
     if (!d) { reqWarn('試算器尚未載入完成', '請稍候一秒再按「一鍵生成」。'); return; }
     if (!(d.V > 0)) { toast('請先填原始酒液體積'); return; }
-    if (!confirm('以原始酒液 ' + Math.round(d.V).toLocaleString() + ' ml 生成「' + lotTxt + '_調整酸度」Run Card？\n（開啟編輯頁後要按「儲存」才會存進系統）')) return;
+    if (!await askConfirm({ title: '生成調整酸度 Run Card？', rows: [['原始酒液', Math.round(d.V).toLocaleString() + ' ml'], ['Run Card', lotTxt + '_調整酸度']], note: '開啟編輯頁後要按「儲存」才會存進系統。', ok: '生成', danger: false })) return;
     const st = accBuildRunCard(o, it, d, lotTxt, t);
     modal.remove();
     rcOpenEditor(st);
@@ -8207,11 +8217,11 @@ function rcAutoSaveArm(){
 function rcAutoSaveStop(){ if(_rcDraftTimer){ clearInterval(_rcDraftTimer); _rcDraftTimer=null; } }
 function rcDraftClear(){ try{ localStorage.removeItem('np_rcDraft'); }catch(e){} }
 // ── 編輯 Run Card 頁面（鎖定式 modal，只能按鈕關）──
-function rcOpenEditor(st){
+async function rcOpenEditor(st){
   // 有未儲存草稿（上次當機/斷線遺留）→ 詢問是否接續
   try{
     const d=lsGet('np_rcDraft');
-    if(d&&d.state&&confirm('💾 發現上次未儲存的 Run Card 草稿（'+new Date(d.ts).toLocaleString('zh-TW')+'）。\n按「確定」載入草稿接續編輯；按「取消」開新的這張（草稿將捨棄）。')){
+    if(d&&d.state&&await askConfirm({ title:'💾 發現上次未儲存的 Run Card 草稿', rows:[['留存時間',new Date(d.ts).toLocaleString('zh-TW')],['草稿',(d.state.id||'')+' '+(d.state.item||d.state.product||'')]], note:'要載入草稿接續編輯，還是開新的這張（草稿將捨棄）？', ok:'載入草稿', cancel:'開新的', danger:false })){
       st=d.state;
     } else { rcDraftClear(); }
   }catch(e){}
@@ -8243,8 +8253,8 @@ function rcOpenEditor(st){
   wmAttach(modal.querySelector('.modal-box')); // v3.8 Run Card 編輯頁浮水印
   rcClientRemind(); // v3.11.1 客戶專屬提醒（如酒肉朋友：收集金蘭姆酒瓶蓋）
 }
-function rcCloseEditor(btn){
-  if(!confirm('關閉 Run Card？未儲存的變更會遺失。')) return;
+async function rcCloseEditor(btn){
+  if(!await askConfirm({ title:'關閉 Run Card？', rows:[['Run Card',(rcState&&rcState.id)||'（尚未儲存）']], note:'未儲存的變更會遺失。', ok:'關閉不存', cancel:'繼續編輯' })) return;
   rcAutoSaveStop(); rcDraftClear();
   btn.closest('.modal-bg').remove(); rcState=null;
 }
@@ -8465,11 +8475,11 @@ function rcDurTxt(s){
   if(isNaN(a)||isNaN(b)||b<a) return '';
   return '停留 '+(Math.round((b-a)/360000)/10)+' 小時';
 }
-function rcStamp(i,k){
+async function rcStamp(i,k){
   // v3.8 卡點1：按鈕本身即狀態(綠底+時間)、已有時間再按跳確認防誤蓋(猛按不再默默覆蓋原時間)
   const s=rcState&&rcState.stations[i]; if(!s) return;
   const isIn=k==='inAt';
-  if(s[k]&&!confirm((isIn?'入站':'出站')+'時間已記錄為 '+s[k]+'\n確定要覆蓋成現在時間嗎？')) return;
+  if(s[k]&&!await askConfirm({ title:'覆蓋'+(isIn?'入站':'出站')+'時間？', rows:[['站',s.name||('第 '+(i+1)+' 站')],['已記錄',s[k]],['改成',rcNowMin()]], ok:'覆蓋', danger:false })) return;
   s[k]=rcNowMin();
   const btn=document.getElementById((isIn?'rcInBtn_':'rcOutBtn_')+i);
   if(btn){ btn.textContent=(isIn?'✓ 入站 ':'✓ 出站 ')+s[k]; btn.classList.add('rc-stamped'); }
@@ -8653,7 +8663,7 @@ async function rcSave(){
   // v3.8.3 占比合計≠100% 確認（主公指示：製酒誤觸防呆）——手動儲存為守門點，自動回存不打擾
   if(st.liquids.length){
     const sumPct=Math.round(st.liquids.reduce((a,g)=>a+(+g.pct||0),0)*10)/10;
-    if(Math.abs(sumPct-100)>=0.05 && !confirm('⚠ 目前液體原料占比合計為 '+sumPct+'%，並非 100%。\n若是誤觸請按「取消」回去修正；確認是否繼續儲存？')) return;
+    if(Math.abs(sumPct-100)>=0.05 && !await askConfirm({ title:'液體原料占比不是 100%', rows:[['目前合計',sumPct+'%']], note:'若是誤觸請回去修正；確定要照這樣儲存？', ok:'仍要儲存', cancel:'回去修正' })) return;
   }
   // v3.8.2 基準補齊：儲存時把缺基準的原料(酒譜帶入失敗的手動卡/舊卡)以當前值蓋上 origPct/origName
   // ——首次存檔狀態=基準；之後再改占比或品名一律觸發紅字+必填原因(全卡統一防呆，不再有無防呆卡)
@@ -8672,9 +8682,9 @@ async function rcSave(){
     if(!res.ok && res.needConfirm){   // v4.12（2026-11-30 主公指示）：同款近 14 天已手動入庫，結單前確認，防同一批入兩次
       const nc=res.needConfirm;
       const ls=(nc.rows||[]).map(x=>'・'+x.date+'  +'+x.qty+' 瓶  '+(x.operator||'')+(x.lot?'（Lot '+x.lot+'）':'')).join('\n');
-      const already=confirm('⚠️ 這款酒近 14 天已經有人手動入庫，Run Card 結單會再自動入庫一次。\n\n「'+nc.item+'」手動入庫紀錄：\n'+ls
-        +'\n\n這張 Run Card 結單後要自動入庫：+'+nc.qty+' 瓶\n\n按「確定」＝這批已經手動入過了 → 結單，但不再自動入庫（建議）\n按「取消」＝手動入的是另一批 → 照常自動入庫 '+nc.qty+' 瓶');
-      res=await api(Object.assign(_rcPayload(st),{dupAck: already?'skip':'in'}));
+      const already=await askConfirm({ title:'這款酒近 14 天已有人手動入庫', rows:[['酒款',nc.item],['結單會自動入庫','+'+nc.qty+' 瓶']], items:ls.split('\n'), note:'Run Card 結單會再自動入庫一次。這批是不是已經手動入過了？', ok:'已入過，結單但不再入庫（建議）', alt:'另一批，照常入庫 '+nc.qty+' 瓶', cancel:'先不結單', danger:false });
+      if(!already) return;
+      res=await api(Object.assign(_rcPayload(st),{dupAck: already===true?'skip':'in'}));
     }
     if(res.ok){
       if(!st.id) st.id=res.id;
@@ -8870,7 +8880,7 @@ function consignRestockSection(list) {
 function consignDealerLabel(key) { const d = (window._consignDealers || []).find(x => x.key === key); return d ? d.label : key; }
 async function consignApproveRestock(id) {
   const q = ((_consignOv && _consignOv.pendingRestocks) || []).find(x => x.id === id); if (!q) return;
-  if (!confirm(`放行 ${consignDealerLabel(q.dealer)} 的叫貨（共 ${q.totalQty} 瓶）？\n將自動建立出貨訂單，出貨日 ${q.wishDate || _localDate()}。`)) return;
+  if (!await askConfirm({ title: '放行這張叫貨？', rows: [['經銷商', consignDealerLabel(q.dealer)], ['數量', q.totalQty + ' 瓶'], ['出貨日', q.wishDate || _localDate()]], note: '將自動建立出貨訂單。', ok: '放行', danger: false })) return;
   const res = await api({ action: 'consignRestockApprove', id, pm: (curUser && curUser.username) || 'Molly' });
   if (res.ok) { toast('已放行，建立訂單 ' + res.orderNo, 3500); loadConsignOverview(); if (typeof loadOrderMgmt === 'function' && document.getElementById('orderMgmtList')) loadOrderMgmt(); }
   else toast('放行失敗：' + (res.error || ''), 4000);
@@ -9079,7 +9089,7 @@ async function showConsignDealerModal(i) {
 // 🧾 產生／重算對帳單
 async function consignCreateStatement(i) {
   const d = _consignOv.dealers[i];
-  if (!confirm(`${d.statement ? '重算' : '產生'} ${d.cfg.label} ${_periodLabel(consignPeriod)} 對帳單？\n售出 ${d.calc.totalSold} 瓶、應請款 ${_ntf(d.calc.totalAmount)}\n（結清前可重算；結清後鎖帳）`)) return;
+  if (!await askConfirm({ title: (d.statement ? '重算' : '產生') + '對帳單？', rows: [['經銷商', d.cfg.label], ['期別', _periodLabel(consignPeriod)], ['售出', d.calc.totalSold + ' 瓶'], ['應請款', _ntf(d.calc.totalAmount)]], note: '結清前可重算；結清後鎖帳。', ok: d.statement ? '重算' : '產生', danger: false })) return;
   const res = await api({ action: 'consignStatementCreate', dealer: d.cfg.key, period: consignPeriod });
   if (res.ok) { toast(`對帳單已${res.recalculated ? '重算' : '產生'}：${_ntf(res.amount)}`); loadConsignOverview(); } else toast('失敗：' + (res.error || ''));
 }
@@ -9211,7 +9221,7 @@ function renderPerfPage(mc) {
   perfLoad();
 }
 async function perfLoad() {
-  if (_perfDirty && !confirm('📈 有未儲存的變更，重新載入會捨棄，確定？')) return;
+  if (_perfDirty && !await askConfirm({ title: '重新載入業績模型？', note: '📈 有未儲存的變更，重新載入會捨棄。', ok: '捨棄並重新載入', cancel: '留著' })) return;
   const area = document.getElementById('perfArea'); if (!area) return;
   const res = await api({ action: 'perfGet' });
   if (!res.ok) { area.innerHTML = `<div class="card"><div style="color:var(--red);padding:12px;font-size:13px;">讀取失敗：${_escf(res.error || '')}</div></div>`; return; }
@@ -10277,7 +10287,7 @@ async function mtgSetStatus(status) {
   if (status === '已結束') {
     const open = (_mtgCur.items || []).filter(it => it.status !== '完成').length;
     const sumEl = document.getElementById('mtg_summary'), nd = document.getElementById('mtg_nextDate');
-    if (!confirm(`確定結束 ${m.type}會議 ${m.date}？\n未完成議題 ${open} 項（下次新開會議可勾選帶入）。\n結束後不可新增議題，仍可改議題狀態。`)) return;
+    if (!await askConfirm({ title: '結束這場會議？', rows: [['會議', m.type + '會議 ' + m.date], ['未完成議題', open + ' 項']], note: '未完成議題下次新開會議可勾選帶入。結束後不可新增議題，仍可改議題狀態。', ok: '結束會議', danger: false })) return;
     // 結束前把畫面上的決議摘要／下次日期一併存下（避免忘了按儲存）
     const res0 = await api({ action: 'mtgUpdate', id: m.id, summary: sumEl ? sumEl.value : m.summary, nextDate: nd ? nd.value : m.nextDate, status: '已結束' });
     if (!res0.ok) { reqWarn('結束失敗', _escf(res0.error || '')); return; }
@@ -10597,8 +10607,8 @@ async function hrSetSiteHere() {
   busyStart('取得定位中，請稍候…');
   let loc = null; try { loc = await _hrLoc(); } finally { busyEnd(); }
   if (!loc) { toast('❌ 沒有取得定位，請允許瀏覽器使用位置後再試', 4500); return; }
-  if (loc.acc > 60 && !confirm('這次定位的誤差約 ' + Math.round(loc.acc) + ' 公尺，偏大。建議到窗邊或戶外再設一次。仍要用這個位置嗎？')) return;
-  if (!confirm('把廠區中心設在你現在的位置（誤差約 ' + Math.round(loc.acc) + ' 公尺）？之後所有打卡都以這裡為準。')) return;
+  if (loc.acc > 60 && !await askConfirm({ title: '定位誤差偏大', rows: [['誤差', '約 ' + Math.round(loc.acc) + ' 公尺']], note: '建議到窗邊或戶外再設一次。仍要用這個位置嗎？', ok: '仍要用', cancel: '再設一次', danger: false })) return;
+  if (!await askConfirm({ title: '把廠區中心設在你現在的位置？', rows: [['誤差', '約 ' + Math.round(loc.acc) + ' 公尺']], note: '之後所有打卡都以這裡為準。', ok: '設定', danger: false })) return;
   const r = await api({ action: 'hrSiteSet', lat: loc.lat, lng: loc.lng });
   if (!r.ok) { toast('❌ ' + (r.error || '設定失敗'), 4000); return; }
   toast('✅ 廠區中心已設定'); _hrMe = null; hrBoardLoad();
@@ -10831,10 +10841,10 @@ async function evCreate() {
   toast(res.copiedFrom ? '已建立，點檢表沿用 ' + res.copiedFrom + ' 的品項與數量' : '已建立（使用預設點檢表）', 3500);
   await evLoad();
 }
-function evOpen(id) { if (!_evLeave()) return; _evCur = id; _evSub = 'check'; _evDraft = null; _evDirty = false; _evCosts = null; _evLeadEdit = null; _evRerender(); }
-function _evLeave() { return !_evDirty || confirm('點檢表有未儲存的變更，離開將捨棄，確定離開？'); }
-function evBack() { if (!_evLeave()) return; _evCur = null; _evDraft = null; _evDirty = false; _evRerender(); }
-function evSub(s) { if (s !== _evSub && !_evLeave()) return; if (s !== _evSub) { _evDraft = null; _evDirty = false; } _evSub = s; _evRerender(); }
+async function evOpen(id) { if (!await _evLeave()) return; _evCur = id; _evSub = 'check'; _evDraft = null; _evDirty = false; _evCosts = null; _evLeadEdit = null; _evRerender(); }
+async function _evLeave() { return !_evDirty || await askConfirm({ title: '離開點檢表？', note: '有未儲存的變更，離開會捨棄。', ok: '捨棄並離開', cancel: '留在這頁' }); }
+async function evBack() { if (!await _evLeave()) return; _evCur = null; _evDraft = null; _evDirty = false; _evRerender(); }
+async function evSub(s) { if (s !== _evSub && !await _evLeave()) return; if (s !== _evSub) { _evDraft = null; _evDirty = false; } _evSub = s; _evRerender(); }
 function evRenderDetail(mc) {
   const e = _evGet(), c = _evCalc(e), ed = _ev.canEdit, dis = ed ? '' : 'disabled';
   if (!_evDraft) _evDraft = JSON.parse(JSON.stringify(e.checklist));
