@@ -108,6 +108,21 @@ body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;
   .ord-hint{display:none;}
   .stg-g table th,.stg-g table td{padding:6px 5px;font-size:12px;}
   .stg-g .stg-d{display:none;}
+  /* v4.58（Molly 12/12）手機版：長名稱不再把版面擠歪 */
+  .oc{position:relative;}
+  .oc .oc-r{position:absolute;top:10px;right:10px;}
+  .oc .oc-hd,.oc .oc-sum{padding-right:84px;}
+  .oc.open .oc-it{display:block;}
+  .oc.open .oc-sep{display:none;}
+  .oc .oc-bt{color:var(--ink3);font-size:10.5px;}
+  .oc .oc-rc .btn{max-width:100%;white-space:normal;text-align:left;}
+  .od-it{flex-wrap:wrap;}
+  .od-it .od-nm{flex:1 1 calc(100% - 24px) !important;}
+  .tbl-wrap{overflow-x:auto !important;-webkit-overflow-scrolling:touch;}
+  .tbl-wrap th,.tbl-wrap td{word-break:keep-all;}
+  .recipe-meta[style*="repeat(4"]{grid-template-columns:repeat(2,1fr) !important;}
+  .qt-tools{width:100%;}
+  .qt-tools #qtKw{flex:1 1 140px;width:auto !important;}
   .stg-g .stg-sub{display:block !important;}
 }
 .stg-sub{display:none;font-size:11px;color:var(--ink3);font-weight:400;}
@@ -659,7 +674,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.57-preview';
+const APP_VERSION='v4.58-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3734,7 +3749,7 @@ function renderMonthOrders(orders) {
         : `<div style="font-size:11px;margin-top:3px;color:var(--ink3);">🚚 尚未出貨（共 ${_ordTot} 瓶）</div>`);
     const _sumTxt = `${(o.items || []).length} 款・共 ${_ordTot} 瓶` + ((o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE || !_ordTot) ? '' : (o.shipBatches > 0 ? (_left > 0 ? `・<b style="color:var(--gold-dk);">未出貨 ${_left}</b>` : '・<b style="color:var(--green);">已出清</b>') : '・尚未出貨')) + (o.orderNote ? '・📝' : '');
     const _ocOpen = window._ocOpen && window._ocOpen.has(o.orderNo);
-    const itemsTxt = (o.items || []).map(it => `${it.product}×${it.qty}` + (it.bottleType ? `(${it.bottleType})` : '') + (it.sample && it.sample.qty ? `〔🧪試飲${it.sample.bottleType || ''}×${it.sample.qty}〕` : '')).join('、');
+    const itemsTxt = (o.items || []).map(it => `<span class="oc-it">${rcEsc(it.product)}×${it.qty}` + (it.bottleType ? `<span class="oc-bt">(${rcEsc(it.bottleType)})</span>` : '') + (it.sample && it.sample.qty ? `〔🧪試飲${rcEsc(it.sample.bottleType || '')}×${it.sample.qty}〕` : '') + '</span>').join('<span class="oc-sep">、</span>');   // v4.58 手機展開時一款一行
     // v3.6 Run Card 鈕三態（主公指示）：無卡=虛線半透明「尚待PM建立」／進行中=黃底／已完成(狀態=完成或第11站done)=綠底
     // v3.49 主公指示：出貨型（自有酒款出貨(有金流)／樣品(無金流)／經銷商寄售）＝架上成品直接打包出貨、無製程 → 列表不掛 Run Card 鈕；認列單同（v3.28）
     const rcBtns = (window._rcIdx && o.orderType !== TYPE_CONSIGN_SETTLE && !_isOwnStockOutType(o.orderType)) ? (o.items || []).map((it, i) => {
@@ -3748,7 +3763,7 @@ function renderMonthOrders(orders) {
     return `<div class="oc${_ocOpen ? ' open' : ''}" onclick="showOrderDetail('${o.orderNo}')" style="cursor:pointer;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:${_isProdDone(o) ? '#e3f3e6' : 'var(--card)'};">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="flex:1;min-width:0;">
-        <div style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span class="oc-m2" style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${o.orderCreator ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
+        <div class="oc-hd" style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span class="oc-m2" style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${o.orderCreator ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
         <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span class="oc-tg">${_ocOpen ? '▾' : '▸'}</span><span class="oc-st">${_sumTxt}</span></div>
         <div class="oc-more">
         <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
@@ -3757,7 +3772,7 @@ function renderMonthOrders(orders) {
         ${isConsignOrder(o) ? `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">🤝 寄售訂單・只看出貨量，金額結算見「經銷商寄售統計」${/^經銷商叫貨/.test(o.orderCreator || '') ? '　<b style="color:var(--gold-dk);">📥 經銷商主動叫貨</b>' : ''}</div>` : o.orderType === TYPE_CONSIGN_SETTLE ? `<div style="font-size:11px;margin-top:2px;color:var(--green);font-weight:600;">🤝 寄售月結認列 NT${(o.total || 0).toLocaleString()}${o.finalPaidDate ? '・入帳 ' + o.finalPaidDate : ''}</div>` : (!_isNoFinanceType(o.orderType) && o.depositPaidDate !== undefined) ? `<div style="font-size:11px;margin-top:2px;"><span style="color:${o.depositPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">訂金${o.depositPaidDate ? ' ✓已收' : ' 未收'}</span><span style="margin:0 6px;color:var(--border);">|</span><span style="color:${o.finalPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">尾款${o.finalPaidDate ? ' ✓已收' : ' 未收'}</span></div>` : ''}
         </div>
       </div>
-      <div style="text-align:right;flex:0 0 auto;">
+      <div class="oc-r" style="text-align:right;flex:0 0 auto;">
         <div style="font-size:12px;font-weight:600;">${o.deliveryDate || '—'}</div>
         <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span>
       </div>
@@ -3918,9 +3933,9 @@ function showOrderDetail(orderNo) {
   const canSeeMoney = isAdmin || isFinanceUser();
   const canAct = isAdmin || (curUser && curUser.role === '倉管');
   const items = (o.items || []).map((it, i) =>
-    `<div style="display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:6px;margin-top:4px;font-size:12px;">
+    `<div class="od-it" style="display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:6px;margin-top:4px;font-size:12px;">
       <span style="color:var(--gold-dk);font-weight:700;">${i + 1}.</span>
-      <span style="flex:1;">${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${(it.shipped != null && !_isProdDone(o)) ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} 瓶${(+it.remainStock || 0) > 0 ? ('・未出貨 ' + (+it.remainStock || 0) + ' 瓶') : '・已出清'}</div>` : ''}</span>
+      <span class="od-nm" style="flex:1;">${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${(it.shipped != null && !_isProdDone(o)) ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} 瓶${(+it.remainStock || 0) > 0 ? ('・未出貨 ' + (+it.remainStock || 0) + ' 瓶') : '・已出清'}</div>` : ''}</span>
       <span class="badge ${it.status === '完成' ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${it.status || '待製作'}</span>
       ${_isOwnStockOutType(o.orderType) ? '' : `<button class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px;" onclick="rcShowHistory(${idx},${i})">📋 Run Card</button>`}
       ${accMatch(o, it) && accCanUse() ? `<button class="btn btn-sm" style="padding:3px 7px;font-size:11px;border:1px solid #7a4f9b;background:#f3ecf8;color:#7a4f9b;font-weight:600;" onclick="accOpen('${o.orderNo}',${i})">🧮 酸度補正試算</button>` : ''}
@@ -5352,7 +5367,7 @@ function _qN(v) { const n = Number(v); return (v === '' || v == null || isNaN(n)
 function renderQuotePage(mc) {
   if (!canQuote()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">🧾 報價單</div>'
-    + '<div style="display:flex;gap:6px;"><input class="inp" id="qtKw" style="margin:0;width:180px;" placeholder="搜尋單號／客戶" value="' + _uEsc(_qtKw) + '" oninput="_qtKw=this.value;qtRender()"><button class="btn btn-ghost btn-sm" onclick="qtLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="qtOpenForm()">＋ 開報價單／改單</button></div></div>'
+    + '<div class="qt-tools" style="display:flex;gap:6px;flex-wrap:wrap;"><input class="inp" id="qtKw" style="margin:0;width:180px;" placeholder="搜尋單號／客戶" value="' + _uEsc(_qtKw) + '" oninput="_qtKw=this.value;qtRender()"><button class="btn btn-ghost btn-sm" onclick="qtLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="qtOpenForm()">＋ 開報價單／改單</button></div></div>'
     + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">報價系統的舊單已搬過來（已刪除的不搬）。按「開報價單／改單」會打開報價系統的表單，計算照舊、存檔直接存進廠務；印 PDF 在表單裡按。管理者可以在報價單詳情按「轉成訂單」。</div></div>'
     + '<div id="qtArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
   if (_qt) qtRender(); else qtLoad();
