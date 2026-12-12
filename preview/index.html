@@ -74,6 +74,16 @@ body.nav2 #appCol{flex:1;min-width:0;display:flex;flex-direction:column;height:1
 body.nav2 #navbar{display:none;}
 body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;background:#23402E;color:#EFE9D8;height:100%;overflow:hidden;}
 .sb-top{padding:18px 18px 14px;border-bottom:1px solid rgba(166,130,74,.25);display:flex;align-items:center;gap:9px;}
+/* v4.69 全站搜尋（Molly 12/12） */
+.sb-search{padding:10px 12px 6px;position:relative;}
+.sb-search input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid rgba(166,130,74,.45);background:rgba(255,255,255,.08);color:#EFE9D8;font-size:13px;outline:none;}
+.sb-search input::placeholder{color:rgba(239,233,216,.55);}
+#gsRes{position:fixed;z-index:2100;background:var(--card,#fff);color:var(--ink,#222);border:1px solid var(--border,#ddd);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);width:min(460px,92vw);max-height:70vh;overflow:auto;display:none;padding:6px 0;}
+#gsRes .gs-h{font-size:11px;font-weight:700;color:var(--gold-dk,#8a6a2f);padding:8px 14px 2px;}
+#gsRes .gs-i{padding:7px 14px;cursor:pointer;font-size:13px;line-height:1.4;}
+#gsRes .gs-i:hover,#gsRes .gs-i.on{background:var(--gold-lt,#f6efe0);}
+#gsRes .gs-s{font-size:11px;color:var(--ink3,#888);}
+#gsRes .gs-e{padding:12px 14px;font-size:12px;color:var(--ink3,#888);}
 .sb-top img{width:30px;height:30px;border-radius:50%;background:#fff;object-fit:cover;flex-shrink:0;}
 .sb-top b{font-family:'Noto Serif TC',serif;font-size:15px;letter-spacing:1px;display:block;line-height:1.2;}
 .sb-top small{display:block;color:rgba(239,233,216,.5);font-size:10px;letter-spacing:2px;margin-top:2px;}
@@ -622,6 +632,7 @@ tbody tr:hover td{background:#faf3e8;}
 <div id="app">
   <aside id="sidebar"><!-- v4.50 階段 4a：由 renderNav() 依 NAV_ITEMS 與舊分頁列的可見狀態產生 -->
     <div class="sb-top"><img src="/recipe/knb_head.png" alt=""><div><b>凱文南坡萬</b><small>KEVIN NUMBER 1 · 廠務</small></div></div>
+    <div class="sb-search"><input id="gsInp" type="search" autocomplete="off" placeholder="🔍 客戶／Lot／訂單號／酒款" oninput="gsRun()" onfocus="gsRun()" onkeydown="gsKey(event)"></div>
     <div class="sb-nav" id="sbNav"></div>
     <div class="sb-foot" id="sbFoot"></div>
   </aside>
@@ -697,7 +708,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.68c-preview';
+const APP_VERSION='v4.69-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3560,6 +3571,34 @@ function orderModalClientChange() {
   orderModalAddLine();
   refillDeliveryDefaults();
   _syncFinanceVis();   // v3.28 換客戶即重判寄售（金流反灰）
+  _omFillFromPrev();   // v4.69 建單帶上一張
+}
+// v4.69（Molly 12/12 全階段複檢：建單帶上一張）：新建訂單選客戶後，帶同客戶（同公司群組，規則同 Lot 遞增）最近一張訂單的
+//   酒款、規格、瓶型和 PM；數量留空要自己填（避免沿用舊數量建錯單）。配送資料、Lot 原本就會自動帶。編輯訂單不動。
+function _omPrevOrder(client) {
+  const norms = _lotGroupNorms(client); if (!norms.length) return null;
+  const list = (window._mgmtOrders || []).filter(o => norms.includes(_rcNormClient(o.client)) && (o.items || []).some(it => it.product) && o.orderType !== TYPE_CONSIGN_SETTLE);
+  list.sort((a, b) => String(b.orderNo).localeCompare(String(a.orderNo)));
+  return list[0] || null;
+}
+function _omFillFromPrev() {
+  if (!document.getElementById('om_quote')) return;   // 只有新建訂單才有報價單號欄；編輯不帶
+  const client = (document.getElementById('om_client') || {}).value || ''; const box = document.getElementById('omPrevHint'); if (box) box.remove();
+  const prev = _omPrevOrder(client); if (!prev) return;
+  const its = (prev.items || []).filter(it => it.product);
+  const il = document.getElementById('orderItemLines'); il.innerHTML = '';
+  its.forEach(() => orderModalAddLine());
+  [...il.querySelectorAll('.order-line')].forEach((line, ix) => {
+    const li = line.id.replace('oline_', ''), it = its[ix] || {};
+    const set = (id, val) => { const e = document.getElementById('oi_' + li + '_' + id); if (!e || val == null || val === '') return;
+      if (e.tagName === 'SELECT' && ![...e.options].some(o => o.value === val)) { const c = document.getElementById('oi_' + li + '_btc'); e.value = '__custom__'; e.dispatchEvent(new Event('change')); if (c) { c.value = val; c.dispatchEvent(new Event('input')); } return; }
+      e.value = val; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input')); };
+    set('rec', it.product); set('vol', it.volume); set('bt', it.bottleType);
+    const q = document.getElementById('oi_' + li + '_qty'); if (q) { q.value = ''; q.style.borderColor = 'var(--gold)'; q.placeholder = '上次 ' + (it.qty || ''); }
+  });
+  const pm = document.getElementById('om_pm'); if (pm && prev.pm) pm.value = prev.pm;
+  renumberOrderLines(); checkBottleWarn();
+  il.insertAdjacentHTML('beforebegin', '<div id="omPrevHint" style="margin:0 0 6px;padding:6px 10px;border:1px dashed var(--gold);border-radius:8px;background:var(--gold-lt);font-size:12px;color:var(--gold-dk);">已帶入同客戶上一張 <b>' + _escf(prev.orderNo) + (prev.lot ? '（Lot ' + _escf(prev.lot) + '）' : '') + '</b> 的酒款、規格、瓶型、PM；<b>數量請填</b>（框內灰字是上次數量）。不要就按 ✕ 刪那一款。 <a href="javascript:void(0)" onclick="document.getElementById(\'orderItemLines\').innerHTML=\'\';orderModalAddLine();this.parentNode.remove();">全部清空</a></div>');
 }
 // v1.6 金流紀錄欄位（建單 modal 與 💰金流編輯 modal 共用；id 固定 fin_*，同時只會有一個 modal）
 function financeFieldsHtml(v) {
@@ -4203,7 +4242,26 @@ function cashDocDel(orderNo, kind, btn) {
   });
 }
 // 訂單完整詳情（本月列表卡片點開）
+
+// v4.69（Molly 12/12「出貨一個入口」）：出貨視窗本來就會自動判斷扣成品庫存／代工不扣，也能勾「入客戶寄倉」；
+//   缺的是「從客戶寄倉提領」要另外到庫存頁找 → 訂單詳情直接給按鈕（這位客戶有寄倉餘量才出現），點了帶到寄倉、只顯示這位客戶。
+async function odStgFill() {
+  const el = document.querySelector('.modal-bg .od-stg'); if (!el || el.dataset.done) return; el.dataset.done = '1';
+  if (!curUser || !['admin', 'PM', '倉管'].includes(curUser.role)) return;
+  if (!window._stgAll || Date.now() - (window._stgAllAt || 0) > 60000) { const r = await api({ action: 'stList' }, true); if (!r || !r.ok) return; window._stgAll = r; window._stgAllAt = Date.now(); }
+  const n = _rcNormClient(el.dataset.c); if (!n) return;
+  const bal = (window._stgAll.balances || []).filter(b => b.balance > 0 && _rcNormClient(b.customer) === n);
+  if (!bal.length) return;
+  const tot = bal.reduce((a, b) => a + b.balance, 0);
+  el.innerHTML = '<button class="btn btn-ghost btn-sm" onclick="stgFromOrder(\'' + rcEsc(stgCusKey(bal[0].customer)) + '\')">📤 從客戶寄倉提領（寄倉剩 ' + tot + ' 瓶）</button>';
+}
+function stgFromOrder(k) {
+  document.querySelectorAll('.modal-bg').forEach(m => m.remove());
+  _stgCus = k; switchTab('stock');
+  let n = 0; const t = setInterval(() => { const a = document.getElementById('stgArea'); if ((a && _stg) || ++n > 40) { clearInterval(t); if (a) { _stgCus = k; stgRender(); a.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } }, 250);
+}
 function showOrderDetail(orderNo) {
+  setTimeout(odStgFill, 50);
   const list = window._mgmtOrders || [];
   const idx = list.findIndex(x => x.orderNo === orderNo); if (idx < 0) return;
   const o = list[idx];
@@ -4277,6 +4335,7 @@ function showOrderDetail(orderNo) {
       ${isAdmin ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showDeliveryModal('${o.orderNo}')">🚚 編輯配送</button>` : ''}
       ${(isAdmin && !isConsignOrder(o)) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showFinanceModal(${idx})">💰 金流</button>` : ''}
       ${((canAct || isPM()) && o.orderType !== TYPE_CONSIGN_SETTLE && !_isProdDone(o)) ? `<button class="btn btn-sm" style="background:var(--green);color:#fff;border:1px solid var(--green);font-weight:700;" onclick="this.closest('.modal-bg').remove();showShipModal(${idx})">🚚 實際出貨紀錄（可分批出貨）</button>` : ''}   <!-- v3.76 PM 也可登記出貨（後端 addShipment 同步開放；刪除仍 admin） -->
+      <span class="od-stg" data-c="${rcEsc(o.client)}"></span>   <!-- v4.69 出貨一個入口：這位客戶有寄倉餘量就出現「從寄倉提領」 -->
       ${isConsignOrder(o) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();switchTab('consign')">🤝 經銷商寄售統計</button>` : ''}
       <button class="btn btn-primary btn-sm" onclick="this.closest('.modal-bg').remove()">關閉</button>
     </div>`);
@@ -4683,6 +4742,8 @@ function showOrderModal(edit) {
     checkBottleWarn();
   });
   const doCreate = async () => {
+    const noQty = [...document.querySelectorAll('#orderItemLines .order-line')].filter(line => { const i2 = line.id.replace('oline_', ''); return (document.getElementById('oi_' + i2 + '_rec') || {}).value && !(parseInt((document.getElementById('oi_' + i2 + '_qty') || {}).value, 10) > 0); });
+    if (noQty.length) { toast('有 ' + noQty.length + ' 款還沒填數量（不要的款請按 ✕ 刪掉）'); noQty[0].scrollIntoView({ block: 'center' }); return; }   // v4.69 帶上一張時數量留空，避免漏填被默默略過
     let client = document.getElementById('om_client').value;
     if ((document.getElementById('om_type') || {}).value === TYPE_OEM_RELABEL_UI && client && !client.startsWith('換前標-')) client = '換前標-' + client;   // v3.87
     const items = [];
@@ -6693,6 +6754,54 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
   });
 }
 
+
+// ── v4.69 全站搜尋（Molly 12/12 全階段複檢）：側欄最上面一個搜尋框；客戶／Lot／訂單號／報價單號／酒款 →
+//   訂單、Run Card、報價單（admin／PM）、合約（admin）。多個字用空白分開＝每個字都要對到。資料用畫面已讀的，沒讀過才讀一次。
+let _gsT = null, _gsQuotes = null, _gsBusy = false, _gsSel = -1, _gsHits = [];
+const _gsN = s => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, '');
+function gsKey(e) {
+  if (e.key === 'Escape') { gsClose(); e.target.blur(); return; }
+  if (!_gsHits.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); _gsSel = (_gsSel + (e.key === 'ArrowDown' ? 1 : -1) + _gsHits.length) % _gsHits.length; gsPaintSel(); }
+  if (e.key === 'Enter') { e.preventDefault(); gsGo(_gsSel < 0 ? 0 : _gsSel); }
+}
+function gsPaintSel() { document.querySelectorAll('#gsRes .gs-i').forEach((el, i) => el.classList.toggle('on', i === _gsSel)); const on = document.querySelector('#gsRes .gs-i.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
+function gsClose() { const r = document.getElementById('gsRes'); if (r) r.style.display = 'none'; _gsHits = []; _gsSel = -1; }
+document.addEventListener('mousedown', e => { if (!e.target.closest('#gsRes') && !e.target.closest('.sb-search')) gsClose(); });
+function gsRun() { clearTimeout(_gsT); _gsT = setTimeout(gsDo, 180); }
+async function gsDo() {
+  const inp = document.getElementById('gsInp'); if (!inp) return;
+  const q = inp.value.trim(); let box = document.getElementById('gsRes');
+  if (!box) { box = document.createElement('div'); box.id = 'gsRes'; document.body.appendChild(box); }
+  if (!q) { gsClose(); return; }
+  const rc = inp.getBoundingClientRect(); box.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - Math.min(460, window.innerWidth * .92) - 8)) + 'px'; box.style.top = (rc.bottom + 6) + 'px'; box.style.display = 'block';
+  const role = curUser && curUser.role, admin = role === 'admin', pmOrAdmin = admin || role === 'PM';
+  if (!window._mgmtOrders && !_gsBusy) { _gsBusy = true; box.innerHTML = '<div class="gs-e"><span class="ld-spin"></span> 讀取訂單…</div>'; try { const r = await api((admin || isFinanceUser() || isPM()) ? { action: 'getOrders' } : { action: 'getOrders', view: 'bartender' }, true); if (r && r.ok) window._mgmtOrders = r.orders || []; } finally { _gsBusy = false; } }
+  if (pmOrAdmin && !_gsQuotes) { _gsQuotes = []; api({ action: 'qsGetQuotes', filters: JSON.stringify({}) }, true).then(r => { _gsQuotes = (r && r.quotes) || []; if (document.getElementById('gsInp').value.trim()) gsDo(); }); }
+  if (admin && !_ct && typeof ctLoad === 'function' && !window._gsCtAsked) { window._gsCtAsked = 1; api({ action: 'ctList' }, true).then(r => { if (r && r.ok) { _ct = r.contracts || []; window._ctTpl = r.templates || []; if (document.getElementById('gsInp').value.trim()) gsDo(); } }); }
+  const toks = q.split(/\s+/).map(t => _gsN(t).replace(/^lot/, '')).filter(Boolean);
+  const hit = hay => { const h = _gsN(hay); return toks.every(t => h.indexOf(t) >= 0); };
+  const lotTxt = l => l ? 'lot' + l + ' lot ' + l : '';
+  const e = _escf, out = [];
+  const ords = (window._mgmtOrders || []).filter(o => hit([o.client, clientLabel(o.client), lotTxt(o.lot), o.orderNo, o.qsQuoteNo, o.custLot, (o.items || []).map(i => i.product).join(' '), o.orderType].join(' ')))
+    .sort((a, b) => String(b.orderNo).localeCompare(String(a.orderNo))).slice(0, 8);
+  if (ords.length) { out.push('<div class="gs-h">📦 訂單</div>'); ords.forEach(o => { _gsHits.length; out.push({ k: 'o', id: o.orderNo, html: '<b>' + e(clientLabel(o.client)) + '</b>' + (o.lot ? ' Lot ' + e(o.lot) : '') + ' <span class="gs-s">' + e(o.orderNo) + '・' + e(o.status || '') + (o.deliveryDate ? '・表訂 ' + e(o.deliveryDate) : '') + '</span><div class="gs-s">' + e((o.items || []).map(i => i.product + '×' + i.qty).join('、').slice(0, 80)) + '</div>' }); }); }
+  const rcs = (window._rcIdxRaw || []).filter(x => hit([x.client, clientLabel(x.client), x.orderNo, x.product, x.id].join(' '))).slice(0, 8);
+  if (rcs.length) { out.push('<div class="gs-h">📋 Run Card</div>'); rcs.forEach(x => out.push({ k: 'r', id: x.id, html: '<b>' + e(x.product) + '</b> <span class="gs-s">' + e(clientLabel(x.client)) + '・' + e(x.id) + '・' + e(x.status || '') + '</span>' })); }
+  if (pmOrAdmin) { const qs = (_gsQuotes || []).filter(x => x.status !== '已刪除' && hit([x.clientName, x.quoteNo, (x.items || []).map(i => i.name + ' ' + lotTxt(i.lot)).join(' ')].join(' '))).sort((a, b) => String(b.quoteNo).localeCompare(String(a.quoteNo))).slice(0, 6);
+    if (qs.length) { out.push('<div class="gs-h">🧾 報價單</div>'); qs.forEach(x => out.push({ k: 'q', id: x.quoteNo, html: '<b>' + e(x.clientName || '（未填客戶）') + '</b> <span class="gs-s">' + e(x.quoteNo) + '・$' + Math.round(Number(x.grandTotal) || 0).toLocaleString() + (x.status === '純報價' ? '・純報價' : '') + '</span>' })); } }
+  if (admin) { const cs = (_ct || []).filter(c => hit([c.client, c.contract_no, c.quote_no, c.note].join(' '))).slice(0, 5);
+    if (cs.length) { out.push('<div class="gs-h">📜 合約</div>'); cs.forEach(c => out.push({ k: 'c', id: c.contract_no, html: '<b>' + e(c.client) + '</b> <span class="gs-s">' + e(c.contract_no) + '・' + e(c.sign_date || '') + '</span>' })); } }
+  _gsHits = out.filter(x => typeof x === 'object'); _gsSel = -1; let n = -1;
+  box.innerHTML = _gsHits.length ? out.map(x => typeof x === 'string' ? x : (n++, '<div class="gs-i" onmousedown="event.preventDefault();gsGo(' + n + ')">' + x.html + '</div>')).join('') : '<div class="gs-e">找不到「' + e(q) + '」' + (_gsBusy ? '（讀取中…）' : '') + '</div>';
+}
+function gsGo(i) {
+  const h = _gsHits[i]; if (!h) return; gsClose(); navDrawer(false);
+  if (h.k === 'o') { if (curTab !== 'batch') switchTab('batch'); setTimeout(() => showOrderDetailByNo(h.id), 60); }
+  else if (h.k === 'r') rcOpenCard(h.id);
+  else if (h.k === 'q') qtOpenForm({ no: h.id, pv: true });
+  else if (h.k === 'c') { switchTab('contract'); setTimeout(() => { _ctKw = h.id; const k = document.getElementById('ctKw'); if (k) k.value = h.id; if (typeof ctRender === 'function') ctRender(); }, 400); }
+}
 function renderMasterPage(mc) {
   if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
@@ -7111,6 +7220,7 @@ function rcOpenFromRecipe(){
 // v3.14.4 索引建法抽成函式，供 ensureRcIndex 與開機 bootstrap 共用（避免兩處邏輯走樣）
 function _rcIdxApply(r) {
   if (!r || !r.ok) return;
+  window._rcIdxRaw = r.index || [];   // v4.69 全站搜尋用
   const m = new Map(); // key → {done:任一卡狀態=完成}
   (r.index || []).forEach(x => {
     const k = x.orderNo + '||' + x.product;
