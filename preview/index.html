@@ -5464,7 +5464,9 @@ async function qtToOrder(no, btn) {
   });
 }
 async function qtLoad() {
-  const r = await api({ action: 'quoteList' });
+  // 「廠務訂單」欄靠訂單清單對單號：清單自己讀一次（原本要先開過「訂單」頁才有，直接進報價單會整欄顯示未轉訂單）
+  const [r, od] = await Promise.all([api({ action: 'quoteList' }), api({ action: 'getOrders' }).catch(() => null)]);
+  if (od && od.ok) window._mgmtOrders = od.orders || [];
   const area = document.getElementById('qtArea'); if (!area) return;
   if (!r || !r.ok) { area.innerHTML = '<div class="card"><div style="color:#c0392b;padding:14px;font-size:13px;">讀取失敗：' + _uEsc((r && r.error) || '') + '</div></div>'; return; }
   _qt = r; qtRender();
