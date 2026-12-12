@@ -635,7 +635,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.53-preview';
+const APP_VERSION='v4.54-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -5044,24 +5044,29 @@ async function loadStockOverview() {
 }
 
 // v4.53（Molly 12/12）：成品庫存加搜尋；同酒款多版本（包種茶青梅甜酒／…V2）收成一組：組頭顯示合計，底下各版本一列，已出清（0 瓶）的舊版淡化
-let _stockKw = '';
+let _stockKw = '', _stockOldOpen = false;
+// v4.54（Molly 12/12）：每種酒款只顯示「現行版本」（版本號最大的那個）一列；舊版全部折疊到表格最下面，要看再展開。資料不合併，入出庫與安全水位仍各版本分開。
 function stockRenderWater() {
   const area = document.getElementById('stockWaterArea'); if (!area) return;
   const kw = _stockKw.trim().toLowerCase();
   const base = n => String(n || '').replace(/\s*V\d+$/i, '');
+  const ver = n => { const m = String(n || '').match(/V(\d+)$/i); return m ? +m[1] : 1; };
   const groups = {}, order = [];
-  stockOverview.filter(x => !kw || String(x.item).toLowerCase().includes(kw)).forEach(x => { const b = base(x.item); if (!groups[b]) { groups[b] = []; order.push(b); } groups[b].push(x); });
-  const rows = order.map(b => {
-    const g = groups[b];
-    if (g.length < 2) return safetyRow(g[0], '成品', STOCK_CLIENT, '瓶');
-    const tot = g.reduce((t, x) => t + (+x.stock || 0), 0);
-    g.sort((x, y) => String(y.item).localeCompare(String(x.item)));   // 新版（V2）在上
-    return `<tr style="background:var(--gold-lt);"><td><b>${rcEsc(b)}</b> <span style="font-size:11px;color:var(--ink3);">${g.length} 個版本合計</span></td><td class="tr" style="font-weight:700;font-size:16px;">${tot}</td><td></td></tr>`
-      + g.map(x => safetyRow(x, '成品', STOCK_CLIENT, '瓶').replace('<tr', '<tr data-ver="1"' + ((+x.stock || 0) === 0 ? ' data-zero="1"' : ''))).join('');
+  stockOverview.forEach(x => { const k = base(x.item); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(x); });
+  const cur = [], old = [];
+  order.forEach(k => { const g = groups[k].slice().sort((x, y) => ver(y.item) - ver(x.item)); cur.push({ x: g[0], olds: g.slice(1) }); g.slice(1).forEach(x => old.push(x)); });
+  const hit = x => !kw || String(x.item).toLowerCase().includes(kw);
+  const curRows = cur.filter(c => hit(c.x) || c.olds.some(hit)).map(c => {
+    const left = c.olds.reduce((t, x) => t + Math.max(0, +x.stock || 0), 0);
+    const r = safetyRow(c.x, '成品', STOCK_CLIENT, '瓶');
+    return left > 0 ? r.replace('</td>', ' <span style="font-size:11px;color:var(--gold-dk);">（舊版還有 ' + left + ' 瓶）</span></td>') : r;
   }).join('');
+  const oldHit = old.filter(hit), oldLeft = oldHit.reduce((t, x) => t + (+x.stock || 0), 0);
+  const open = _stockOldOpen || (kw && oldHit.length);
+  const oldRows = oldHit.length ? `<tr style="cursor:pointer;background:var(--bg);" onclick="_stockOldOpen=!_stockOldOpen;stockRenderWater()"><td colspan="3" style="font-size:12px;color:var(--ink3);">${open ? '▾' : '▸'} 舊版（${oldHit.length} 款，庫存合計 ${oldLeft} 瓶）</td></tr>` + (open ? oldHit.map(x => safetyRow(x, '成品', STOCK_CLIENT, '瓶').replace('<tr', '<tr data-old="1"')).join('') : '') : '';
   area.innerHTML = '<input class="inp" placeholder="搜尋酒款" value="' + rcEsc(_stockKw) + '" oninput="_stockKw=this.value;stockRenderWater();const i=document.querySelector(\'#stockWaterArea input\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}" style="margin:0 0 8px;max-width:240px;padding:6px 10px;font-size:13px;">'
-    + '<style>#stockWaterArea tr[data-ver] td:first-child{padding-left:26px;}#stockWaterArea tr[data-zero]{opacity:.5;}</style>'
-    + '<div class="tbl-wrap"><table><thead><tr><th>酒款</th><th class="tr">目前庫存(瓶)</th><th class="tr">安全水位</th></tr></thead><tbody>' + (rows || '<tr><td colspan="3" style="text-align:center;color:var(--ink3);">找不到</td></tr>') + '</tbody></table></div>';
+    + '<style>#stockWaterArea tr[data-old] td:first-child{padding-left:26px;}#stockWaterArea tr[data-old]{opacity:.65;}</style>'
+    + '<div class="tbl-wrap"><table><thead><tr><th>酒款</th><th class="tr">目前庫存(瓶)</th><th class="tr">安全水位</th></tr></thead><tbody>' + ((curRows + oldRows) || '<tr><td colspan="3" style="text-align:center;color:var(--ink3);">找不到</td></tr>') + '</tbody></table></div>';
 }
 async function loadStockLedger() {
   const area = document.getElementById('stockLedgerArea');
