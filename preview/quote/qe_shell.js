@@ -305,8 +305,17 @@ function qeToOrder() {
   const no = QE_KIND === 'custom' ? CX_EDITING : editingQuoteNo; if (!no) return;
   try { parent.postMessage({ qe: 'toOrder', no }, location.origin); } catch (e) {}
 }
+// 有沒有沒存的內容：自訂單看自訂單自己的狀態（標準單的 isFormDirty 只看標準單欄位，選客戶時會帶入，不能拿來判斷自訂單）
+function qeIsDirty() {
+  if (FORM_DIRTY) return true;
+  if (QE_KIND === 'custom') {
+    if (typeof CX_EDITING !== 'undefined' && CX_EDITING) return false;
+    return [...document.querySelectorAll('#page-custom [data-f="name"]')].some(e => e.value.trim());
+  }
+  return typeof isFormDirty === 'function' && isFormDirty();
+}
 function qeClose() {
-  if (typeof isFormDirty === 'function' && (FORM_DIRTY || isFormDirty()) && !confirm('還有沒儲存的內容，確定要關閉？')) return;
+  if (qeIsDirty() && !confirm('還有沒儲存的內容，確定要關閉？')) return;
   try { if (parent !== window) { parent.postMessage({ qe: 'close' }, location.origin); return; } } catch (e) {}
   location.href = '../';
 }
