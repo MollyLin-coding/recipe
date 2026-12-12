@@ -680,7 +680,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.64-preview';
+const APP_VERSION='v4.65-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -2174,6 +2174,7 @@ function rdShowDetail(id) {
       ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:#c0392b;" onclick="rdDelFromDetail('${rcEsc(r.id)}',this)">🗑 刪除</button>` : ''}
       <button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">關閉</button>
       <button class="btn btn-ghost btn-sm" onclick="rdApplyFromRecord(_rdRecords.find(x=>String(x.id)==='${rcEsc(r.id)}'))">📤 送出申請</button>
+      <button class="btn btn-ghost btn-sm" onclick="changeLogShow('rd','${rcEsc(r.id)}','${rcEsc(r.name || r.id)}')">📜 修改紀錄</button>
       <button class="btn btn-ghost btn-sm" onclick="rdPrint('${rcEsc(r.id)}')">🖨 列印紙本</button>
       <button class="btn btn-primary btn-sm" onclick="rdLoadFromDetail('${rcEsc(r.id)}',this)">✏️ 載入編輯</button>
     </div>`);
@@ -3098,7 +3099,9 @@ async function renderRuncardPage(mc) {
   const isAdmin = curUser && curUser.role === 'admin';
   mc.innerHTML = `
     ${isFinanceUser() ? '<div id="financeSummaryCard"></div>' : ''}
-    <div class="card" style="margin-bottom:10px;">
+    ${isAdmin ? cfSegHtml() : ''}
+    ${isAdmin ? '<div class="card" id="cfCard" style="margin-bottom:10px;display:none;"><div class="card-title" style="margin:0 0 8px;">💰 金流進度（原報價系統訂單追蹤）</div><div id="cfArea"></div></div>' : ''}
+    <div class="card" id="ordListCard" style="margin-bottom:10px;">
       <div class="sec-hd"><div class="card-title" style="margin:0">📦 訂單列表</div>
         <div class="ord-tools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
           <input type="search" id="ordSearch" placeholder="🔍 搜客戶／酒款" value="${rcEsc(_orderSearch || '')}" oninput="setOrderSearch(this.value)" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);width:132px;">
@@ -3116,6 +3119,7 @@ async function renderRuncardPage(mc) {
     <div id="unboundRcArea"></div>
     <div id="runcardArea" style="display:none"></div>`; // v3.1.5 製作記錄區隱藏(主公指示，程式保留可復原)
   _syncOrderScopeUI();   // v4.57 進行中／全部模式下月份選單一開始就停用（手機版直接收起來）
+  if (isAdmin && _ordView === 'cash') cfSetView('cash'); else _ordView = 'prod';   // v4.65 回到訂單頁時停在上次的檢視
   if (isFinanceUser()) loadFinanceSummary();
   loadOrderMgmt();
   // v3.1.5 製作記錄區隱藏：不再初始渲染 renderBatchPage（函式保留；完成回報處的呼叫無害）
@@ -3839,6 +3843,249 @@ async function _fillSampleCost(samples) {
     el.title = (missU.length ? '未計入明細：' + missU.join('、') + '\n' : '') + '口徑＝報價表食材總成本(含稅)＋BSPEC 瓶材+標籤+代工費，×瓶數';
   } catch (e) { el.textContent = '行銷材料成本 —'; }
 }
+// ════════════════════════════════════════════════
+// v4.65（Molly 12/12「訂單追蹤都補」）：💰 金流進度＝原報價系統「訂單追蹤」（管理者）
+//   篩選（報價中／排產中／待出貨／待開發票／待收尾款／已結案／已取消＋筆數）、排序 8 種（預設未出貨在前）、搜尋單號／客戶／Lot、
+//   七關進度點、總計、追蹤備註、提醒（停在某關 N 天、出貨倒數／逾期、尾款倒數／逾期、分批、驗收單、客訴）。
+//   進度規則同後端今日待辦（tdEff）：出貨看廠務出貨紀錄、發票看發票表／交貨紀錄／發票末五碼。
+// ════════════════════════════════════════════════
+let _ordView = 'prod', _cfFilter = 'all', _cfSort = 'def', _cfKw = '', _cfQt = null, _cfVf = null, _cfRp = null;
+const CF_IDX = { quoted: 1, deposit: 2, production: 3, shipped: 4, invoiced: 5, paid: 6, closed: 7 };
+function ctD10(v) { const s = String(v == null ? '' : v).trim(); if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10); const m = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/); return m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : ''; }
+function cfDays(d) { const x = ctD10(d); if (!x) return null; const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(x + 'T00:00:00') - t) / 86400000); }
+function cfInvDate(o) { return (o.invoices || []).map(v => ctD10(v.invoiceDate)).filter(Boolean).sort().pop() || ''; }
+function cfHasInv(o) { return !!String(o.invoiceLast5 || '').trim() || (o.invoices || []).length > 0 || (o.deliveries || []).some(x => x.invoiceNo || x.last5); }
+function cfEff(o) {
+  if (!o || o._qOnly) return 'quoted';
+  const s = o.cashStatus || 'quoted'; if (s === 'cancelled') return s;
+  let d = 'quoted';
+  if (ctD10(o.depositPaidDate)) d = 'production';
+  if (ctD10(o.lastShipDate)) d = 'shipped';
+  if (cfHasInv(o)) d = 'invoiced';
+  if (ctD10(o.finalPaidDate)) d = 'paid';
+  return (CF_IDX[d] || 1) > (CF_IDX[s] || 1) ? d : s;
+}
+function cfBilled(o) { if (!o) return 0; return (Number(o.total) || 0) + ((o.shipFeePayer === '客戶付運費') ? (Number(o.shipFee) || 0) : 0); }
+function cfSteps(o, qDate) {
+  const s = cfEff(o), ge = a => a.indexOf(s) >= 0, x = o || {};
+  const noFinal = !!ctD10(x.depositPaidDate) && String(x.finalAmount) !== '' && x.finalAmount != null && Number(x.finalAmount) === 0;
+  return [
+    { l: '報價', done: true, d: ctD10(qDate) },
+    { l: '訂金', done: !!ctD10(x.depositPaidDate) || ge(['deposit', 'production', 'shipped', 'invoiced', 'paid', 'closed']), d: ctD10(x.depositPaidDate) },
+    { l: '排產', done: ge(['production', 'shipped', 'invoiced', 'paid', 'closed']) || !!ctD10(x.lastShipDate), d: '' },
+    { l: '出貨', done: !!ctD10(x.lastShipDate) || ge(['shipped', 'invoiced', 'paid', 'closed']), d: ctD10(x.lastShipDate) },
+    { l: '發票', done: ge(['invoiced', 'paid', 'closed']) || cfHasInv(x), d: cfInvDate(x) },
+    { l: '尾款', done: !!ctD10(x.finalPaidDate) || ge(['paid', 'closed']) || noFinal, d: ctD10(x.finalPaidDate) },
+    { l: '結案', done: s === 'closed' || !!ctD10(x.closedAt), d: ctD10(x.closedAt) }
+  ];
+}
+function cfDotsHtml(o, qDate) {
+  const s = cfEff(o);
+  if (s === 'cancelled') return '<span style="font-size:11px;color:var(--ink3);">已取消</span>';
+  return '<span style="white-space:nowrap;">' + cfSteps(o, qDate).map(sp => '<span title="' + sp.l + (sp.d ? ' ' + sp.d : '') + '" style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:2px;border:1px solid var(--gold-dk);background:' + (sp.done ? 'var(--gold-dk)' : 'transparent') + ';"></span>').join('')
+    + '</span> <span style="font-size:11px;font-weight:600;">' + _escf(CASH_STAGE_LABEL[s] || s) + '</span>';
+}
+// 訂單明細的七關時間軸（報價系統「編輯進度」上方那條）
+function cfTimelineHtml(o) {
+  if (!o || isConsignOrder(o) || _isNoFinanceType(o.orderType)) return '';
+  const q = (_cfQt && (_cfQt.quotes || []).find(x => x.quote_no === o.qsQuoteNo)) || null;
+  const qd = q ? q.quote_date : ((_cfQt && (_cfQt.customs || []).find(x => x.quote_no === o.qsQuoteNo)) || {}).quote_date;
+  const ord = (o.items || []).reduce((a, it) => a + (+it.qty || 0), 0), shp = (o.items || []).reduce((a, it) => a + (+it.shipped || 0), 0);
+  return '<div style="display:flex;gap:0;margin:6px 0 8px;overflow-x:auto;">' + cfSteps(o, qd || o.createdAt).map((sp, i, arr) =>
+    '<div style="flex:1 0 54px;text-align:center;position:relative;font-size:11px;">'
+    + (i ? '<div style="position:absolute;top:6px;left:-50%;width:100%;height:2px;background:' + (sp.done ? 'var(--gold-dk)' : 'var(--border)') + ';"></div>' : '')
+    + '<div style="position:relative;width:14px;height:14px;border-radius:50%;margin:0 auto 3px;border:2px solid var(--gold-dk);background:' + (sp.done ? 'var(--gold-dk)' : 'var(--card)') + ';"></div>'
+    + '<div style="font-weight:600;color:' + (sp.done ? 'var(--ink)' : 'var(--ink3)') + ';">' + sp.l + '</div>'
+    + '<div style="color:var(--ink3);">' + (sp.d ? sp.d.slice(5) : '') + (sp.l === '出貨' && ord && shp && shp < ord ? '<br>已出 ' + shp + '/' + ord : '') + '</div></div>').join('') + '</div>';
+}
+function cfSince(r) {
+  const o = r.o || {}, s = r.eff;
+  if (s === 'closed' || s === 'cancelled') return null;
+  const pick = { quoted: r.qDate, deposit: o.depositPaidDate, production: o.depositPaidDate, shipped: o.lastShipDate, invoiced: (cfInvDate(o) || o.lastShipDate), paid: o.finalPaidDate }[s];
+  const n = cfDays(pick); return n == null ? null : -n;
+}
+function cfBadges(r) {
+  const o = r.o || {}, s = r.eff, b = (cls, t) => '<span style="display:inline-block;font-size:10.5px;border-radius:4px;padding:1px 6px;margin:1px 3px 1px 0;' + (cls === 'red' ? 'background:#fdecea;color:#b03a2e;' : cls === 'warn' ? 'background:#fff3e0;color:#b5541f;' : 'background:#eef4fb;color:#2c5d8a;') + '">' + t + '</span>';
+  let h = '';
+  const n = cfSince(r); if (n != null && n >= 7) h += b(n >= 30 ? 'red' : n >= 14 ? 'warn' : 'info', '停在「' + (CASH_STAGE_LABEL[s] || s) + '」' + n + ' 天');
+  if (r.shipEst && !r.shipAct && ['deposit', 'production', 'quoted'].indexOf(s) >= 0) { const d = cfDays(r.shipEst); if (d != null && d < 0) h += b('red', '出貨已逾期'); else if (d != null && d <= 3) h += b('warn', '出貨倒數 ' + d + ' 天'); }
+  if (o.finalDueDate && !ctD10(o.finalPaidDate) && ['shipped', 'invoiced'].indexOf(s) >= 0) { const d = cfDays(o.finalDueDate); if (d != null && d < 0) h += b('red', '尾款已逾期'); else if (d != null && d <= 3) h += b('warn', '尾款倒數 ' + d + ' 天'); }
+  if ((o.shipBatches || 0) > 1) h += b('info', '分批×' + o.shipBatches);
+  const vf = _cfVf && _cfVf[r.qNo]; if (vf && vf.count) h += b('info', '驗收單×' + vf.count + (vf.last_at ? '·' + String(vf.last_at).slice(5, 10) : ''));
+  const rp = _cfRp && _cfRp[r.qNo]; if (rp && rp.unhandled) h += b('red', '客訴 ' + rp.unhandled + ' 待處理');
+  return h;
+}
+function cfRows() {
+  const orders = (window._mgmtOrders || []).filter(o => !isConsignOrder(o) && !_isNoFinanceType(o.orderType));
+  const qs = (_cfQt && _cfQt.quotes) || [], cs = (_cfQt && _cfQt.customs) || [];
+  const qOf = no => qs.find(x => x.quote_no === no) || null, cOf = no => cs.find(x => x.quote_no === no) || null;
+  const linked = {}; (window._mgmtOrders || []).forEach(o => { if (o.qsQuoteNo) linked[o.qsQuoteNo] = 1; });
+  const rows = orders.map(o => { const q = qOf(o.qsQuoteNo), c = q ? null : cOf(o.qsQuoteNo);
+    return { o, qNo: o.qsQuoteNo || '', orderNo: o.orderNo, client: clientLabel(o.client), lot: o.custLot || o.lot || '', type: q ? (QT_TYPE_LABEL[q.quote_type] || q.quote_type) : (c ? QT_TYPE_LABEL.custom : (o.orderType || '')),
+      total: cfBilled(o), qDate: (q && q.quote_date) || (c && c.quote_date) || o.createdAt || '', shipAct: ctD10(o.lastShipDate), shipEst: ctD10(o.deliveryDate), note: o.trackNote || '', by: o.orderCreator || '', eff: cfEff(o) }; });
+  qs.filter(q => q.status !== '純報價' && !linked[q.quote_no]).forEach(q => rows.push({ o: null, qNo: q.quote_no, orderNo: '', client: q.client, lot: q.lots || '', type: QT_TYPE_LABEL[q.quote_type] || q.quote_type, total: Number(q.grand_total) || 0, qDate: q.quote_date, shipAct: '', shipEst: '', note: '', by: q.creator || '', eff: 'quoted', qt: q.quote_type, qOnly: true }));
+  cs.filter(c => String(c.quote_only) !== 'true' && !linked[c.quote_no]).forEach(c => { let t = {}; try { t = JSON.parse(c.totals_json || '{}') || {}; } catch (e) {}
+    rows.push({ o: null, qNo: c.quote_no, orderNo: '', client: c.client, lot: '', type: QT_TYPE_LABEL.custom, total: Number(t.total) || 0, qDate: c.quote_date, shipAct: '', shipEst: '', note: '', by: c.tag || '', eff: 'quoted', custom: true, qOnly: true }); });
+  return rows;
+}
+function cfPassFilter(r, f) {
+  const s = r.eff;
+  switch (f) {
+    case 'all': return s !== 'cancelled'; case 'quoted': return s === 'quoted'; case 'production': return s === 'production';
+    case 'toship': return s === 'deposit' || s === 'production'; case 'toinv': return s === 'shipped'; case 'tofinal': return s === 'invoiced';
+    case 'done': return s === 'paid' || s === 'closed'; case 'cancelled': return s === 'cancelled';
+  }
+  return true;
+}
+function cfSortRows(rows) {
+  const by = {
+    def: (a, b) => { const g = r => r.shipAct ? 1 : (r.shipEst ? 0 : 2), ga = g(a), gb = g(b); if (ga !== gb) return ga - gb;
+      if (ga === 0) return a.shipEst.localeCompare(b.shipEst); if (ga === 1) return b.shipAct.localeCompare(a.shipAct);
+      return String(b.qDate || '').localeCompare(String(a.qDate || '')) || String(b.qNo || b.orderNo).localeCompare(String(a.qNo || a.orderNo)); },
+    ship_asc: null, ship_desc: null, no_desc: null, no_asc: null, total_desc: null, total_asc: null, stage_asc: null };
+  if (_cfSort === 'def') return rows.slice().sort(by.def);
+  const i = _cfSort.lastIndexOf('_'), key = _cfSort.slice(0, i), dir = _cfSort.slice(i + 1) === 'asc' ? 1 : -1;
+  const val = r => key === 'ship' ? (r.shipAct || r.shipEst) : key === 'no' ? (r.qNo || r.orderNo) : key === 'total' ? r.total : (CF_IDX[r.eff] || 0);
+  return rows.slice().sort((a, b) => { const va = val(a), vb = val(b), ea = va === '' || va == null, eb = vb === '' || vb == null;
+    if (ea && eb) return 0; if (ea) return 1; if (eb) return -1; return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb))) * dir; });
+}
+function cfSetView(v) {
+  _ordView = v === 'cash' ? 'cash' : 'prod';
+  const a = document.getElementById('ordListCard'), c = document.getElementById('cfCard');
+  if (a) a.style.display = _ordView === 'cash' ? 'none' : '';
+  if (c) c.style.display = _ordView === 'cash' ? '' : 'none';
+  document.querySelectorAll('.ord-vbtn').forEach(b => b.classList.toggle('btn-primary', b.dataset.v === _ordView));
+  document.querySelectorAll('.ord-vbtn').forEach(b => b.classList.toggle('btn-ghost', b.dataset.v !== _ordView));
+  if (_ordView === 'cash') cfLoad(false);
+}
+function cfSegHtml() {
+  const b = (v, t) => '<button class="btn btn-sm ord-vbtn ' + (_ordView === v ? 'btn-primary' : 'btn-ghost') + '" data-v="' + v + '" onclick="cfSetView(\'' + v + '\')">' + t + '</button>';
+  return '<div style="display:flex;gap:6px;margin-bottom:8px;">' + b('prod', '📦 生產・出貨') + b('cash', '💰 金流進度') + '</div>';
+}
+async function cfLoad(force) {
+  const area = document.getElementById('cfArea'); if (!area) return;
+  if (force || !_cfQt || !window._mgmtOrders) {
+    area.innerHTML = '<div style="text-align:center;color:var(--ink3);padding:12px;font-size:13px;"><span class="ld-spin"></span>載入中…</div>';
+    const [q, od, vf, rp] = await Promise.all([api({ action: 'quoteList' }), (force || !window._mgmtOrders) ? api({ action: 'getOrders' }) : Promise.resolve(null),
+      api({ action: 'qsListVerifyForms', filters: {} }).catch(() => null), api({ action: 'qsGetVerifications', filters: {} }).catch(() => null)]);
+    if (!q || !q.ok) { area.innerHTML = '<div style="color:#c0392b;padding:12px;font-size:13px;">讀取失敗：' + _escf((q && q.error) || '') + '</div>'; return; }
+    _cfQt = q; if (od && od.ok) window._mgmtOrders = od.orders || [];
+    _cfVf = (vf && vf.ok && vf.summary) || {}; _cfRp = (rp && rp.ok && rp.summary) || {};
+  }
+  cfRender();
+}
+function cfRender() {
+  const area = document.getElementById('cfArea'); if (!area || !_cfQt) return;
+  const all = cfRows(), kw = String(_cfKw || '').trim().toLowerCase();
+  const hit = r => !kw || [r.qNo, r.orderNo, r.client, r.lot].some(v => String(v || '').toLowerCase().indexOf(kw) >= 0);
+  const fs = [['all', '全部'], ['quoted', '報價中'], ['production', '排產中'], ['toship', '待出貨'], ['toinv', '待開發票'], ['tofinal', '待收尾款'], ['done', '已結案'], ['cancelled', '已取消']];
+  const chips = fs.map(([k, l]) => { const n = all.filter(r => cfPassFilter(r, k) && hit(r)).length;
+    return '<span onclick="_cfFilter=\'' + k + '\';cfRender()" style="cursor:pointer;display:inline-block;border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:12px;margin:0 5px 5px 0;' + (_cfFilter === k ? 'background:var(--gold-dk);color:#fff;border-color:var(--gold-dk);' : 'background:var(--card);') + '">' + l + ' <b>' + n + '</b></span>'; }).join('');
+  const sorts = [['def', '排序：未出貨在前（預設）'], ['ship_asc', '出貨日 早→晚'], ['ship_desc', '出貨日 晚→早'], ['no_desc', '單號 新→舊'], ['no_asc', '單號 舊→新'], ['total_desc', '總計 高→低'], ['total_asc', '總計 低→高'], ['stage_asc', '進度 前→後']];
+  const rows = cfSortRows(all.filter(r => cfPassFilter(r, _cfFilter) && hit(r))), e = _escf;
+  const btn = (t, js, pri) => '<button class="btn ' + (pri ? 'btn-primary' : 'btn-ghost') + ' btn-sm" style="padding:3px 8px;font-size:11.5px;margin:1px;" onclick="event.stopPropagation();' + js + '">' + t + '</button>';
+  const tr = r => {
+    const note = String(r.note || '').split('\n')[0];
+    const ship = r.shipAct ? r.shipAct.slice(5) + ' ✓' : (r.shipEst ? r.shipEst.slice(5) : '—');
+    const ops = (r.o ? btn('明細', 'showOrderDetail(\'' + e(r.orderNo) + '\')', true) : '')
+      + (r.qNo ? btn('預覽報價單', 'qtPreviewByNo(\'' + e(r.qNo) + '\')') : '')
+      + (r.o ? btn('修改紀錄', 'showOrderDetail(\'' + e(r.orderNo) + '\');setTimeout(()=>toggleOrderHistory(\'' + e(r.orderNo) + '\'),300)') : '')
+      + (r.qOnly && !r.custom && ['bottle', 'ownbrand', 'ownlabel'].indexOf(r.qt) >= 0 ? btn('轉訂單', 'qtToOrder(\'' + e(r.qNo) + '\',this)') : '');
+    return '<tr' + (r.o ? ' style="cursor:pointer;" onclick="showOrderDetail(\'' + e(r.orderNo) + '\')"' : '') + '>'
+      + '<td><b>' + e(r.client || '⚠ 未填客戶名稱') + '</b>' + (r.lot ? ' <span style="color:var(--gold-dk);font-size:11px;font-weight:600;">' + e(/^lot/i.test(r.lot) ? r.lot : 'Lot ' + r.lot) + '</span>' : '')
+      + '<div style="font-size:11px;color:var(--ink3);">' + e(r.qNo || '（無報價單）') + (r.orderNo ? '・' + e(r.orderNo) : '') + '・' + e(r.type) + (r.by ? '・' + e(r.by) : '') + '</div></td>'
+      + '<td>' + cfDotsHtml(r.o || { _qOnly: true }, r.qDate) + (note ? '<div style="font-size:11px;color:var(--ink3);">📌 ' + e(note) + (String(r.note).indexOf('\n') >= 0 ? '…' : '') + '</div>' : '') + '</td>'
+      + '<td style="text-align:right;font-weight:600;white-space:nowrap;">' + (r.total ? r.total.toLocaleString() : '—') + '</td>'
+      + '<td style="text-align:center;white-space:nowrap;font-size:12px;">' + ship + '</td>'
+      + '<td>' + cfBadges(r) + '</td><td style="white-space:nowrap;" onclick="event.stopPropagation()">' + ops + '</td></tr>';
+  };
+  area.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">'
+    + '<input type="search" placeholder="🔍 搜單號／客戶／Lot" value="' + e(_cfKw) + '" oninput="_cfKw=this.value;cfRender();const i=document.querySelector(\'#cfArea input[type=search]\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);flex:0 1 200px;">'
+    + '<select onchange="_cfSort=this.value;cfRender()" style="font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);">' + sorts.map(([k, l]) => '<option value="' + k + '"' + (_cfSort === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'
+    + '<button class="btn btn-ghost btn-sm" onclick="cfLoad(true)">↻</button></div>'
+    + '<div>' + chips + '</div>'
+    + '<div class="tbl-wrap"><table><thead><tr><th>客戶・Lot／單號</th><th>進度</th><th style="text-align:right;">總計</th><th style="text-align:center;">出貨日</th><th>提醒</th><th>操作</th></tr></thead><tbody>'
+    + (rows.length ? rows.map(tr).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ink3);">' + (kw ? '沒有符合「' + e(_cfKw) + '」的訂單' : '沒有符合的訂單') + '</td></tr>') + '</tbody></table></div>'
+    + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;line-height:1.6;">進度：報價→訂金→排產→出貨→發票→尾款→結案（出貨看出貨紀錄、發票看發票紀錄）。總計＝貨款＋客戶付的運費。沒轉訂單的報價單（不含純報價）列在「報價中」。點一列開訂單明細（可改金流、發票、交貨紀錄）。</div>';
+}
+// 報價單號 → 預覽報價單（自訂報價單要帶 kind）
+async function qtPreviewByNo(no) {
+  if (!no) return;
+  let kind = '';
+  if (_qt && (_qt.customs || []).some(c => c.quote_no === no)) kind = 'custom';
+  else if (_cfQt && (_cfQt.customs || []).some(c => c.quote_no === no)) kind = 'custom';
+  else if (!(_qt && (_qt.quotes || []).some(c => c.quote_no === no)) && !(_cfQt && (_cfQt.quotes || []).some(c => c.quote_no === no))) {
+    const r = await api({ action: 'quoteGet', quoteNo: no }); if (!r || !r.ok) { toast('找不到報價單 ' + no); return; } kind = r.kind === 'custom' ? 'custom' : '';
+  }
+  qtOpenForm({ no, kind, pv: true });
+}
+// ════════════════════════════════════════════════
+// v4.65 發票照片（Molly 12/12「發票照片補回」）：照片存廠務資料庫（上傳前壓縮到長邊 1600px），只有管理者
+// ════════════════════════════════════════════════
+async function invPhotoOpen(orderNo, invId, label) {
+  const m = makeModal('<div class="modal-title">📷 發票照片｜' + _escf(label || '') + '</div><div id="ipGrid" style="display:flex;flex-wrap:wrap;gap:8px;min-height:60px;"><span class="ld-spin"></span></div>'
+    + '<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><label class="btn btn-primary btn-sm" style="cursor:pointer;">＋ 上傳照片<input type="file" accept="image/*" multiple style="display:none;" onchange="invPhotoUpload(\'' + _escf(orderNo) + '\',\'' + _escf(invId) + '\',this)"></label><span id="ipHint" style="font-size:11px;color:var(--ink3);"></span></div>'
+    + '<div class="fe" style="margin-top:10px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+  m.dataset.ipOrder = orderNo; m.dataset.ipInv = invId;
+  invPhotoRefresh(orderNo, invId);
+}
+async function invPhotoRefresh(orderNo, invId) {
+  const g = document.getElementById('ipGrid'); if (!g) return;
+  const r = await api({ action: 'invPhotoList', orderNo });
+  if (!r || !r.ok) { g.innerHTML = '<span style="color:#c0392b;font-size:12px;">讀取失敗：' + _escf((r && r.error) || '') + '</span>'; return; }
+  const list = (r.photos || []).filter(p => p.invId === invId);
+  if (!list.length) { g.innerHTML = '<span style="font-size:12px;color:var(--ink3);">這張發票還沒有照片</span>'; return; }
+  g.innerHTML = list.map(p => '<div style="width:130px;font-size:11px;color:var(--ink3);text-align:center;"><div id="ip_' + _escf(p.id) + '" style="width:130px;height:100px;border:1px solid var(--border);border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;" onclick="invPhotoView(\'' + _escf(p.id) + '\')"><span class="ld-spin"></span></div>'
+    + _escf(String(p.createdAt || '').slice(0, 10)) + ' ' + _escf(p.createdBy || '') + ' <a href="javascript:void(0)" style="color:#c0392b;" onclick="invPhotoDel(\'' + _escf(p.id) + '\',\'' + _escf(orderNo) + '\',\'' + _escf(invId) + '\')">刪除</a></div>').join('');
+  for (const p of list) { const x = await api({ action: 'invPhotoGet', id: p.id }); const el = document.getElementById('ip_' + p.id); if (el && x && x.ok) el.innerHTML = '<img src="data:' + _escf(x.mime) + ';base64,' + x.data + '" style="max-width:100%;max-height:100%;">'; }
+}
+async function invPhotoView(id) {
+  const x = await api({ action: 'invPhotoGet', id }); if (!x || !x.ok) { toast('讀取失敗'); return; }
+  makeModal('<img src="data:' + _escf(x.mime) + ';base64,' + x.data + '" style="max-width:100%;display:block;margin:0 auto;"><div class="fe" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+}
+function invPhotoShrink(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = () => rej(new Error('讀檔失敗')); fr.onload = () => { const img = new Image(); img.onerror = () => rej(new Error('不是圖片'));
+    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.8).split(',')[1]); }; img.src = fr.result; }; fr.readAsDataURL(file); });
+}
+async function invPhotoUpload(orderNo, invId, inp) {
+  const files = [...(inp.files || [])]; if (!files.length) return;
+  const hint = document.getElementById('ipHint');
+  for (let i = 0; i < files.length; i++) {
+    if (hint) hint.textContent = '上傳中 ' + (i + 1) + '/' + files.length + '…';
+    try { const data = await invPhotoShrink(files[i]); const r = await api({ action: 'invPhotoAdd', orderNo, invId, name: files[i].name, mime: 'image/jpeg', data });
+      if (!r || !r.ok) { toast('上傳失敗：' + ((r && r.error) || '')); break; } } catch (e) { toast(e.message || '上傳失敗'); break; }
+  }
+  if (hint) hint.textContent = ''; inp.value = '';
+  invPhotoRefresh(orderNo, invId);
+  try { const o = await api({ action: 'getOrders' }); if (o && o.ok) window._mgmtOrders = o.orders || []; } catch (e) {}
+}
+async function invPhotoDel(id, orderNo, invId) {
+  if (!confirm('刪除這張發票照片？')) return;
+  const r = await api({ action: 'invPhotoDelete', id }); if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
+  invPhotoRefresh(orderNo, invId);
+}
+// ════════════════════════════════════════════════
+// v4.65 修改紀錄（Molly 12/12「重要模組要有歷史修改紀錄，例如金流／研發紀錄／Run Card」）
+//   研發紀錄、Run Card：後端 change_log（誰、何時、哪些欄位 舊值→新值）；金流看訂單明細的「訂單歷史修改紀錄」（order_log，已改成逐欄舊→新）
+// ════════════════════════════════════════════════
+async function changeLogShow(module, ref, title) {
+  const m = makeModal('<div class="modal-title">📜 修改紀錄｜' + _escf(title || ref) + '</div><div id="clvBody" style="max-height:60vh;overflow-y:auto;font-size:12px;"><span class="ld-spin"></span>載入中…</div><div class="fe" style="margin-top:10px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+  const r = await api({ action: 'changeLogList', module, ref });
+  const b = document.getElementById('clvBody'); if (!b) return;
+  if (!r || !r.ok) { b.innerHTML = '<span style="color:#c0392b;">讀取失敗：' + _escf((r && r.error) || '') + '</span>'; return; }
+  window._clvSnap = r.snapshots || [];
+  if (!(r.list || []).length) { b.innerHTML = '<div style="color:var(--ink3);padding:8px 0;">還沒有修改紀錄（v4.65 上線後的儲存才會記錄）</div>'; return; }
+  b.innerHTML = r.list.map((x, i) => '<div style="border-bottom:1px dashed var(--border);padding:6px 0;"><div><b>' + _escf(String(x.time || '').slice(0, 16)) + '</b>　' + _escf(x.operator || '—') + '　<span style="color:var(--gold-dk);font-weight:600;">' + _escf(x.action) + '</span>'
+    + (x.hasBefore ? '　<a href="javascript:void(0)" onclick="changeLogSnap(' + i + ')">看改前內容</a>' : '') + '</div>'
+    + '<div style="margin-top:2px;line-height:1.6;">' + String(x.summary || '').split('；').map(t => '・' + _escf(t)).join('<br>') + '</div></div>').join('');
+}
+function changeLogSnap(i) {
+  let o = {}; try { o = JSON.parse((window._clvSnap || [])[i] || '{}') || {}; } catch (e) {}
+  const pretty = (v) => { if (typeof v === 'string') { try { const j = JSON.parse(v); if (j && typeof j === 'object') return JSON.stringify(j, null, 1); } catch (e) {} } return typeof v === 'object' ? JSON.stringify(v, null, 1) : String(v); };
+  makeModal('<div class="modal-title">改前內容</div><div style="max-height:62vh;overflow:auto;font-size:11.5px;">' + Object.keys(o).map(k => '<div style="margin-top:4px;"><b>' + _escf(k) + '</b><pre style="white-space:pre-wrap;margin:2px 0 0;font-size:11px;background:var(--bg2,#f6f3ee);padding:4px 6px;border-radius:4px;">' + _escf(pretty(o[k])) + '</pre></div>').join('') + '</div><div class="fe" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+}
+
 // v4.33／v4.34 階段 2（Molly 12/10）：金流狀態／結案日／客戶批號／追蹤備註／發票／交貨紀錄（搬移後以廠務為主，在這裡看、在 showCashEditModal 改）
 const CASH_STAGE_LABEL = { quoted: '報價中', deposit: '已收訂金', production: '排產中', shipped: '已出貨', invoiced: '已開發票', paid: '已收尾款', closed: '結案', cancelled: '已取消' };
 function cashExtrasHtml(o, row) {
@@ -3870,7 +4117,7 @@ function showCashEditModal(orderNo) {
       <input class="inp ce-idt" type="date" value="${e(d10(v.invoiceDate))}" style="margin:0;flex:0 0 140px;font-size:12px;">
       <input class="inp ce-il5" value="${e(v.last5)}" placeholder="後五碼" style="margin:0;flex:0 0 80px;font-size:12px;">
       <input class="inp ce-idet" value="${e(v.detail)}" placeholder="明細" style="margin:0;flex:1 1 120px;font-size:12px;">
-      <button class="btn btn-ghost btn-sm" onclick="cashInvSave('${e(orderNo)}',this)">💾</button><button class="btn btn-ghost btn-sm" style="color:#c0392b;" onclick="cashDocDel('${e(orderNo)}','invoice',this)">🗑</button></div>`).join('');
+      <button class="btn btn-ghost btn-sm" onclick="cashInvSave('${e(orderNo)}',this)">💾</button><button class="btn btn-ghost btn-sm" title="發票照片" onclick="invPhotoOpen('${e(orderNo)}','${e(v.id)}','${e(v.invoiceNo || ('後五碼 ' + (v.last5 || '')))}')">📷${v.photoN ? ' ' + v.photoN : ''}</button><button class="btn btn-ghost btn-sm" style="color:#c0392b;" onclick="cashDocDel('${e(orderNo)}','invoice',this)">🗑</button></div>`).join('');
   const dlvRows = (o.deliveries || []).map(v => `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px;" data-id="${e(v.id)}">
       <input class="inp ce-dact" type="date" value="${e(d10(v.dateActual))}" title="實際日期" style="margin:0;flex:0 0 140px;font-size:12px;">
       <input class="inp ce-dest" type="date" value="${e(d10(v.dateEst))}" title="預計日期" style="margin:0;flex:0 0 140px;font-size:12px;">
@@ -3976,11 +4223,12 @@ function showOrderDetail(orderNo) {
   makeModal(`
     <div class="modal-title">📦 ${o.orderNo}${_isProdDone(o) ? ` <span style="color:var(--green);font-size:14px;">✅ ${PROD_DONE_LABEL}</span>` : ''}</div>
     <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">${clientLabel(o.client)}${o.orderType ? (' · ' + o.orderType) : ''} <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span></div>
+    ${canSeeMoney ? cfTimelineHtml(o) : ''}
     ${row('表訂出貨日', o.deliveryDate || '—')}
     ${row('實際出貨日', o.shipDateConfirmed ? (o.actualDeliveryDate || '—') : (o.actualDeliveryDate || '—') + '（待確認）')}
     ${row('PM', o.pm || '—')}
     ${row('Lot批號', o.lot || '—')}
-    ${(o.orderType === TYPE_OEM || o.qsQuoteNo) ? row('報價單號', `<span id="od_quote_${o.orderNo}">${_escf(o.qsQuoteNo || '—')}</span>` + ((o.orderType === TYPE_OEM && (!o.qsQuoteNo || isAdmin) && !isFbViewer()) ? ` <a href="javascript:void(0)" style="margin-left:8px;" onclick="orderQuoteEdit('${o.orderNo}', document.getElementById('od_quote_${o.orderNo}').textContent === '—' ? '' : document.getElementById('od_quote_${o.orderNo}').textContent)">${o.qsQuoteNo ? '更正' : '補填'}</a>` : '')) : ''}
+    ${(o.orderType === TYPE_OEM || o.qsQuoteNo) ? row('報價單號', `<span id="od_quote_${o.orderNo}">${_escf(o.qsQuoteNo || '—')}</span>` + ((o.qsQuoteNo && canQuote()) ? ` <a href="javascript:void(0)" style="margin-left:6px;" onclick="qtPreviewByNo('${_escf(o.qsQuoteNo)}')">📄 預覽報價單</a>` : '') + ((o.orderType === TYPE_OEM && (!o.qsQuoteNo || isAdmin) && !isFbViewer()) ? ` <a href="javascript:void(0)" style="margin-left:8px;" onclick="orderQuoteEdit('${o.orderNo}', document.getElementById('od_quote_${o.orderNo}').textContent === '—' ? '' : document.getElementById('od_quote_${o.orderNo}').textContent)">${o.qsQuoteNo ? '更正' : '補填'}</a>` : '')) : ''}
     <div style="margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">酒款明細（共 ${(o.items || []).length} 款）</div>
     ${items}
     ${moneyHtml}
@@ -6994,6 +7242,7 @@ function rcOpenEditor(st){
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
       <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0;"><div class="modal-title" id="rcTitle" style="margin:0;">📋 ${st.id?('編輯 Run Card '+st.id):'編輯 Run Card（新卡）'}</div><span id="rcDraftInfo" style="font-size:10px;color:#888;"></span></div>
       <div style="display:flex;gap:6px;flex:0 0 auto;">
+        ${st.id ? `<button class="btn btn-ghost btn-sm" onclick="changeLogShow('runcard','${rcEsc(st.id)}','Run Card ${rcEsc(st.id)}（${rcEsc(st.product || '')}）')">📜 修改紀錄</button>` : ''}
         <button class="btn btn-ghost btn-sm" onclick="rcPrint()">🖨 列印紙本</button>
         <button class="btn btn-primary btn-sm" id="rc_save_top">💾 儲存</button>
         <button class="btn btn-ghost btn-sm" onclick="rcCloseEditor(this)">✖ 關閉</button>
