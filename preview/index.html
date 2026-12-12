@@ -94,6 +94,25 @@ body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;
   body.nav2 #mnav{display:flex;background:var(--card);border-top:2px solid var(--npw-gold-2);flex-shrink:0;padding-bottom:var(--safe-b);}
   body.nav2 #mnav .nav-tab{flex:1;}
 }
+.oc-sum{display:none;}
+@media(max-width:767px){
+  .oc-sum{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--ink2);margin-top:3px;padding:3px 0;}
+  .oc-sum .oc-tg{flex:0 0 auto;color:var(--gold-dk);font-weight:600;border:1px solid var(--border);border-radius:999px;padding:2px 10px;background:var(--bg);}
+  .oc:not(.open) .oc-more{display:none !important;}
+  .oc.open .oc-items{white-space:normal !important;}
+  .ord-tools{width:100%;justify-content:flex-start !important;}
+  .ord-tools #ordSearch{flex:1 1 100%;width:auto !important;font-size:14px !important;padding:7px 10px !important;}
+  .ord-tools #ordMonPrev:disabled,.ord-tools #ordMonNext:disabled,.ord-tools #ordMonthPick:disabled{display:none;}
+  .ord-hint{display:none;}
+  .stg-g table th,.stg-g table td{padding:6px 5px;font-size:12px;}
+}
+.stg-g{border:1px solid var(--border);border-radius:8px;margin-top:6px;background:var(--card);}
+.stg-g>summary{cursor:pointer;padding:9px 10px;font-size:13px;display:flex;justify-content:space-between;gap:8px;align-items:center;list-style:none;}
+.stg-g>summary::-webkit-details-marker{display:none;}
+.stg-g>summary::before{content:'▸';color:var(--ink3);margin-right:6px;}
+.stg-g[open]>summary::before{content:'▾';}
+.stg-g>summary .n{flex:1;min-width:0;font-weight:600;}
+.stg-g .tbl-wrap{margin:0 6px 8px;}
 /* cards / layout */
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:14px;margin-bottom:12px;border:1px solid var(--border);}
 .card-title{font-family:'Noto Serif TC',serif;font-size:15px;font-weight:600;color:var(--gold-dk);margin-bottom:10px;}
@@ -635,7 +654,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.56-preview';
+const APP_VERSION='v4.57-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -935,13 +954,13 @@ async function _bootApp(username, role) {
   if (lr.ok) {
     recipeList = lr.list || [];
     // 從酒譜清單推導客戶清單（不需要獨立 getClientList API）
-    clientList = [...new Set(recipeList.map(i => i.client))].map(n => ({ name: n }));
+    clientList = sortClients([...new Set(recipeList.map(i => i.client))]).map(n => ({ name: n }));
     lsSet('np_recipeList', recipeList); setOffline(false);
   } else if (lr._offline) {
     const cached = lsGet('np_recipeList');
     if (cached && cached.length) {
       recipeList = cached;
-      clientList = [...new Set(recipeList.map(i => i.client))].map(n => ({ name: n }));
+      clientList = sortClients([...new Set(recipeList.map(i => i.client))]).map(n => ({ name: n }));
       setOffline(true);
     }
   }
@@ -1104,14 +1123,14 @@ function doRefresh() {
   api({ action:'getRecipeList' }, true).then(lr => {
     if(lr.ok) {
       recipeList = lr.list||[];
-      clientList = [...new Set(recipeList.map(i => i.client))].map(n => ({ name: n }));
+      clientList = sortClients([...new Set(recipeList.map(i => i.client))]).map(n => ({ name: n }));
       lsSet('np_recipeList', recipeList); setOffline(false);
       switchTab(curTab);
     } else if (lr._offline) {
       const cached = lsGet('np_recipeList');
       if (cached && cached.length) {
         recipeList = cached;
-        clientList = [...new Set(recipeList.map(i => i.client))].map(n => ({ name: n }));
+        clientList = sortClients([...new Set(recipeList.map(i => i.client))]).map(n => ({ name: n }));
         setOffline(true); switchTab(curTab);
       }
     }
@@ -1171,10 +1190,12 @@ function switchTab(tab) {
 function renderRecipePage(mc) {
   // v2.7.8 與「新增出貨訂單」客戶清單同步：隱藏建單不出現的客戶（HIDDEN_CLIENTS），
   // 顯示名走 clientLabel（南坡萬v.2→南坡萬自有品牌酒），value 仍用資料真鍵
-  const clients = [...new Set(recipeList.map(i => i.client))].filter(c => !HIDDEN_CLIENTS.includes(c));
+  const clients = sortClients([...new Set(recipeList.map(i => i.client))].filter(c => !HIDDEN_CLIENTS.includes(c)));
   if (!clients.length) { mc.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:20px;"><span class="ld-spin"></span>載入中…請稍候</div></div>'; return; }
   if (!clients.includes(curClient)) curClient = clients[0];
-  const cOpts = clients.map(c => `<option value="${c}"${c===curClient?' selected':''}>${clientLabel(c)}</option>`).join('');
+  const _cOpt = c => `<option value="${c}"${c===curClient?' selected':''}>${clientLabel(c)}</option>`;
+  const _arch = clients.filter(c => ARCHIVED_CLIENTS.includes(c)), _act = clients.filter(c => !ARCHIVED_CLIENTS.includes(c));
+  const cOpts = _act.map(_cOpt).join('') + ((_arch.length && _act.length) ? `<optgroup label="已封存（停用）">${_arch.map(_cOpt).join('')}</optgroup>` : _arch.map(_cOpt).join(''));
   mc.innerHTML = `
   <div class="card">
     <div class="form-row">
@@ -1189,7 +1210,8 @@ function renderRecipePage(mc) {
 function onClientChange() {
   curClient = document.getElementById('selClient')?.value || curClient;
   const sel = document.getElementById('selRecipe'); if (!sel) return;
-  const list = recipeList.filter(i => i.client === curClient);
+  let list = recipeList.filter(i => i.client === curClient);
+  if (curClient === '南坡萬v.2') list = list.map((x, i) => [x, i]).sort((a, b) => siteRank(a[0].recipeName) - siteRank(b[0].recipeName) || a[1] - b[1]).map(a => a[0]);   // v4.57 自有品牌酒款照官網順序
   sel.innerHTML = list.map(i => `<option value="${i.sheet}" data-name="${i.recipeName}">${i.recipeName}</option>`).join('');
   if (list.length) loadRecipe();
   else document.getElementById('recipeArea').innerHTML = '<div style="text-align:center;color:var(--ink3);padding:20px;font-size:13px;">無酒款</div>';
@@ -3048,7 +3070,7 @@ async function renderRuncardPage(mc) {
     ${isFinanceUser() ? '<div id="financeSummaryCard"></div>' : ''}
     <div class="card" style="margin-bottom:10px;">
       <div class="sec-hd"><div class="card-title" style="margin:0">📦 訂單列表</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
+        <div class="ord-tools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
           <input type="search" id="ordSearch" placeholder="🔍 搜客戶／酒款" value="${rcEsc(_orderSearch || '')}" oninput="setOrderSearch(this.value)" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);width:132px;">
           <button class="btn btn-ghost btn-sm" id="ordMonPrev" onclick="shiftOrderMonth(-1)" title="上個月">◀</button>
           <input type="month" id="ordMonthPick" value="${_orderMonth}" onchange="setOrderMonth(this.value)" style="font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);">
@@ -3058,7 +3080,7 @@ async function renderRuncardPage(mc) {
           ${(isAdmin || isPM()) ? '<button class="btn btn-primary btn-sm" onclick="showOrderModal()">＋ 建單</button>' : ''}
         </div>
       </div>
-      <div style="font-size:11px;color:var(--ink3);margin-bottom:2px;">依出貨日排序・點卡片看詳情與操作（完成回報／確認出貨／編輯）</div>
+      <div class="ord-hint" style="font-size:11px;color:var(--ink3);margin-bottom:2px;">依出貨日排序・點卡片看詳情與操作（完成回報／確認出貨／編輯）</div>
       <div id="monthOrderArea"><div style="text-align:center;color:var(--ink3);padding:12px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div>
     </div>
     <div id="unboundRcArea"></div>
@@ -3210,6 +3232,13 @@ function checkBottleWarn() {
 // 客戶顯示名（只改顯示、資料鍵不變）與隱藏清單
 const CLIENT_LABELS = { '南坡萬v.2': '南坡萬自有品牌酒' };   // v4.42（Molly 12/11）：代工客戶只分 OEM-／換前標-，不再另顯示「全客製-」
 const HIDDEN_CLIENTS = ['Feeling Bar Cafe', '南坡萬公版'];
+// v4.57（Molly 12/12）：客戶下拉固定排序＝自有品牌 → OEM- → 換前標- → 其他 → 已封存；Feeling Bar 已停用＝封存（酒譜仍可查，排最後「已封存」區；新建單不再出現）
+const ARCHIVED_CLIENTS = ['Feeling Bar'];
+function clientRank(n) { n = String(n || ''); if (ARCHIVED_CLIENTS.includes(n)) return 9; if (n === '南坡萬v.2') return 0; if (/^OEM-/.test(n)) return 1; if (/^換前標-/.test(n)) return 2; return 3; }
+function sortClients(a) { return (a || []).slice().sort((x, y) => clientRank(x) - clientRank(y) || String(x).localeCompare(String(y), 'zh-Hant')); }
+// 官網「酒款總覽」頁（/products/）順序；成品庫存與酒款下拉共用
+const SITE_ORDER = [/蜜香紅茶荔枝/, /茉莉香片脆梅/, /芭樂綠茶梅/, /包種茶青梅/, /白桃翠玉/, /海鹽西瓜/, /泰奶.*烏龍/, /煙燻百香果/, /青花椒烏梅/, /梔子花金萱/];
+function siteRank(n) { const i = SITE_ORDER.findIndex(re => re.test(String(n || ''))); return i < 0 ? 99 : i; }
 // OEM 客戶（前端補充；無後端酒譜，酒款為建單用名稱、sheet 留空）
 // v2.8：OEM-Babyface 已轉正式客戶（後端 CLIENTS 供應 5 款 BF_ 真酒譜），自此清單移除
 const EXTRA_CLIENT_RECIPES = {
@@ -3254,8 +3283,8 @@ const TYPE_CLIENTS = {
     ['OEM-Babyface', 'OEM-Babyface'], ['OEM-Lane72', 'OEM-Lane72'], ['OEM-好野吧', 'OEM-好野吧'],
     ['OEM-酒肉朋友', 'OEM-酒肉朋友'],
     ['OEM-昭和浪漫冰室', 'OEM-昭和浪漫冰室'], ['OEM-日富一日', 'OEM-日富一日'],
-    ['OEM-紅骨頭', 'OEM-紅骨頭'],   // v4.10 客供料 15 款（酒譜與 Run Card 後端鎖 Kevin／Vic，其他帳號酒款清單為空）
-    ['Feeling Bar', 'Feeling Bar']
+    ['OEM-紅骨頭', 'OEM-紅骨頭']   // v4.10 客供料 15 款（酒譜與 Run Card 後端鎖 Kevin／Vic，其他帳號酒款清單為空）
+    // v4.57（Molly 12/12）：Feeling Bar 已停用→封存，新建單不再列出（舊單照常顯示）
   ],
   [TYPE_OEM_RELABEL_UI]: [['換前標-滿枝枒', '換前標-滿枝枒'], ['換前標-明茗餐飲(The BBQ House)', '換前標-明茗餐飲(The BBQ House)']],   // v4.08 The BBQ House 貼牌（統編 95013716，主公 2026-11-20）
   '南坡萬自有酒款投產單，無金流': [['南坡萬v.2', '補充自廠酒款水位']],
@@ -3306,6 +3335,7 @@ function omClientFieldHtml(type, selected) {
       }).catch(() => { window._msCustLoading = false; });
     }
   }
+  if ((type === TYPE_OEM_CUSTOM_UI || type === TYPE_OEM_RELABEL_UI) && spec) spec = spec.slice().sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'zh-Hant'));   // v4.57 下拉固定排序
   if (consignUi && !spec.length) {
     // bootstrap 的 consignDealers 還沒回來（登入後數十秒內開建單會遇到）：先用建單客戶表的「經銷商－*」頂著，同時背景抓一次回來重建清單
     spec = (TYPE_CLIENTS[TYPE_SHIP] || []).filter(p => String(p[0]).startsWith('經銷商－'));
@@ -3655,6 +3685,14 @@ function renderUnboundRc(){
       </div>`; }).join('')}
   </div>`;
 }
+// v4.57（Molly 12/12）：手機版訂單卡片預設只顯示 客戶／Lot／出貨日／狀態＋一行摘要，內容（酒款、出貨明細、備註、Run Card 鈕）點「▸ 內容」才展開；桌機照舊全顯示
+function ocToggle(el, no) {
+  window._ocOpen = window._ocOpen || new Set();
+  const card = el.closest('.oc'); if (!card) return;
+  const on = !card.classList.contains('open');
+  card.classList.toggle('open', on); if (on) window._ocOpen.add(no); else window._ocOpen.delete(no);
+  const t = el.querySelector('.oc-tg'); if (t) t.textContent = on ? '▾ 收合' : '▸ 內容';
+}
 function renderMonthOrders(orders) {
   renderUnboundRc(); // v3.8.4 訂單列表重繪時一併更新獨立卡區
   const area = document.getElementById('monthOrderArea'); if (!area) return;
@@ -3686,6 +3724,8 @@ function renderMonthOrders(orders) {
         ? `<div style="font-size:11px;margin-top:3px;font-weight:600;color:${_left > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${_shpTot}/${_ordTot} 瓶${_left > 0 ? ('　📦 未出貨 ' + _left + ' 瓶') : '　✔ 已全部出清'}${_logTxt ? `<span style="font-weight:400;color:var(--ink3);">（${_logTxt}）</span>` : ''}</div>`
           + ((_left > 0 && (o.items || []).length > 1 && _remTxt) ? `<div style="font-size:11px;color:var(--gold-dk);">　📦 未出貨明細：${_remTxt}</div>` : '')
         : `<div style="font-size:11px;margin-top:3px;color:var(--ink3);">🚚 尚未出貨（共 ${_ordTot} 瓶）</div>`);
+    const _sumTxt = `${(o.items || []).length} 款・共 ${_ordTot} 瓶` + ((o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE || !_ordTot) ? '' : (o.shipBatches > 0 ? (_left > 0 ? `・<b style="color:var(--gold-dk);">未出貨 ${_left}</b>` : '・<b style="color:var(--green);">已出清</b>') : '・尚未出貨')) + (o.orderNote ? '・📝' : '');
+    const _ocOpen = window._ocOpen && window._ocOpen.has(o.orderNo);
     const itemsTxt = (o.items || []).map(it => `${it.product}×${it.qty}` + (it.bottleType ? `(${it.bottleType})` : '') + (it.sample && it.sample.qty ? `〔🧪試飲${it.sample.bottleType || ''}×${it.sample.qty}〕` : '')).join('、');
     // v3.6 Run Card 鈕三態（主公指示）：無卡=虛線半透明「尚待PM建立」／進行中=黃底／已完成(狀態=完成或第11站done)=綠底
     // v3.49 主公指示：出貨型（自有酒款出貨(有金流)／樣品(無金流)／經銷商寄售）＝架上成品直接打包出貨、無製程 → 列表不掛 Run Card 鈕；認列單同（v3.28）
@@ -3697,21 +3737,24 @@ function renderMonthOrders(orders) {
       if (rcSt.done) return `<button class="btn btn-sm" style="${common}border:1px solid var(--green);background:#e8f2ea;color:var(--green);font-weight:600;" onclick="event.stopPropagation();rcShowHistoryByNo('${o.orderNo}',${i})">✔ ${nm}（已完成）</button>`;
       return `<button class="btn btn-sm" style="${common}border:1px solid var(--yellow);background:#faf0dc;color:var(--yellow);font-weight:600;" onclick="event.stopPropagation();rcShowHistoryByNo('${o.orderNo}',${i})">📋 ${nm}（進行中）</button>`;
     }).join('') + accBtnsFor(o) + qcBtnsFor(o) + tsBtnHtml(o) : '';   // v3.80 🔬 出貨品管鈕   // v3.83 🥃 基酒品評鈕
-    return `<div onclick="showOrderDetail('${o.orderNo}')" style="cursor:pointer;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:${_isProdDone(o) ? '#e3f3e6' : 'var(--card)'};">
+    return `<div class="oc${_ocOpen ? ' open' : ''}" onclick="showOrderDetail('${o.orderNo}')" style="cursor:pointer;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:${_isProdDone(o) ? '#e3f3e6' : 'var(--card)'};">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="flex:1;min-width:0;">
         <div style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${o.orderCreator ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
-        <div style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
+        <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span>${_sumTxt}</span><span class="oc-tg">${_ocOpen ? '▾ 收合' : '▸ 內容'}</span></div>
+        <div class="oc-more">
+        <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
         ${shipLine}
         ${o.orderNote ? `<div style="font-size:11px;margin-top:2px;color:var(--gold-dk);font-weight:600;">📝 客戶備註：${_escf(o.orderNote)}</div>` : ''}
         ${isConsignOrder(o) ? `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">🤝 寄售訂單・只看出貨量，金額結算見「經銷商寄售統計」${/^經銷商叫貨/.test(o.orderCreator || '') ? '　<b style="color:var(--gold-dk);">📥 經銷商主動叫貨</b>' : ''}</div>` : o.orderType === TYPE_CONSIGN_SETTLE ? `<div style="font-size:11px;margin-top:2px;color:var(--green);font-weight:600;">🤝 寄售月結認列 NT${(o.total || 0).toLocaleString()}${o.finalPaidDate ? '・入帳 ' + o.finalPaidDate : ''}</div>` : (!_isNoFinanceType(o.orderType) && o.depositPaidDate !== undefined) ? `<div style="font-size:11px;margin-top:2px;"><span style="color:${o.depositPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">訂金${o.depositPaidDate ? ' ✓已收' : ' 未收'}</span><span style="margin:0 6px;color:var(--border);">|</span><span style="color:${o.finalPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">尾款${o.finalPaidDate ? ' ✓已收' : ' 未收'}</span></div>` : ''}
+        </div>
       </div>
       <div style="text-align:right;flex:0 0 auto;">
         <div style="font-size:12px;font-weight:600;">${o.deliveryDate || '—'}</div>
         <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span>
       </div>
       </div>
-      ${rcBtns ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);" onclick="event.stopPropagation()">${rcBtns}</div>` : ''}
+      ${rcBtns ? `<div class="oc-more oc-rc" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);" onclick="event.stopPropagation()">${rcBtns}</div>` : ''}
     </div>`;
   };
   // v3.14 樣品酒獨立集中區（主公指示）：樣品單抽離主列表、集中在最下緣深綠區塊＝一眼看出當月樣品出量與行銷材料成本
@@ -4888,7 +4931,7 @@ function renderStockPage(mc) {
 //   入倉：出貨時勾「入客戶寄倉」（算訂單已出貨）；提領：這裡按提領（只扣寄倉，不再算一次出貨），可印「寄倉提領單」給客戶簽。
 //   餘額依 客戶＋酒款＋容量＋Lot 分開算；紀錄不刪，只作廢（後端 stList／stAdd／stVoid）。
 // ════════════════════════════════════════════════
-let _stg = null, _stgCus = '', _stgShowAll = false;
+let _stg = null, _stgCus = '', _stgShowAll = false; const _stgOpen = new Set();
 const stgCanVoid = () => !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM'));
 const stgCusKey = s => String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, '');
 function stgCardHtml() {
@@ -4914,11 +4957,23 @@ function stgRender() {
   if (_stgCus && !cus.some(c => c.k === _stgCus)) _stgCus = '';
   const bals = _stg.balances.filter(b => (!_stgCus || stgCusKey(b.customer) === _stgCus) && (_stgShowAll || b.balance !== 0));
   const opt = '<option value="">全部客戶</option>' + cus.map(c => `<option value="${rcEsc(c.k)}"${c.k === _stgCus ? ' selected' : ''}>${rcEsc(c.name)}</option>`).join('');
-  const rows = bals.map(b => {
+  // v4.57（Molly 12/12）：依客戶折疊——每位客戶一列（幾項、剩幾瓶），點開才看酒款；只選一位客戶或只有一位時自動展開
+  const rowOf = b => {
     const i = _stg.balances.indexOf(b);
-    return `<tr><td>${rcEsc(b.customer)}</td><td>${rcEsc(b.product)}</td><td>${rcEsc(b.volume)}</td><td>${rcEsc(b.lot || '—')}</td>
+    return `<tr><td>${rcEsc(b.product)}</td><td>${rcEsc(b.volume)}</td><td>${rcEsc(b.lot || '—')}</td>
       <td class="tr">${b.in}</td><td class="tr">${b.out}</td><td class="tr"><b style="color:${b.balance > 0 ? 'var(--gold-dk)' : 'var(--ink3)'};">${b.balance}</b></td>
       <td class="tr">${b.balance > 0 ? `<input class="inp stg-q" type="number" min="0" max="${b.balance}" step="1" data-i="${i}" placeholder="0" style="margin:0;width:64px;padding:3px 5px;font-size:12px;">` : ''}</td></tr>`;
+  };
+  const gm = {}, gk = [];
+  bals.forEach(b => { const k = stgCusKey(b.customer); if (!gm[k]) { gm[k] = { name: b.customer, rows: [] }; gk.push(k); } gm[k].rows.push(b); });
+  gk.sort((x, y) => gm[x].name.localeCompare(gm[y].name, 'zh-Hant'));
+  const groupsHtml = gk.map(k => {
+    const g = gm[k], left = g.rows.reduce((t, b) => t + Math.max(0, +b.balance || 0), 0);
+    const open = !!_stgCus || gk.length === 1 || _stgOpen.has(k);
+    return `<details class="stg-g" data-k="${rcEsc(k)}"${open ? ' open' : ''} ontoggle="if(this.open)_stgOpen.add(this.dataset.k);else _stgOpen.delete(this.dataset.k);">
+      <summary><span class="n">${rcEsc(g.name)}</span><span style="font-size:12px;color:var(--ink3);white-space:nowrap;">${g.rows.length} 項・剩 <b style="color:var(--gold-dk);">${left}</b> 瓶</span></summary>
+      <div class="tbl-wrap"><table><thead><tr><th>酒款</th><th>容量</th><th>Lot</th><th class="tr">入倉</th><th class="tr">已領</th><th class="tr">剩餘</th><th class="tr">本次提領</th></tr></thead><tbody>${g.rows.map(rowOf).join('')}</tbody></table></div>
+    </details>`;
   }).join('');
   area.innerHTML = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
       <select class="inp" style="margin:0;width:auto;max-width:180px;padding:5px 26px 5px 8px;font-size:13px;" onchange="_stgCus=this.value;stgRender()">${opt}</select>
@@ -4926,7 +4981,7 @@ function stgRender() {
       <span style="flex:1"></span>
       ${stgCanVoid() ? '<button class="btn btn-ghost btn-sm" onclick="stgManualIn()">＋ 手動入倉</button>' : ''}
     </div>
-    ${bals.length ? `<div class="tbl-wrap"><table><thead><tr><th>客戶</th><th>酒款</th><th>容量</th><th>Lot</th><th class="tr">入倉</th><th class="tr">已領</th><th class="tr">剩餘</th><th class="tr">本次提領</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${bals.length ? `${groupsHtml}
       <div class="fe mt8"><button class="btn btn-primary btn-sm" onclick="stgWithdraw()">📤 提領（填了數量的）</button></div>`
       : '<div style="text-align:center;color:var(--ink3);padding:14px;font-size:13px;">目前沒有寄倉</div>'}
     <details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;color:var(--ink2);">📜 寄倉進出紀錄</summary><div id="stgHist">${stgHistHtml()}</div></details>`;
@@ -5057,8 +5112,7 @@ function stockRenderWater() {
   // v4.55（Molly 12/12）：排序固定（依酒款名稱筆畫，不隨庫存或異動變動）；名稱含「測試」的也收進折疊
   const isTest = n => /測試/.test(String(n || ''));
   // v4.56（Molly 12/12：照官網）：順序＝官網「酒款總覽」頁（/products/）；官網叫「泰奶焙火烏龍蘭姆酒」、庫存叫「泰奶烏龍蘭姆酒」，用關鍵字對；不在名單的排最後（依名稱）
-  const SITE_ORDER = [/蜜香紅茶荔枝/, /茉莉香片脆梅/, /芭樂綠茶梅/, /包種茶青梅/, /白桃翠玉/, /海鹽西瓜/, /泰奶.*烏龍/, /煙燻百香果/, /青花椒烏梅/, /梔子花金萱/];
-  const rank = n => { const i = SITE_ORDER.findIndex(re => re.test(n)); return i < 0 ? 99 : i; };
+  const rank = siteRank;
   order.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'));
   order.forEach(k => { const g = groups[k].slice().sort((x, y) => ver(y.item) - ver(x.item)); if (isTest(k)) { g.forEach(x => old.push(x)); return; } cur.push({ x: g[0], olds: g.slice(1) }); g.slice(1).forEach(x => old.push(x)); });
   const hit = x => !kw || String(x.item).toLowerCase().includes(kw);
@@ -7459,7 +7513,9 @@ async function loadConsignOverview() {
   if (res.dealers) window._consignDealers = res.dealers.map(d => d.cfg);   // 順手更新快取（建單判斷用）
   if (!res.dealers.length) { area.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;">尚無經銷商設定，請按「＋ 新增經銷商」</div></div>'; return; }
   // v4.51（Molly 12/12）：啟用中的依本期進貨量排序，停用的放最後面
-  res.dealers.sort((a, b) => ((b.cfg.enabled ? 1 : 0) - (a.cfg.enabled ? 1 : 0)) || ((b.calc && b.calc.totalIn || 0) - (a.calc && a.calc.totalIn || 0)));   // 就地排序：卡片按鈕用索引 i 回查 _consignOv.dealers[i]
+  // v4.57：進貨量改用「累計進貨」（後端 totalInAll）——只看當月的話月初大家都是 0，順序等於沒排
+  const _inAll = d => (d.totalInAll != null ? +d.totalInAll : (d.calc && d.calc.totalIn)) || 0;
+  res.dealers.sort((a, b) => ((b.cfg.enabled ? 1 : 0) - (a.cfg.enabled ? 1 : 0)) || (_inAll(b) - _inAll(a)) || String(a.cfg.label).localeCompare(String(b.cfg.label), 'zh-Hant'));   // 就地排序：卡片按鈕用索引 i 回查 _consignOv.dealers[i]
   area.innerHTML = consignRestockSection(res.pendingRestocks || []) + res.dealers.map((d, i) => consignDealerCard(d, i)).join('');
 }
 // ── v3.29 叫貨（P2）：店長送出 → 待放行 → admin 放行(自動建出貨單)／駁回 ──
@@ -7522,7 +7578,7 @@ function consignDealerCard(d, i) {
     </div>
     <div class="recipe-meta" style="grid-template-columns:repeat(4,1fr);">
       <div class="rm"><div class="lb">門市在庫（現在）</div><div class="vl">${d.stockNow} 瓶</div></div>
-      <div class="rm"><div class="lb">${_periodLabel(k.period)} 進貨</div><div class="vl">${k.totalIn} 瓶</div></div>
+      <div class="rm"><div class="lb">${_periodLabel(k.period)} 進貨</div><div class="vl">${k.totalIn} 瓶</div>${d.totalInAll != null ? `<div style="font-size:10px;color:var(--ink3);">累計進貨 ${d.totalInAll} 瓶</div>` : ''}</div>
       <div class="rm"><div class="lb">${_periodLabel(k.period)} 售出</div><div class="vl">${k.totalSold} 瓶</div></div>
       <div class="rm"><div class="lb">應請款（只算售出）</div><div class="vl acc">${_ntf(k.totalAmount)}</div></div>
     </div>
