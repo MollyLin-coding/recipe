@@ -5,10 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>報價單｜凱文南坡萬廠務</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="qs_app.css?v=20261212m">
-<link rel="stylesheet" href="qe.css?v=20261212m">
-<script src="qs/00_qrcode.js?v=20261212m"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="qs_app.css?v=20261212n">
+<link rel="stylesheet" href="qe.css?v=20261212n">
+<style id="qe-theme">
+/* v4.66（Molly 12/12「介面美化：搬過來的頁面字型配色比照廠務」）：只改畫面，不影響報價單／驗收單／通路報價單印出來的文件（文件用自己的樣式） */
+:root{--qe-green:#0e2415;--qe-gold:#b8893a;--qe-gold-dk:#17402b;--qe-bg:#f6f1e4;--qe-bd:#e2d8c0;
+  --gold:#b8893a;--gold-deep:#17402b;--gold-pale:#f3ead2;--forest:#17402b;--bg:#f6f1e4;--bd:#e2d8c0;--ink:#1e1710;--sub:#6b5e4e;--hint:#7d6e5d}
+body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',sans-serif}
+.qe-top{background:#0e2415;border-bottom:2px solid #b8893a;color:#e7c47d}
+.qe-top .qe-tt b{color:#e7c47d}
+.qe-x{border-color:rgba(231,196,125,.6);color:#e7c47d}
+.btn-gold{background:#17402b!important;border-color:#17402b!important;color:#fff!important}
+.rec-act-btn.primary{background:#17402b;border-color:#17402b;color:#fff}
+.card,.qe-sec,.v2box{border-color:#e2d8c0}
+.ch{color:#17402b}
+</style>
+<script src="qs/00_qrcode.js?v=20261212n"></script>
 </head>
 <body>
 <div class="toast" id="toast"><i class="ti ti-check"></i><span id="toast-msg"></span></div>
@@ -935,22 +948,22 @@
   </div>
 </div>
 </div>
-<script src="qs/00_utils.js?v=20261212m"></script>
-<script src="qs/01_quote_form.js?v=20261212m"></script>
-<script src="qs/01b_quote_preview.js?v=20261212m"></script>
-<script src="qs/02_core_api.js?v=20261212m"></script>
-<script src="qs/03_quote_custom.js?v=20261212m"></script>
-<script src="qs/04_company.js?v=20261212m"></script>
-<script src="qs/06b_custom_save.js?v=20261212m"></script>
-<script src="qs/08_ownbrand.js?v=20261212m"></script>
-<script src="qs/11_customers.js?v=20261212m"></script>
-<script src="qs/15_pricesheet.js?v=20261212m"></script>
-<script src="qs/17_quote_ux.js?v=20261212m"></script>
-<script src="qs/18_custom_ext.js?v=20261212m"></script>
-<script src="qs/12_storage.js?v=20261212m"></script>
-<script src="qs/09_verify_form.js?v=20261212m"></script>
-<script src="qs/16_multi_ship.js?v=20261212m"></script>
-<script src="qs/06a_verify_mgmt.js?v=20261212m"></script>
-<script src="qe_shell.js?v=20261212m"></script>
+<script src="qs/00_utils.js?v=20261212n"></script>
+<script src="qs/01_quote_form.js?v=20261212n"></script>
+<script src="qs/01b_quote_preview.js?v=20261212n"></script>
+<script src="qs/02_core_api.js?v=20261212n"></script>
+<script src="qs/03_quote_custom.js?v=20261212n"></script>
+<script src="qs/04_company.js?v=20261212n"></script>
+<script src="qs/06b_custom_save.js?v=20261212n"></script>
+<script src="qs/08_ownbrand.js?v=20261212n"></script>
+<script src="qs/11_customers.js?v=20261212n"></script>
+<script src="qs/15_pricesheet.js?v=20261212n"></script>
+<script src="qs/17_quote_ux.js?v=20261212n"></script>
+<script src="qs/18_custom_ext.js?v=20261212n"></script>
+<script src="qs/12_storage.js?v=20261212n"></script>
+<script src="qs/09_verify_form.js?v=20261212n"></script>
+<script src="qs/16_multi_ship.js?v=20261212n"></script>
+<script src="qs/06a_verify_mgmt.js?v=20261212n"></script>
+<script src="qe_shell.js?v=20261212n"></script>
 </body>
 </html>
