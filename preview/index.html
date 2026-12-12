@@ -676,7 +676,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.58-preview';
+const APP_VERSION='v4.59-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -5369,8 +5369,8 @@ function _qN(v) { const n = Number(v); return (v === '' || v == null || isNaN(n)
 function renderQuotePage(mc) {
   if (!canQuote()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">🧾 報價單</div>'
-    + '<div class="qt-tools" style="display:flex;gap:6px;flex-wrap:wrap;"><input class="inp" id="qtKw" style="margin:0;width:180px;" placeholder="搜尋單號／客戶" value="' + _uEsc(_qtKw) + '" oninput="_qtKw=this.value;qtRender()"><button class="btn btn-ghost btn-sm" onclick="qtLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="qtOpenForm()">＋ 開報價單／改單</button></div></div>'
-    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">報價系統的舊單已搬過來（已刪除的不搬）。按「開報價單／改單」會打開報價系統的表單，計算照舊、存檔直接存進廠務；印 PDF 在表單裡按。管理者可以在報價單詳情按「轉成訂單」。</div></div>'
+    + '<div class="qt-tools" style="display:flex;gap:6px;flex-wrap:wrap;"><input class="inp" id="qtKw" style="margin:0;width:180px;" placeholder="搜尋單號／客戶" value="' + _uEsc(_qtKw) + '" oninput="_qtKw=this.value;qtRender()"><button class="btn btn-ghost btn-sm" onclick="qtLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="qtOpenForm()">＋ 開報價單</button></div></div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">按「＋ 開報價單」開新單；點一列看明細，可「改單」或「複製成新單」。PDF／Word 在報價單畫面下載。管理者可以在明細按「轉成訂單」。</div></div>'
     + '<div id="qtArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
   if (_qt) qtRender(); else qtLoad();
 }
@@ -5378,16 +5378,35 @@ function renderQuotePage(mc) {
 // v4.36 階段 3 第 2 步（Molly 12/11：驗收單從廠務出貨開）：打開報價系統的驗收單，帶入這次出貨（數量、配送日期、第幾次出貨）
 function vfCanOpen(orderNo) { if (!canQuote()) return false; const o = (window._mgmtOrders || []).find(x => String(x.orderNo) === String(orderNo)); return !!(o && String(o.qsQuoteNo || '').trim()); }
 function qtOpenVerify(orderNo, seq) { qtOpenForm('&vfo=' + encodeURIComponent(orderNo) + '&vfs=' + encodeURIComponent(seq)); }
-function qtOpenForm(extra) {
+// v4.59 階段 5 A（Molly 12/12：報價系統完全停用）：報價單編輯器是廠務自己的頁面（quote/），不再連報價系統、不用打報價系統 PIN
+//   qtOpenForm()＝開新單；qtOpenForm({no, kind:'custom', copy:true})＝改單／複製
+function qtOpenForm(opt) {
+  if (typeof opt === 'string') { qtOpenLegacy(opt); return; }
+  opt = opt || {};
+  const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
+  const q = new URLSearchParams({ env }); if (opt.no) q.set('no', opt.no); if (opt.kind) q.set('kind', opt.kind); if (opt.copy) q.set('copy', '1');
+  const ov = document.createElement('div'); ov.id = 'qtFormOv';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;';   // 要蓋過預覽版頂端橫幅（9999）；登入到期提示（20001）、讀取中遮罩（20000）仍在上面
+  ov.innerHTML = '<iframe src="quote/?' + q.toString() + '" style="border:0;width:100%;height:100%;display:block;"></iframe>';
+  document.body.appendChild(ov);
+}
+// 驗收單（出貨後開）暫時還是報價系統的表單，階段 5 D 改廠務原生後拿掉
+function qtOpenLegacy(extra) {
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
   const ov = document.createElement('div'); ov.id = 'qtFormOv';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;display:flex;flex-direction:column;';   // 要蓋過預覽版頂端橫幅（9999）；登入到期提示（20001）、讀取中遮罩（20000）仍在上面
+  ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;display:flex;flex-direction:column;';
   ov.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--gold-dk,#1B4D2E);color:#fff;font-size:13px;">'
-    + '<span>🧾 報價單表單（存進廠務' + (env === 'sbx' ? '・沙盒' : '') + '）</span><button class="btn btn-sm" style="background:#fff;color:#333;" onclick="qtCloseForm()">✕ 關閉，回廠務</button></div>'
+    + '<span>🧾 驗收單（存進廠務' + (env === 'sbx' ? '・沙盒' : '') + '）</span><button class="btn btn-sm" style="background:#fff;color:#333;" onclick="qtCloseForm()">✕ 關閉，回廠務</button></div>'
     + '<iframe src="/quote-system/?fx=' + env + (extra || '') + '" style="flex:1;border:0;width:100%;"></iframe>';
   document.body.appendChild(ov);
 }
 function qtCloseForm() { const ov = document.getElementById('qtFormOv'); if (ov) ov.remove(); _qt = null; if (curTab === 'quote') renderQuotePage(document.getElementById('mainContent')); }
+window.addEventListener('message', ev => {
+  if (ev.origin !== location.origin || !ev.data || !ev.data.qe) return;
+  if (ev.data.qe === 'close') qtCloseForm();
+  else if (ev.data.qe === 'saved') { _qt = null; }
+  else if (ev.data.qe === 'toOrder' && ev.data.no) { qtCloseForm(); setTimeout(() => qtToOrder(ev.data.no, document.createElement('button')), 300); }
+});
 // v4.35 報價單轉成訂單（取代報價系統的推單；後端 quoteToOrder，先試算給人看，確認後才寫）
 async function qtToOrder(no, btn) {
   const pre = await api({ action: 'quoteToOrder', quoteNo: no, dryRun: true });
@@ -5464,7 +5483,10 @@ async function qtShow(no) {
       + ((q.pdf_url || q.docx_url) ? '<div style="margin-top:8px;font-size:13px;">' + (q.pdf_url ? '<a href="' + e(q.pdf_url) + '" target="_blank" rel="noopener">📄 PDF</a>　' : '') + (q.docx_url ? '<a href="' + e(q.docx_url) + '" target="_blank" rel="noopener">📝 Word</a>' : '') + '</div>' : '');
   }
   const toOrd = (r.kind !== 'custom' && curUser && curUser.role === 'admin' && ['bottle', 'ownbrand', 'ownlabel'].indexOf(q.quote_type) >= 0 && q.status !== '純報價') ? '<button class="btn btn-primary btn-sm" onclick="qtToOrder(\'' + e(no) + '\', this)">📦 轉成訂單／更新訂單</button>' : '';
-  makeModal('<div class="modal-title">🧾 ' + e(no) + (r.kind === 'custom' ? '（自訂報價單）' : '') + '</div>' + body + '<div class="fe" style="margin-top:10px;gap:6px;">' + toOrd + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+  const kd = r.kind === 'custom' ? ",kind:'custom'" : '';
+  const edit = '<button class="btn btn-sm" style="background:var(--green);color:#fff;" onclick="this.closest(\'.modal-bg\').remove();qtOpenForm({no:\'' + e(no) + '\'' + kd + '})">✏️ 改單</button>'
+    + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove();qtOpenForm({no:\'' + e(no) + '\'' + kd + ',copy:true})">📄 複製成新單</button>';
+  makeModal('<div class="modal-title">🧾 ' + e(no) + (r.kind === 'custom' ? '（自訂報價單）' : '') + '</div>' + body + '<div class="fe" style="margin-top:10px;gap:6px;flex-wrap:wrap;">' + edit + toOrd + '<button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
 }
 // v4.30 階段 1b（2026-12-09 Molly）：客戶與價目管理（僅 admin）
 //   客戶、寄售設定、酒款、品項價目只存在這裡一份；報價系統每小時讀這份（不能在報價系統改）。
