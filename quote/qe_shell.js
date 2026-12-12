@@ -28,6 +28,7 @@ async function qeLocalRoute(p) {
   if (a === 'getCustomers') { const m = await qeMasters(); return { ok: true, customers: m.customers, aliases: m.aliases, readOnly: true }; }
   if (a === 'syncCustomerProducts') { await qeMasters(true); return { ok: true }; }
   if (a === 'nextExportVer') { return fxPost({ action: 'qeExportVer', key: p.key, filename: p.filename }); }
+  if (a === 'getOrderStatusList' && QE_VIEW === 'customer') return fxPost({ action: 'qsOrderStatusList' });   // v4.64 客戶往來：訂單進度由廠務訂單算
   if (a === 'syncCalendarNow' || a === 'getOrderStatusList') return { ok: true, list: [], rows: [] };
   if (a === 'getVerifyKey') return fxPost({ action: 'qsVerifyKey', no: p.no });
   if (QE_CS_ROUTE[a]) {   // 階段 5 E：寄售帳改走廠務（參數照舊傳）
@@ -44,9 +45,25 @@ function qeSessionExpired() {
   const el = document.getElementById('qe-expired'); if (el) el.style.display = 'flex';
 }
 // 報價系統其他頁面才有的函式：這裡用不到，放空殼避免出錯
-function effOrdStatus() { return ''; } function ordPayFromQuote() { return null; } function stageLabel(s) { return s || ''; }
+// 進度（報價系統 05_orders 原樣）：只有客戶往來頁（?view=customer）用真的；其他畫面維持空殼，存單流程不受影響
+const ORDER_STAGES = [['quoted', '報價中'], ['deposit', '已收訂金'], ['production', '排產中'], ['shipped', '已出貨'], ['invoiced', '已開發票'], ['paid', '已收尾款'], ['closed', '結案'], ['cancelled', '已取消']];
+function stageIdx(s) { return { quoted: 1, deposit: 2, production: 3, shipped: 4, invoiced: 5, paid: 6, closed: 7 }[s] || 1; }
+function effOrdStatus(st) {
+  if (QE_VIEW !== 'customer') return '';
+  st = st || {}; const s = st.status || 'quoted';
+  if (s === 'cancelled') return s;
+  const has = v => String(v == null ? '' : v).trim() !== '';
+  let d = 'quoted';
+  if (has(st.deposit_date)) d = 'production';
+  if (has(st.ship_date_actual)) d = 'shipped';
+  if (has(st.invoice_date) || has(st.invoice_no)) d = 'invoiced';
+  if (has(st.final_date)) d = 'paid';
+  return stageIdx(d) > stageIdx(s) ? d : s;
+}
+function ordPayFromQuote() { return null; }
+function stageLabel(s) { if (QE_VIEW !== 'customer') return s || ''; const f = ORDER_STAGES.find(x => x[0] === s); return f ? f[1] : '報價中'; }
 function shpLotText() { return ''; } function tdCacheClear() {} function tdSeed() {} function renderToday() {} function shpEnsureSideData_() {}
-function ordPayloads() { return []; } function loadFactoryLinks() { return Promise.resolve(); }
+function ordPayloads() { return QE_VIEW === 'customer' ? [{ action: 'getQuotes', token: AUTH_TOKEN, filters: {} }, { action: 'listCustomQuotes', token: AUTH_TOKEN }, { action: 'getOrderStatusList', token: AUTH_TOKEN }] : []; } function loadFactoryLinks() { return Promise.resolve(); }
 function loadOrderVerifyBadges() {} function monthlyIntervalHit() { return true; } function openOrdEdit() {}
 // （階段 5 D 起驗收單模組真的載入了：openVerifyForm、openConsignVerifyForm、vm* 用真的；loadOrders 在下面驗收單段落）
 
@@ -356,7 +373,7 @@ let QE_ROLE = '';
    ・?vfo=訂單編號&vfs=第幾次出貨：從廠務出貨直接開這一次的驗收單（02_core_api 自動帶入），關掉就回廠務
    畫面、計算、PDF 都是原本報價系統的程式；QR 改連廠務的客戶回報頁（09_verify_form verifyQrUrl） */
 const QE_P0 = new URLSearchParams(location.search);
-const QE_VIEW = QE_P0.get('view') === 'verify' ? 'verify' : (QE_P0.get('vfo') ? 'ship' : '');
+const QE_VIEW = QE_P0.get('view') === 'verify' ? 'verify' : QE_P0.get('view') === 'customer' ? 'customer' : (QE_P0.get('vfo') ? 'ship' : '');
 const QE_CS = QE_P0.get('view') === 'consign';   // 階段 5 E：寄售帳（編輯器照常開好、藏起來，月結「轉為報價單」直接切過去）
 // ORDERS_CACHE（04_company.js 宣告）：驗收管理用的「單號 → 客戶」，原本是報價系統的訂單追蹤，廠務改讀報價單清單（loadOrders）
 async function loadOrders(force) {
@@ -370,6 +387,7 @@ function qeVerifyBoot() {
   $q('qe-loading').style.display = 'none';
   $q('qe-vm').style.display = '';
   let embedded = false; try { embedded = parent !== window; } catch (e) {}
+  if (QE_VIEW === 'customer') { qeCustomerBoot(embedded); return; }
   if (QE_VIEW === 'verify') {
     $q('qe-title').textContent = '驗收單管理';
     if (embedded) document.querySelector('.qe-top').style.display = 'none';   // 在廠務分頁裡：用廠務自己的標題
@@ -389,6 +407,23 @@ function qeVerifyBoot() {
       + '<button class="qe-btn" onclick="qeClose()">回廠務</button>'
       + '<div style="font-size:12.5px;margin-top:12px">按了「產生」的話：留底已在存，列印視窗會另外打開。要重印或修改，到廠務「驗收單」分頁找這一筆。</div>';
   };
+}
+/* ---------- v4.64 客戶往來（Molly 12/12「比照報價系統辦理」）----------
+   ?view=customer：報價系統「客戶」頁原樣（11_customers.js）。資料：報價單、自訂報價單、驗收單、客戶回報走廠務；
+   訂單進度／訂金／尾款／出貨／發票由廠務訂單算（後端 qsOrderStatusList）。只有管理者。
+   點報價單＝廠務開預覽；進行中訂單＝開廠務訂單明細；開新單＝廠務開報價單並帶這個客戶；修改客戶＝到「客戶與價目」。 */
+function qeCustomerBoot(embedded) {
+  if (QE_ROLE !== 'admin') { $q('qe-vm').innerHTML = '<div style="padding:40px;font-size:16px">客戶往來只有管理者可以看。</div>'; return; }
+  $q('qe-title').textContent = '客戶往來';
+  if (embedded) document.querySelector('.qe-top').style.display = 'none';
+  $q('page-customer').classList.add('on');
+  const post = (m) => { try { if (parent !== window) { parent.postMessage(m, location.origin); return true; } } catch (e) {} return false; };
+  cusGoFactory = function () { if (!post({ qe: 'tab', tab: 'master' })) location.href = '../'; };
+  openCusEdit = function () { cusGoFactory(); };
+  cusOpenQuote = function (no, src) { post({ qe: 'open', no, kind: src === 'custom' ? 'custom' : '' }); };
+  cusGotoOrder = function (no) { post({ qe: 'order', no }); };
+  cusNewQuote = function (key) { const c = cusFind(key); if (!c) return; post({ qe: 'new', cus: c.id || '', name: c.name || '' }); };
+  loadCustomers(true).catch(e => toast(e.message || '讀取客戶失敗', 'err'));
 }
 /* ---------- 階段 5 E：寄售帳（Molly 12/12：報價系統寄售帳原樣搬進廠務）----------
    ?view=consign：照報價系統「寄售」頁（寄售客戶、庫存、明細帳、月結、廠務待出貨、寄售驗收單）。
@@ -463,7 +498,12 @@ async function qeBoot() {
     }
     qeSelectCustomerByName(QE_KIND === 'custom' ? $q('c-cli').value : $q('f-cli').value);
     FORM_DIRTY = copy;
-  } else qeSetKind('bottle', true);
+  } else {
+    qeSetKind('bottle', true);
+    const cus = P.get('cus'), cusName = P.get('cusName');   // v4.64 客戶往來「用這客戶開新單」
+    if (cus && qeCustomer(cus)) { $q('qe-cus').value = cus; qeApplyCustomer(cus); }
+    else if (cusName && $q('f-cli')) { $q('f-cli').value = cusName; }
+  }
   if (FX_MODE.user && $q('f-hdl') && !no) $q('f-hdl').value = FX_MODE.user;
   if (QE_CS) qeConsignBoot();
   qeSync(); qeLive();

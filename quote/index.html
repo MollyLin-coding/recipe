@@ -6,9 +6,9 @@
 <title>報價單｜凱文南坡萬廠務</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="qs_app.css?v=20261212k">
-<link rel="stylesheet" href="qe.css?v=20261212k">
-<script src="qs/00_qrcode.js?v=20261212k"></script>
+<link rel="stylesheet" href="qs_app.css?v=20261212m">
+<link rel="stylesheet" href="qe.css?v=20261212m">
+<script src="qs/00_qrcode.js?v=20261212m"></script>
 </head>
 <body>
 <div class="toast" id="toast"><i class="ti ti-check"></i><span id="toast-msg"></span></div>
@@ -853,6 +853,33 @@
   </div>
 </div>
 <div id="qe-vm" style="display:none">
+<!-- v4.64（Molly 12/12「比照報價系統辦理」）：客戶往來＝原報價系統「客戶」頁（?view=customer） -->
+  <div class="page" id="page-customer">
+    <div class="rec-wrap">
+      <div class="cus-bar">
+        <input class="rec-search" id="cus-search" placeholder="搜尋客戶名稱／聯絡人／電話／統編…" oninput="cusOnSearch()">
+        <select class="rec-filter" id="cus-sort" onchange="cusOnSort()">
+          <option value="last">最後往來日新→舊</option>
+          <option value="amount">成交金額高→低</option>
+          <option value="unpaid">未收尾款高→低</option>
+          <option value="count">報價筆數多→少</option>
+          <option value="name">客戶名稱</option>
+        </select>
+        <button class="btn btn-gold" onclick="cusGoFactory()"><i class="ti ti-external-link"></i>到「客戶與價目」新增／修改客戶</button>
+        <button class="rec-act-btn" onclick="loadCustomers(true)"><i class="ti ti-refresh"></i> 重新整理</button>
+      </div>
+      <div id="cus-stats"></div>
+      <div id="cus-detail"></div>
+      <div class="tbl-scroll" style="margin-top:12px">
+      <table class="rec-table mcard">
+        <thead><tr><th>客戶</th><th>聯絡人 / 電話</th><th style="text-align:center">報價</th><th style="text-align:right">成交金額</th><th style="text-align:right">未收尾款</th><th style="text-align:center">最後往來</th><th>操作</th></tr></thead>
+        <tbody id="cus-body"></tbody>
+      </table>
+      </div>
+      <div style="font-size:11px;color:#A8A69C;margin-top:8px">※ 客戶資料自動從既有報價單彙整（以客戶名稱歸戶）；聯絡資訊取最近一張單的內容。</div>
+    </div>
+  </div>
+
 <!-- 階段 5 D：驗收管理（照報價系統「驗收管理」頁） -->
   <div class="page" id="page-verify">
     <div class="rec-wrap">
@@ -908,22 +935,22 @@
   </div>
 </div>
 </div>
-<script src="qs/00_utils.js?v=20261212k"></script>
-<script src="qs/01_quote_form.js?v=20261212k"></script>
-<script src="qs/01b_quote_preview.js?v=20261212k"></script>
-<script src="qs/02_core_api.js?v=20261212k"></script>
-<script src="qs/03_quote_custom.js?v=20261212k"></script>
-<script src="qs/04_company.js?v=20261212k"></script>
-<script src="qs/06b_custom_save.js?v=20261212k"></script>
-<script src="qs/08_ownbrand.js?v=20261212k"></script>
-<script src="qs/11_customers.js?v=20261212k"></script>
-<script src="qs/15_pricesheet.js?v=20261212k"></script>
-<script src="qs/17_quote_ux.js?v=20261212k"></script>
-<script src="qs/18_custom_ext.js?v=20261212k"></script>
-<script src="qs/12_storage.js?v=20261212k"></script>
-<script src="qs/09_verify_form.js?v=20261212k"></script>
-<script src="qs/16_multi_ship.js?v=20261212k"></script>
-<script src="qs/06a_verify_mgmt.js?v=20261212k"></script>
-<script src="qe_shell.js?v=20261212k"></script>
+<script src="qs/00_utils.js?v=20261212m"></script>
+<script src="qs/01_quote_form.js?v=20261212m"></script>
+<script src="qs/01b_quote_preview.js?v=20261212m"></script>
+<script src="qs/02_core_api.js?v=20261212m"></script>
+<script src="qs/03_quote_custom.js?v=20261212m"></script>
+<script src="qs/04_company.js?v=20261212m"></script>
+<script src="qs/06b_custom_save.js?v=20261212m"></script>
+<script src="qs/08_ownbrand.js?v=20261212m"></script>
+<script src="qs/11_customers.js?v=20261212m"></script>
+<script src="qs/15_pricesheet.js?v=20261212m"></script>
+<script src="qs/17_quote_ux.js?v=20261212m"></script>
+<script src="qs/18_custom_ext.js?v=20261212m"></script>
+<script src="qs/12_storage.js?v=20261212m"></script>
+<script src="qs/09_verify_form.js?v=20261212m"></script>
+<script src="qs/16_multi_ship.js?v=20261212m"></script>
+<script src="qs/06a_verify_mgmt.js?v=20261212m"></script>
+<script src="qe_shell.js?v=20261212m"></script>
 </body>
 </html>
