@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>客戶驗收回報｜凱文南坡萬實業社</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#f2f4f3;color:#1c2321;font-size:17px;line-height:1.5}
+.wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+.card{background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.08);padding:18px;margin-bottom:16px}
+.brand{font-size:15px;color:#1B4D2E;font-weight:700;letter-spacing:1px}
+h1{font-size:20px;margin:4px 0 14px}
+.meta{background:#f6f9f7;border:1px solid #e2ece6;border-radius:10px;padding:12px 14px;margin-bottom:6px}
+.meta div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:15px}
+.meta .k{color:#6b7a72;flex-shrink:0}.meta .v{font-weight:600;text-align:right;word-break:break-all}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:18px;font-size:19px;font-weight:700;margin-top:12px;cursor:pointer}
+.btn-ok{background:#1B4D2E;color:#fff}
+.btn-issue{background:#fff;color:#b3401a;border:2px solid #e6a892}
+.btn-sub{background:#b3401a;color:#fff}
+.btn:disabled{opacity:.5}
+label{display:block;font-weight:600;margin:16px 0 6px;font-size:15px}
+select,textarea,input[type=text]{width:100%;padding:12px;font-size:16px;border:1px solid #cdd6d1;border-radius:10px;background:#fff;font-family:inherit}
+textarea{min-height:76px;resize:vertical}
+.types{display:flex;flex-wrap:wrap;gap:8px}
+.types button{flex:1 0 40%;padding:12px;border:1px solid #cdd6d1;background:#fff;border-radius:10px;font-size:15px;cursor:pointer;color:#1c2321}
+.types button.sel{background:#1B4D2E;color:#fff;border-color:#1B4D2E}
+.filebox{border:1px dashed #cdd6d1;border-radius:10px;padding:12px;text-align:center;color:#6b7a72;font-size:14px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #ddd}
+.hidden{display:none}
+.result{text-align:center;padding:26px 8px}
+.result .ico{font-size:52px}
+.result h2{margin:10px 0 6px}
+.err{color:#b3401a;margin-top:10px;font-size:14px}
+.loading{text-align:center;color:#6b7a72;padding:30px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="loading"><div class="brand">凱文南坡萬實業社</div><div class="loading">讀取中…</div></div>
+  <div class="card hidden" id="invalid"><div class="brand">凱文南坡萬實業社</div><h1>客戶驗收回報</h1>
+    <p id="invalidMsg">找不到這張單。請確認 QR 是否正確，或直接於 LINE 群聯絡我們，謝謝！</p></div>
+  <div class="card hidden" id="main">
+    <div class="brand">凱文南坡萬實業社</div>
+    <h1>客戶驗收回報</h1>
+    <div class="meta" id="meta"></div>
+    <button class="btn btn-ok" id="btnOk">✅ 驗收無誤</button>
+    <button class="btn btn-issue" id="btnIssue">⚠️ 回報問題</button>
+    <div id="form" class="hidden">
+      <label for="fItem">是哪個品項？</label>
+      <select id="fItem"><option value="">（整批／未指定）</option></select>
+      <label>問題類型</label>
+      <div class="types" id="fTypes">
+        <button type="button" data-t="外觀">外觀</button>
+        <button type="button" data-t="瓶內異物">瓶內異物</button>
+        <button type="button" data-t="數量不符">數量不符</button>
+        <button type="button" data-t="其他">其他</button>
+      </div>
+      <label for="fFiles">拍照上傳（最多 3 張，可略過）</label>
+      <div class="filebox"><input type="file" id="fFiles" accept="image/*" multiple></div>
+      <div class="thumbs" id="thumbs"></div>
+      <label for="fDesc">簡短描述（選填）</label>
+      <textarea id="fDesc" maxlength="500" placeholder="例：其中兩瓶標籤有刮痕"></textarea>
+      <label for="fReporter">您的稱呼／聯絡（選填）</label>
+      <input type="text" id="fReporter" maxlength="60" placeholder="例：陳先生 0912...">
+      <button class="btn btn-sub" id="btnSubmit">送出回報</button>
+    </div>
+    <div class="err" id="err"></div>
+  </div>
+  <div class="card hidden" id="done"><div class="result"><div class="ico" id="doneIco">✅</div><h2 id="doneTitle"></h2><p id="doneMsg"></p></div></div>
+</div>
+<script>
+/* 凱文南坡萬 客戶驗收回報頁（廠務，2026-12-12 階段 5 D）
+   驗收單上的 QR 連到這裡：?no=單號&lot=Lot&k=驗證碼。驗證碼由廠務後台算，對了才顯示客戶名與品項、才收回報。
+   路徑含 /preview/ ＝沙盒（測試資料），其他＝正式。 */
+(function () {
+  var SBX = /\/preview\//.test(location.pathname);
+  var API = 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/' + (SBX ? 'factory-api-sbx' : 'factory-api');
+  var Q = new URLSearchParams(location.search);
+  var NO = (Q.get('no') || '').slice(0, 40), LOT = (Q.get('lot') || '').slice(0, 40), K = (Q.get('k') || '').slice(0, 40);
+  var selType = '', photos = [];
+  function $(id) { return document.getElementById(id); }
+  function show(id, on) { $(id).classList[on ? 'remove' : 'add']('hidden'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function post(body) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); });
+  }
+  function done(ico, title, msg) { show('main', false); show('done', true); $('doneIco').textContent = ico; $('doneTitle').textContent = title; $('doneMsg').textContent = msg; window.scrollTo(0, 0); }
+  function lock(on) { $('btnSubmit').disabled = on; $('btnOk').disabled = on; $('btnIssue').disabled = on; $('btnSubmit').textContent = on ? '送出中…' : '送出回報'; }
+  function send(payload) {
+    lock(true); $('err').textContent = '';
+    payload.action = 'vPubSubmit'; payload.no = NO; payload.lot = LOT; payload.k = K;
+    post(payload).then(function (r) {
+      lock(false);
+      if (r && r.ok) done('✅', '已收到，謝謝您！', payload.type === 'ok' ? '您的驗收確認已送出。' : '我們已收到您回報的問題，會盡快與您聯繫。');
+      else $('err').textContent = (r && r.error) || '送出失敗，請再試一次';
+    }).catch(function () { lock(false); $('err').textContent = '送出失敗，請檢查網路後再試一次'; });
+  }
+  function compress(file) {
+    return new Promise(function (res) {
+      var r = new FileReader();
+      r.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var mx = 1600, w = img.width, h = img.height;
+          if (w > mx || h > mx) { if (w > h) { h = Math.round(h * mx / w); w = mx; } else { w = Math.round(w * mx / h); h = mx; } }
+          var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+          var d = c.toDataURL('image/jpeg', 0.8);
+          res({ name: (file.name || 'photo.jpg').replace(/[^\w.\-]+/g, '_'), mime: 'image/jpeg', data: d.split(',')[1], preview: d });
+        };
+        img.onerror = function () { res(null); };
+        img.src = r.result;
+      };
+      r.onerror = function () { res(null); };
+      r.readAsDataURL(file);
+    });
+  }
+  $('btnIssue').onclick = function () { show('form', true); this.classList.add('hidden'); window.scrollTo(0, document.body.scrollHeight); };
+  Array.prototype.forEach.call($('fTypes').children, function (b) {
+    b.onclick = function () { selType = b.getAttribute('data-t'); Array.prototype.forEach.call($('fTypes').children, function (x) { x.classList.remove('sel'); }); b.classList.add('sel'); };
+  });
+  $('fFiles').onchange = function () {
+    var fs = Array.prototype.slice.call(this.files, 0, 3); photos = []; $('thumbs').innerHTML = '';
+    if (this.files.length > 3) $('err').textContent = '最多 3 張，已取前 3 張';
+    Promise.all(fs.map(compress)).then(function (arr) {
+      arr.filter(Boolean).forEach(function (p) { photos.push({ name: p.name, mime: p.mime, data: p.data }); var im = document.createElement('img'); im.src = p.preview; $('thumbs').appendChild(im); });
+    });
+  };
+  $('btnOk').onclick = function () { send({ type: 'ok' }); };
+  $('btnSubmit').onclick = function () {
+    if (!selType) { $('err').textContent = '請先選擇問題類型'; return; }
+    send({ item: $('fItem').value, type: selType, desc: $('fDesc').value, reporter: $('fReporter').value, images: photos });
+  };
+  if (!NO) { show('loading', false); show('invalid', true); return; }
+  post({ action: 'vPubInfo', no: NO, k: K }).then(function (d) {
+    show('loading', false);
+    if (!d || !d.ok || !d.valid) { show('invalid', true); return; }
+    $('meta').innerHTML = '<div><span class="k">單號</span><span class="v">' + esc(d.no) + '</span></div>'
+      + (LOT ? '<div><span class="k">Lot</span><span class="v">' + esc(LOT) + '</span></div>' : '')
+      + '<div><span class="k">客戶</span><span class="v">' + esc(d.client) + '</span></div>';
+    (d.items || []).forEach(function (n) { var o = document.createElement('option'); o.value = n; o.textContent = n; $('fItem').appendChild(o); });
+    show('main', true);
+  }).catch(function () { show('loading', false); $('invalidMsg').textContent = '網路連線失敗，請稍後再掃一次，或直接於 LINE 群聯絡我們，謝謝！'; show('invalid', true); });
+})();
+</script>
+</body>
+</html>
