@@ -73,3 +73,23 @@ body{display:flex;flex-direction:column;background:var(--qe-bg);font-family:'DM 
 @media(max-width:520px){
   .qe-bar .qe-btn.g:not(.qe-pvbtn){display:none}
 }
+/* 標準單卡片留在 #page-new 裡重排：關掉 QS 原本的兩欄格線 */
+#qe-std #page-new.on{display:block;max-width:none;padding:0}
+#qe-std #page-new.on>*{grid-column:auto}
+#qe-cusdetail{padding:10px 14px}
+#qe-cusdetail>summary{cursor:pointer;font-weight:600;color:#6b5e4e}
+#qe-cusdetail[open]>summary{margin-bottom:10px}
+/* 品項列小標：桌機不顯示（照原本表格），手機改成卡片式每格有標題 */
+.qe-fl{display:contents}
+.qe-fl>span{display:none}
+@media(max-width:900px){
+  #ith-bot{display:none}
+  #bottle-items-card .tbl-scroll{overflow:visible!important}
+  #itbody-bot .itr{min-width:0!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px;padding:12px 10px}
+  #itbody-bot .itr>.qe-fl{display:flex;flex-direction:column;gap:3px;min-width:0}
+  #itbody-bot .qe-fl>span{display:block;font-size:12px;color:#7d6e5d}
+  #itbody-bot .qe-fl-name{grid-column:1/-1}
+  #itbody-bot .itr>.sub{grid-column:1/3;text-align:left;font-size:15px;align-self:center}
+  #itbody-bot .itr>.rowact{grid-column:3;justify-self:end}
+  #itbody-bot .itr input,#itbody-bot .itr textarea{font-size:16px;padding:8px}
+}
