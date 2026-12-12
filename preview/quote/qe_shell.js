@@ -120,6 +120,13 @@ function qeSetKind(k, quiet) {
   $q('qe-std').style.display = custom ? 'none' : '';
   $q('qe-custom').style.display = custom ? '' : 'none';
   gotoPage(custom ? 'custom' : 'new');
+  // 自訂單：報價日／有效日沒填就帶今天／一個月後（跟標準單一樣；開舊單時 loadCustomQuoteByNo 會蓋回原值）
+  if (custom) {
+    const dt = $q('c-dt'), ex = $q('c-ex');
+    if (dt && !dt.value) dt.value = todayStr();
+    if (ex && !ex.value && dt && dt.value) { const [y, m, d] = dt.value.split('-').map(Number); const last = new Date(y, m + 1, 0).getDate(); const t = new Date(y, m, Math.min(d, last)); ex.value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
+    if (typeof syncCustomPills === 'function') syncCustomPills();
+  }
   if (!custom) {
     const t = k === 'ownbrand' ? (qType === 'ownlabel' ? 'ownlabel' : 'ownbrand') : k;
     if (qType !== t) setType(t);
@@ -226,7 +233,7 @@ function qeChips() {
   if (QE_KIND === 'bottle' || QE_KIND === 'banquet') {
     const cid = $q('qf-company') ? $q('qf-company').value : '';
     const ps = cid && typeof productsOf === 'function' ? productsOf(cid) : [];
-    box.innerHTML = ps.length ? '<div class="qe-chiph">點品項帶入（價目來自「客戶與價目」）</div>' + ps.map(p => {
+    box.innerHTML = ps.length ? '<div class="qe-chiph">' + (QE_KIND === 'banquet' ? '點品項加到下面「加購項目」（價目來自「客戶與價目」）' : '點品項帶入（價目來自「客戶與價目」）') + '</div>' + ps.map(p => {
       const extra = [p.label_fee !== '' && p.label_fee != null && Number(p.label_fee) ? '前標 ' + p.label_fee : '', p.logo_fee !== '' && p.logo_fee != null && Number(p.logo_fee) ? '印刷 +' + p.logo_fee : ''].filter(Boolean).join('・');
       return `<button type="button" class="qe-chip" data-pid="${escAttr(p.product_id)}"><b>${escHtml(p.name)}</b> <span>${escHtml(String(p.spec || ''))}ml・$${escHtml(String(p.unit_price))}${extra ? '・' + escHtml(extra) : ''}</span></button>`;
     }).join('') : (cid ? '' : '<div class="qe-chiph">先在上面選客戶，就會列出他的價目</div>');
@@ -242,7 +249,7 @@ function qeChipClick(e) {
   else if (b.dataset.sku) { const s = $q('ob-product'); if (s) { s.value = b.dataset.sku; quickAddOwnbrand(); } }
   // 空白的第一列（新單預設那一列）帶入後清掉
   qeDropEmptyRows();
-  toast('已帶入 ' + (b.querySelector('b') || {}).textContent + '，請填瓶數', 'ok');
+  toast('已帶入 ' + (b.querySelector('b') || {}).textContent + (QE_KIND === 'banquet' ? '（加購項目）' : '，請填瓶數'), 'ok');
   setTimeout(() => { const rows = [...document.querySelectorAll('#itbody-bot > div')]; const r = rows[rows.length - 1]; const q = r && r.querySelector('[data-f="qty"]'); if (q) q.focus(); }, 60);
 }
 function qeDropEmptyRows() {
