@@ -277,6 +277,15 @@ tbody tr:hover td{background:#faf3e8;}
 @media(min-width:600px){.modal-box{border-radius:var(--r);max-width:640px;max-height:88vh;}}
 @media(min-width:1100px){.modal-box{max-width:1080px;}} /* v3.4 桌機建單視野加大(主公指示) */
 .modal-title{font-family:'Noto Serif TC',serif;font-size:16px;font-weight:600;margin-bottom:14px;color:var(--gold-dk);}
+/* v4.70 頁內確認卡（取代瀏覽器 confirm） */
+.modal-bg.ac-bg{z-index:19990;}
+.modal-box.ac-box{max-width:440px;}
+.ac-rows{border:1px solid var(--border);border-radius:8px;padding:6px 10px;background:#faf8f3;font-size:13px;}
+.ac-row{display:flex;gap:10px;padding:3px 0;}.ac-row span{color:var(--ink3);min-width:4.5em;flex:0 0 auto;}.ac-row b{font-weight:600;word-break:break-all;}
+.ac-items{margin-top:8px;font-size:13px;line-height:1.7;max-height:38vh;overflow:auto;}.ac-items div::before{content:'• ';color:var(--ink3);}
+.ac-note{margin-top:10px;font-size:12.5px;color:var(--ink2);line-height:1.6;}
+.ac-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;}
+@media(max-width:599px){.ac-btns .btn{flex:1;}}
 .mhandle{width:38px;height:4px;background:var(--border);border-radius:99px;margin:0 auto 14px;}
 
 /* checkbox row */
@@ -708,7 +717,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.69';
+const APP_VERSION='v4.70';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -2342,7 +2351,8 @@ function rdLoadFromDetail(id, btn) {
   toast('已載入：' + (r.name || '未命名'));
 }
 async function rdDelFromDetail(id, btn) {
-  if (!confirm('確定刪除這筆試算記錄？（不可復原）')) return;
+  const t = btn && btn.closest('.modal-bg') && btn.closest('.modal-bg').querySelector('.modal-title');
+  if (!await askConfirm({ title: '刪除這筆試算記錄？', rows: [['名稱', t ? t.textContent.trim() : id]], note: '刪掉後無法復原（刪除前會留快照在修改紀錄）。' })) return;
   const res = await api({ action: 'deleteRdRecord', id: id });
   if (res.ok) { toast('已刪除' + (res.backupWarn ? '（⚠️ 刪除前快照未寫入：' + res.backupWarn + '）' : ''), res.backupWarn ? 5000 : 2200); btn.closest('.modal-bg').remove(); rdRenderSavedList(true); }   // v3.65
   else toast('刪除失敗：' + (res.error || ''));
@@ -3008,7 +3018,8 @@ function calcBatchSuggest() {
 }
 // Issue 3: 刪除製作記錄（admin only，二次確認防誤刪）
 async function batchDel(id) {
-  if (!confirm('確定要刪除這筆製作記錄？此動作無法復原。')) return;
+  const r = (batchRecs || []).find(x => String(x.id) === String(id)) || {};
+  if (!await askConfirm({ title: '刪除這筆製作記錄？', rows: [['酒款', r.recipe || '—'], ['客戶', r.client || ''], ['日期', r.date || ''], ['瓶數', r.bottle ? r.bottle + ' × ' + (r.bottleCount || 0) : '']], note: '刪掉後無法復原。' })) return;
   const res = await api({ action:'deleteBatchRecord', id });
   if (res.ok) { toast('已刪除'); C.batch=null; renderBatchPage(); }
   else toast('刪除失敗：'+(res.error||''));
@@ -3317,6 +3328,38 @@ const EXTRA_CLIENT_RECIPES = {
 // v3.10：全客製-酒肉朋友 已轉正式客戶（後端 CLIENTS 供真酒譜「梨香蜜桃紅烏龍調酒」），自 EXTRA 清單移除
 const EXTRA_CLIENTS = Object.keys(EXTRA_CLIENT_RECIPES);
 function clientLabel(key) { return CLIENT_LABELS[key] || key; }
+// v4.70 頁內確認卡（Molly 12/12：取代瀏覽器 confirm()，在頁面內寫清楚要動的是哪一筆）
+// askConfirm({ title, rows:[[欄名,值]], items:[文字], note, ok, cancel, danger }) → Promise<true|false>；Esc／點外面＝取消，預設焦點在「取消」
+function askConfirm(o) {
+  o = o || {};
+  const danger = o.danger !== false;
+  const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return new Promise(resolve => {
+    const prevFocus = document.activeElement;
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg ac-bg';
+    const rows = (o.rows || []).filter(r => r && r[1] !== '' && r[1] != null).map(r => `<div class="ac-row"><span>${e(r[0])}</span><b>${e(r[1])}</b></div>`).join('');
+    const its = (o.items || []).filter(Boolean);
+    bg.innerHTML = `<div class="modal-box ac-box" role="alertdialog" aria-modal="true" aria-labelledby="acTitle">
+      <div class="modal-title" id="acTitle" style="margin-bottom:10px;color:${danger ? 'var(--red)' : 'var(--gold-dk)'};">${danger ? '⚠️ ' : ''}${e(o.title || '確定？')}</div>
+      ${rows ? `<div class="ac-rows">${rows}</div>` : ''}${its.length ? `<div class="ac-items">${its.map(x => `<div>${e(x)}</div>`).join('')}</div>` : ''}${o.note ? `<div class="ac-note">${e(o.note).replace(/\n/g, '<br>')}</div>` : ''}
+      <div class="ac-btns"><button type="button" class="btn btn-ghost" data-ac="0">${e(o.cancel || '取消')}</button><button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ac="1">${e(o.ok || (danger ? '確定刪除' : '確定'))}</button></div>
+    </div>`;
+    let done = false, downOnBg = false;
+    const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); finish(false); } };
+    const finish = v => { if (done) return; done = true; window.removeEventListener('keydown', onKey, true); bg.remove(); try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (x) {} resolve(v); };
+    window.addEventListener('keydown', onKey, true);
+    bg.addEventListener('mousedown', ev => { downOnBg = ev.target === bg; });
+    bg.addEventListener('click', ev => { if (ev.target === bg) { if (downOnBg) finish(false); return; } const b = ev.target.closest('[data-ac]'); if (b) finish(b.dataset.ac === '1'); });
+    document.body.appendChild(bg);
+    bg.querySelector('[data-ac="0"]').focus();
+  });
+}
+// 確認卡用的訂單摘要：客戶＋Lot＋訂單號／酒款×數量
+function acOrd(orderNo) { return (window._mgmtOrders || []).find(x => x.orderNo === orderNo) || null; }
+function acOrderRows(orderNo) { const o = acOrd(orderNo); return o ? [['客戶', clientLabel(o.client)], ['Lot', o.lot || '—'], ['訂單', orderNo]] : [['訂單', orderNo]]; }
+function acItemTxt(it) { return (it.product || '') + (it.volume ? ' ' + it.volume : '') + (it.bottleType ? '（' + it.bottleType + '）' : '') + ' × ' + (it.qty != null ? it.qty : (it.remain != null ? it.remain : '')); }
+function acOrderItems(orderNo) { const o = acOrd(orderNo); return o ? (o.items || []).map(acItemTxt) : []; }
 // v1.6 金流可見名單（僅此三人看得到金流總覽與訂單金流欄；後端 getFinanceSummary 同名單雙重把關）
 const FINANCE_USERS = ['Kevin', 'Molly', 'Lulu'];
 function isFinanceUser() { return !!(curUser && FINANCE_USERS.includes(curUser.username)); }
@@ -4121,7 +4164,7 @@ async function invPhotoUpload(orderNo, invId, inp) {
   try { const o = await api({ action: 'getOrders' }); if (o && o.ok) window._mgmtOrders = o.orders || []; } catch (e) {}
 }
 async function invPhotoDel(id, orderNo, invId) {
-  if (!confirm('刪除這張發票照片？')) return;
+  if (!await askConfirm({ title: '刪除這張發票照片？', rows: acOrderRows(orderNo) })) return;
   const r = await api({ action: 'invPhotoDelete', id }); if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
   invPhotoRefresh(orderNo, invId);
 }
@@ -4233,9 +4276,10 @@ function cashDlvSave(orderNo, btn) {
     await _cashAfter(orderNo, btn, res, r.dataset.id ? '交貨紀錄已更新' : '交貨紀錄已新增');
   });
 }
-function cashDocDel(orderNo, kind, btn) {
+async function cashDocDel(orderNo, kind, btn) {
   const r = btn.closest('[data-id]');
-  if (!confirm('確定刪除這筆' + (kind === 'invoice' ? '發票' : '交貨紀錄') + '？（內容會留在訂單異動紀錄）')) return;
+  const vals = [...r.querySelectorAll('input,select')].map(x => String(x.value || '').trim()).filter(Boolean).join('　');
+  if (!await askConfirm({ title: '刪除這筆' + (kind === 'invoice' ? '發票' : '交貨紀錄') + '？', rows: acOrderRows(orderNo).concat([['內容', vals || '（空白）']]), note: '內容會留在訂單異動紀錄。' })) return;
   lockRun(btn, async () => {
     const res = await api({ action: 'orderDocDelete', orderNo, kind, id: r.dataset.id });
     await _cashAfter(orderNo, btn, res, '已刪除');
@@ -4356,7 +4400,7 @@ function editOrder(oi) {
 }
 // 🗑 刪除整張訂單（admin）：二次確認 → deleteOrder → 關閉+刷新
 async function deleteOrderFromDetail(orderNo) {
-  if (!confirm('確定刪除訂單 ' + orderNo + '？\n此動作會整張刪除、不可復原。')) return;
+  if (!await askConfirm({ title: '刪除整張訂單？', rows: acOrderRows(orderNo), items: acOrderItems(orderNo), note: '整張刪除、不可復原。', ok: '確定刪除整張' })) return;
   const res = await api({ action: 'deleteOrder', orderNo: orderNo });
   if (res.ok) {
     toast('已刪除訂單 ' + orderNo);
@@ -4414,6 +4458,7 @@ async function loadShipments(orderNo) {
   if (!res || !res.ok) { area.innerHTML = `<span style="color:var(--red);">（出貨紀錄載入失敗，請關閉重開）</span>`; return; }
   const isAdmin = curUser && curUser.role === "admin";
   const list = res.shipments || [];
+  (window._shipList = window._shipList || {})[orderNo] = list;   // v4.70 確認卡用
   const remain = (res.remain || []).filter(x => x.remain > 0);
   const hist = !list.length
     ? `<div style="color:var(--ink3);">（尚無出貨紀錄）</div>`
@@ -4438,7 +4483,8 @@ async function loadShipments(orderNo) {
 }
 // 🗑 刪除某一次出貨（admin）：數量退回寄倉餘量
 async function delShipment(orderNo, seq) {
-  if (!confirm("刪除 " + orderNo + " 的第 " + seq + " 次出貨紀錄？\n該批數量會退回未出貨量；若當時有扣成品庫存，也會自動回沖；若這批有入客戶寄倉，寄倉那幾筆會一起作廢（已被提領就不能刪）。\n不可復原。")) return;
+  const sp = ((window._shipList || {})[orderNo] || []).find(x => +x.seq === +seq);
+  if (!await askConfirm({ title: '刪除第 ' + seq + ' 次出貨紀錄？', rows: acOrderRows(orderNo).concat([['出貨日', sp ? (sp.date || '—') : '']]), items: sp ? (sp.lines || []).map(acItemTxt) : [], note: '這批數量會退回未出貨量；當時有扣成品庫存會自動回沖；這批有入客戶寄倉的話，寄倉那幾筆一起作廢（已被提領就不能刪）。不可復原。' })) return;
   const res = await api({ action: "deleteShipment", orderNo, seq, operator: (curUser && curUser.username) || "" });
   if (res.ok) {
     const rb = (res.stockRestored || []);
@@ -6249,8 +6295,8 @@ async function qtDelete(no, isCustom) {
   const q = isCustom ? (_qt.customs || []).find(c => c.quote_no === no) : (_qt.quotes || []).find(c => c.quote_no === no);
   const cli = q ? (q.client || '—') : '—';
   const o = (window._mgmtOrders || []).find(x => String(x.qsQuoteNo || '') === String(no));
-  if (!confirm('確定刪除' + (isCustom ? '自訂' : '') + '報價單 ' + no + '（' + cli + '）？\n\n刪掉後就不會出現在報價單清單。\n資料本身還留著，要救回來請找工程師。'
-    + (o ? '\n\n⚠ 這張單已轉成廠務訂單 ' + o.orderNo + '，訂單不會跟著刪除。' : ''))) return;
+  if (!await askConfirm({ title: '刪除' + (isCustom ? '自訂' : '') + '報價單？', rows: [['報價單', no], ['客戶', cli], ['已轉訂單', o ? o.orderNo + (o.lot ? '（Lot ' + o.lot + '）' : '') : '']],
+    note: '刪掉後不會出現在報價單清單；資料本身還留著，要救回來請找工程師。' + (o ? '\n⚠ 這張單已轉成廠務訂單，訂單不會跟著刪除。' : '') })) return;
   const r = await api({ action: isCustom ? 'qsDeleteCustomQuote' : 'qsDeleteQuote', quoteNo: no });
   if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
   toast('已刪除 ' + no); _qt = null; qtLoad();
@@ -6333,7 +6379,7 @@ function ctEdit(i) {
   });
   const del = m.querySelector('#ct_del');
   if (del) del.onclick = () => lockRun(del, async () => {
-    if (!confirm('刪除合約紀錄 ' + c.contract_no + '？（只刪紀錄，雲端硬碟檔案不動）')) return;
+    if (!await askConfirm({ title: '刪除這筆合約紀錄？', rows: [['合約編號', c.contract_no], ['客戶', c.client || '']], note: '只刪紀錄，雲端硬碟的檔案不動。' })) return;
     const r = await api({ action: 'ctDelete', contract_no: c.contract_no, operator: (curUser && curUser.username) || '' });
     if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
     m.remove(); toast('已刪除'); await ctLoad();
@@ -6553,7 +6599,8 @@ async function ctFilesDlg(no) {
       ctDownload(ctB64ToBytes(x.data), x.filename, x.mime);
     }));
     box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => lockRun(b, async () => {
-      if (!confirm('刪除這個檔案？')) return;
+      const tr = b.closest('tr'); const fn = tr && tr.children[1] ? tr.children[1].textContent.trim() : '';
+      if (!await askConfirm({ title: '刪除這個檔案？', rows: [['檔案', fn || b.dataset.del]], note: '刪掉後無法復原。' })) return;
       const x = await api({ action: 'ctFileDelete', id: b.dataset.del }); if (!x || !x.ok) { toast('刪除失敗：' + ((x && x.error) || '')); return; }
       toast('已刪除'); await load(); ctLoad();
     }));
@@ -7050,7 +7097,7 @@ async function usersSave(i) {
 }
 async function usersDelete(i) {
   const u = _usersCache[i]; if (!u) return;
-  if (!confirm('確定刪除帳號「' + u.username + '」？\n刪除後無法復原，這個帳號會立刻被登出。')) return;
+  if (!await askConfirm({ title: '刪除這個帳號？', rows: [['帳號', u.username], ['身分', u.role || '']], note: '刪除後無法復原，這個帳號會立刻被登出。' })) return;
   const r = await api({ action: 'userDelete', username: u.username });
   if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || ''), 4000); return; }
   toast('已刪除 ' + u.username);
@@ -7270,7 +7317,8 @@ async function rcShowHistory(oi, ii){
     </div>`).join('');
 }
 async function rcDelCard(id, oi, ii){
-  if(!confirm('確定刪除 '+id+'？不可復原。')) return;
+  const o=(window._mgmtOrders||[])[oi], it=o&&(o.items||[])[ii];
+  if(!await askConfirm({ title:'刪除這張 Run Card？', rows:[['Run Card',id]].concat(o?[['客戶',clientLabel(o.client)],['Lot',o.lot||'—']]:[]), items: it?[acItemTxt(it)]:[], note:'刪掉後無法復原。' })) return;
   const res=await api({ action:'deleteRunCard', id });
   if(res.ok){
     toast('已刪除 '+id);
@@ -7601,7 +7649,7 @@ async function tsOpen(orderNo) {
     if (b.dataset.x === 'del') {
       const who = prompt('要刪除誰的品評？請輸入帳號名稱：\n' + rows.map(x => x.taster).join('、'));
       const x = rows.find(y => y.taster === (who || '').trim()); if (!x) { if (who) toast('找不到：' + who); return; }
-      if (!confirm('刪除 ' + x.taster + ' 的品評？無法復原。')) return;
+      if (!await askConfirm({ title: '刪除這份品評？', rows: acOrderRows(orderNo).concat([['品評人', x.taster]]), note: '刪掉後無法復原。' })) return;
       const d = await apiBusy({ action: 'tastingDelete', id: x.id }, '刪除中…');
       if (!d || !d.ok) { toast('刪除失敗：' + ((d && d.error) || '')); return; }
       m.remove(); toast('已刪除'); tsOpen(orderNo); return;
@@ -7793,7 +7841,8 @@ async function qcSetStd(orderNo, ii, id, on) {
   toast(on ? '⭐ 已設為標準樣' : '已取消標準'); await ensureQcIndex(true); qcOpen(orderNo, ii);
 }
 async function qcDel(orderNo, ii, id) {
-  if (!confirm('刪除這張品管單（含照片）？無法復原。')) return;
+  const it = ((acOrd(orderNo) || {}).items || [])[ii];
+  if (!await askConfirm({ title: '刪除這張品管單（含照片）？', rows: acOrderRows(orderNo), items: it ? [acItemTxt(it)] : [], note: '刪掉後無法復原。' })) return;
   const r = await api({ action: 'qcDelete', id });
   if (!r || !r.ok) { reqWarn('刪除失敗', (r && r.error) || ''); return; }
   toast('已刪除'); await ensureQcIndex(true); _qcAfterSave(window._qcCtx && window._qcCtx.o); qcOpen(orderNo, ii);
@@ -8905,7 +8954,7 @@ async function consignResetDealer(key, label) {
   const typed = prompt(`⚠ 這會刪除 ${label} 所有「經銷商叫貨」建立的訂單與出貨紀錄（南坡萬成品庫存自動回沖），並清空這家的門市在庫、叫貨單、對帳單。真單不會動。\n\n此動作不可逆。請輸入經銷商鍵確認：\n${key}`);
   if (typed == null) return;
   if (typed.trim() !== key) { toast('輸入不符，未執行'); return; }
-  if (!confirm(`最後確認：重置 ${label}？`)) return;
+  if (!await askConfirm({ title: '最後確認：重置這家經銷商？', rows: [['經銷商', label], ['鍵', key]], note: '刪除這家所有「經銷商叫貨」建立的訂單與出貨紀錄（成品庫存自動回沖），清空門市在庫、叫貨單、對帳單。真單不會動。不可逆。', ok: '確定重置' })) return;
   const res = await api({ action: 'consignResetDealer', dealer: key, confirm: key });
   if (!res.ok) { toast('重置失敗：' + (res.error || ''), 5000); return; }
   const sr = (res.stockRestored || []).map(x => x.product + '+' + x.qty).join('、');
@@ -9036,7 +9085,7 @@ async function consignCreateStatement(i) {
 }
 async function consignDeleteStatement(i) {
   const d = _consignOv.dealers[i]; if (!d.statement) return;
-  if (!confirm(`撤銷 ${d.cfg.label} ${_periodLabel(consignPeriod)} 的對帳單？（只是撤回對帳單，流水帳不動，可再重新產生）`)) return;
+  if (!await askConfirm({ title: '撤銷這張對帳單？', rows: [['經銷商', d.cfg.label], ['期別', _periodLabel(consignPeriod)]], note: '只是撤回對帳單，流水帳不動，可以再重新產生。', ok: '確定撤銷' })) return;
   const res = await api({ action: 'consignStatementDelete', id: d.statement.id });
   if (res.ok) { toast('已撤銷'); loadConsignOverview(); } else toast('失敗：' + (res.error || ''));
 }
@@ -9646,7 +9695,7 @@ async function expSaveClick(btn, id) {
 }
 async function expDeleteAsk(id, modalBg) {
   const r = (_expData && _expData.rows || []).find(x => x.id === id);
-  if (!confirm(`確定刪除這筆支出？\n${r ? r.date + ' ' + r.item + ' NT$' + expW(r.amount) : id}`)) return;
+  if (!await askConfirm({ title: '刪除這筆支出？', rows: r ? [['日期', r.date], ['項目', r.item], ['金額', 'NT$' + expW(r.amount)]] : [['編號', id]] })) return;
   const res = await api({ action: 'expDelete', id });
   if (!res.ok) { toast('刪除失敗：' + (res.error || '')); return; }
   if (modalBg) modalBg.remove();
@@ -10047,7 +10096,7 @@ async function poReceiveClick(gi, btn) {
 }
 async function poCancelClick(gi) {
   const g = poOpenGroups()[gi]; if (!g) return;
-  if (!confirm('取消這組叫料？\n' + g.slip.id + '｜' + g.vendor + '｜' + g.lines.map(l => l.name + '×' + l.qty).join('、'))) return;
+  if (!await askConfirm({ title: '取消這組叫料？', rows: [['叫料單', g.slip.id], ['廠商', g.vendor]], items: g.lines.map(l => l.name + ' × ' + l.qty), ok: '確定取消叫料', cancel: '不取消' })) return;
   const res = await api({ action: 'poCancel', slipId: g.slip.id, vendor: g.vendor });
   if (!res.ok) { toast('取消失敗：' + (res.error || '')); return; }
   toast('已取消 ' + res.cancelled + ' 項'); poRenderArea();
@@ -10290,7 +10339,7 @@ async function mtgItemSaveClick(btn, id) {
 }
 async function mtgDeleteAsk(id) {
   const it = (_mtgCur.items || []).find(x => x.id === id);
-  if (!confirm(`確定刪除這項議題？\n${it ? it.issue : id}`)) return;
+  if (!await askConfirm({ title: '刪除這項議題？', rows: [['議題', it ? it.issue : id]] })) return;
   const res = await api({ action: 'mtgItemDelete', id });
   if (!res.ok) { reqWarn('刪除失敗', _escf(res.error || '')); return; }
   toast('🗑 已刪除'); await mtgReload();
@@ -10649,7 +10698,8 @@ async function hrReqDecide(id, pass) {
   if (curTab === 'hr') hrBoardLoad(); else hrMeLoad();
 }
 async function hrReqCancel(id) {
-  if (!confirm('取消這張申請單？')) return;
+  const x = ((typeof _hrReq !== 'undefined' && _hrReq && _hrReq.mine) || []).find(y => String(y.id) === String(id));
+  if (!await askConfirm({ title: '取消這張申請單？', rows: [['申請', x ? _hrReqText(x) : id], ['原因', x ? (x.reason || '') : '']], ok: '確定取消申請', cancel: '不取消' })) return;
   const r = await api({ action: 'hrReqCancel', id });
   if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || '取消失敗'), 4000); return; }
   toast('已取消'); hrMeLoad();
@@ -10817,7 +10867,7 @@ async function evSaveInfo() {
   toast('已儲存活動資料'); await evLoad(true);
 }
 async function evDelete() {
-  const e = _evGet(); if (!e || !confirm('確定刪除「' + e.name + '」？點檢表、商機、成本會一併刪除，無法復原。')) return;
+  const e = _evGet(); if (!e || !await askConfirm({ title: '刪除這個活動？', rows: [['活動', e.name], ['日期', e.date || '']], note: '點檢表、商機、成本會一併刪除，無法復原。' })) return;
   const res = await api({ action: 'evDelete', id: e.id });
   if (!res.ok) { toast('刪除失敗：' + (res.error || '')); return; }
   _evCur = null; _evDirty = false; toast('已刪除'); await evLoad();
@@ -10860,7 +10910,7 @@ function evAddItem(cat, kind) {
   if (at < 0) _evDraft.push(it); else _evDraft.splice(at + 1, 0, it);
   _evDirty = true; _evKeepScroll();
 }
-function evDelItem(i) { const it = _evDraft[i]; if (!it) return; if ((it.name || it.qty) && !confirm('移除「' + _evItemName(it) + '」這一列？')) return; _evDraft.splice(i, 1); _evDirty = true; _evKeepScroll(); }
+async function evDelItem(i) { const it = _evDraft[i]; if (!it) return; if ((it.name || it.qty) && !await askConfirm({ title: '移除這一列？', rows: [['品項', _evItemName(it)], ['數量', it.qty || '']], note: '按「儲存」後才會寫進系統。', ok: '移除' })) return; _evDraft.splice(i, 1); _evDirty = true; _evKeepScroll(); }
 async function evSaveCheck(silent) {
   const res = await api({ action: 'evSave', id: _evCur, patch: JSON.stringify({ checklist: _evDraft }) });
   if (!res.ok) { toast('儲存失敗：' + (res.error || '')); return false; }
@@ -10926,7 +10976,7 @@ async function evLeadSave() {
   _evLeadEdit = null; toast('商機已儲存'); await evLoad(true);
 }
 async function evLeadDel(i) {
-  const e = _evGet(), l = e.leads[i]; if (!l || !confirm('刪除商機「' + (l.company || l.contact) + '」？')) return;
+  const e = _evGet(), l = e.leads[i]; if (!l || !await askConfirm({ title: '刪除這筆商機？', rows: [['公司', l.company || ''], ['聯絡人', l.contact || '']] })) return;
   const res = await api({ action: 'evLeadDelete', id: _evCur, lid: l.lid });
   if (!res.ok) { toast('刪除失敗：' + (res.error || '')); return; }
   toast('已刪除'); await evLoad(true);
