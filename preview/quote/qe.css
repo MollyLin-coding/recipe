@@ -93,3 +93,7 @@ body{display:flex;flex-direction:column;background:var(--qe-bg);font-family:'DM 
   #itbody-bot .itr>.rowact{grid-column:3;justify-self:end}
   #itbody-bot .itr input,#itbody-bot .itr textarea{font-size:16px;padding:8px}
 }
+/* 階段 5 D：驗收單模式（不顯示報價單編輯器） */
+body.qe-vmode .qe-body,body.qe-vmode .qe-bar{display:none!important}
+body.qe-vmode #qe-vm{flex:1;overflow:auto;padding:12px}
+body.qe-vmode #page-verify .rec-wrap{max-width:1200px;margin:0 auto}

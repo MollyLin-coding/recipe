@@ -26,6 +26,7 @@ async function qeLocalRoute(p) {
   if (a === 'syncCustomerProducts') { await qeMasters(true); return { ok: true }; }
   if (a === 'nextExportVer') { return fxPost({ action: 'qeExportVer', key: p.key, filename: p.filename }); }
   if (a === 'syncCalendarNow' || a === 'getOrderStatusList') return { ok: true, list: [], rows: [] };
+  if (a === 'getVerifyKey') return fxPost({ action: 'qsVerifyKey', no: p.no });   // 階段 5 D：QR 驗證碼改由廠務算
   if (a === 'generateQuoteDocument' || a === 'listQuotePdfs') return { ok: false, error: '正式文件改成直接下載 Word' };
   return undefined;
 }
@@ -35,10 +36,9 @@ function qeSessionExpired() {
 // 報價系統其他頁面才有的函式：這裡用不到，放空殼避免出錯
 function effOrdStatus() { return ''; } function ordPayFromQuote() { return null; } function stageLabel(s) { return s || ''; }
 function shpLotText() { return ''; } function tdCacheClear() {} function tdSeed() {} function renderToday() {} function shpEnsureSideData_() {}
-function ordPayloads() { return []; } function loadOrders() { return Promise.resolve(); } function loadFactoryLinks() { return Promise.resolve(); }
-function loadOrderVerifyBadges() {} function vmCat() { return ''; } function vmIsUnhandled() { return false; } function vmStatusPill() { return ''; }
-function monthlyIntervalHit() { return true; } function openOrdEdit() {} function openVerifyForm() { toast('驗收單請在廠務出貨後開', 'err'); }
-function openConsignVerifyForm() { toast('寄售驗收單請在廠務開', 'err'); }
+function ordPayloads() { return []; } function loadFactoryLinks() { return Promise.resolve(); }
+function loadOrderVerifyBadges() {} function monthlyIntervalHit() { return true; } function openOrdEdit() {}
+// （階段 5 D 起驗收單模組真的載入了：openVerifyForm、openConsignVerifyForm、vm* 用真的；loadOrders 在下面驗收單段落）
 
 /* ---------- ⑤ Word（標準單）：版面同預覽，Word 自己分頁 ---------- */
 async function exportWordStd() {
@@ -307,6 +307,7 @@ function qeToOrder() {
 }
 // 有沒有沒存的內容：自訂單看自訂單自己的狀態（標準單的 isFormDirty 只看標準單欄位，選客戶時會帶入，不能拿來判斷自訂單）
 function qeIsDirty() {
+  if (QE_VIEW) return false;   // 驗收單模式：留底在按「產生」時就存好了
   if (FORM_DIRTY) return true;
   if (QE_KIND === 'custom') {
     if (typeof CX_EDITING !== 'undefined' && CX_EDITING) return false;
@@ -338,6 +339,45 @@ function qeCheckDefaults() {
 
 /* ---------- 開機 ---------- */
 let QE_ROLE = '';
+/* ---------- 階段 5 D：驗收單（Molly 12/12：報價系統完全停用）----------
+   同一頁、不同模式：
+   ・?view=verify：驗收管理（廠務側欄「驗收單」分頁內嵌）——客戶回報、驗收單留底、合併出貨單、手動登記客訴
+   ・?vfo=訂單編號&vfs=第幾次出貨：從廠務出貨直接開這一次的驗收單（02_core_api 自動帶入），關掉就回廠務
+   畫面、計算、PDF 都是原本報價系統的程式；QR 改連廠務的客戶回報頁（09_verify_form verifyQrUrl） */
+const QE_P0 = new URLSearchParams(location.search);
+const QE_VIEW = QE_P0.get('view') === 'verify' ? 'verify' : (QE_P0.get('vfo') ? 'ship' : '');
+var ORDERS_CACHE = null;   // 驗收管理用的「單號 → 客戶」（原本報價系統的訂單追蹤；廠務改讀報價單清單）
+async function loadOrders(force) {
+  if (ORDERS_CACHE && !force) return ORDERS_CACHE;
+  const d = await readCall({ action: 'getQuotes', token: AUTH_TOKEN, filters: {} }, !!force);
+  ORDERS_CACHE = ((d && (d.quotes || d.data)) || []).map(q => ({ no: q.quoteNo, client: q.clientName || '', items: q.items || [] }));
+  return ORDERS_CACHE;
+}
+function qeVerifyBoot() {
+  document.body.classList.add('qe-vmode');
+  $q('qe-loading').style.display = 'none';
+  $q('qe-vm').style.display = '';
+  let embedded = false; try { embedded = parent !== window; } catch (e) {}
+  if (QE_VIEW === 'verify') {
+    $q('qe-title').textContent = '驗收單管理';
+    if (embedded) document.querySelector('.qe-top').style.display = 'none';   // 在廠務分頁裡：用廠務自己的標題
+    $q('page-verify').classList.add('on');
+    loadVerifyMgmt(true);
+  } else {
+    $q('qe-title').textContent = '出貨驗收單';
+    $q('qe-vm').insertAdjacentHTML('afterbegin', '<div id="qe-vwait" style="padding:30px;text-align:center;color:#6b5e4e">開啟這次出貨的驗收單…</div>');
+  }
+  // 從出貨開的：驗收單視窗關掉後顯示「回廠務」（不直接關：按「產生」時也會關視窗，那時留底還在存、列印視窗剛打開，不能把這頁收掉）
+  const _cv = closeVerifyForm;
+  closeVerifyForm = function () {
+    _cv();
+    if (QE_VIEW !== 'ship') return;
+    const w = $q('qe-vwait'); if (!w) return;
+    w.innerHTML = '<div style="font-size:16px;margin-bottom:14px">驗收單視窗已關閉。</div>'
+      + '<button class="qe-btn" onclick="qeClose()">回廠務</button>'
+      + '<div style="font-size:12.5px;margin-top:12px">按了「產生」的話：留底已在存，列印視窗會另外打開。要重印或修改，到廠務「驗收單」分頁找這一筆。</div>';
+  };
+}
 async function qeBoot() {
   AUTH_TOKEN = FX_MODE && FX_MODE.token;
   if (!AUTH_TOKEN) { qeSessionExpired(); return; }
@@ -346,6 +386,7 @@ async function qeBoot() {
   setUser(QE_ROLE === 'admin' ? 'owner' : 'general', FX_MODE.user);
   $q('qe-env').textContent = FX_MODE.env === 'sbx' ? '沙盒' : '';
   $q('qe-env').style.display = FX_MODE.env === 'sbx' ? '' : 'none';
+  if (QE_VIEW) { qeVerifyBoot(); return; }   // 階段 5 D：驗收單／驗收管理
   qeLayout(); qeTypeButtons();
   // 表單有任何變動：更新底部總計與預覽
   ['qe-std', 'qe-custom'].forEach(id => { const e = $q(id); e.addEventListener('input', ev => { if (ev.isTrusted) FORM_DIRTY = true; qeLiveSoon(); }); e.addEventListener('change', ev => { if (ev.isTrusted) FORM_DIRTY = true; qeLiveSoon(); }); e.addEventListener('click', () => setTimeout(qeLiveSoon, 0)); });
