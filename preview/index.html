@@ -676,7 +676,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.59-preview';
+const APP_VERSION='v4.60-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -5385,6 +5385,7 @@ function qtOpenForm(opt) {
   opt = opt || {};
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
   const q = new URLSearchParams({ env }); if (opt.no) q.set('no', opt.no); if (opt.kind) q.set('kind', opt.kind); if (opt.copy) q.set('copy', '1');
+  q.set('v', APP_VERSION);   // 廠務 APP 每次改版，報價單頁也跟著拿新版（不吃瀏覽器舊快取）
   const ov = document.createElement('div'); ov.id = 'qtFormOv';
   ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;';   // 要蓋過預覽版頂端橫幅（9999）；登入到期提示（20001）、讀取中遮罩（20000）仍在上面
   ov.innerHTML = '<iframe src="quote/?' + q.toString() + '" style="border:0;width:100%;height:100%;display:block;"></iframe>';
