@@ -626,6 +626,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab"        data-tab="batch"     onclick="switchTab('batch')">    <span class="ni">📦</span><span>訂單</span></div>
     <div class="nav-tab qt-tab" data-tab="quote"     onclick="switchTab('quote')">    <span class="ni">🧾</span><span>報價單</span></div><!-- v4.35 階段 3 admin＋PM -->
     <div class="nav-tab qt-tab" data-tab="pricesheet" onclick="switchTab('pricesheet')"><span class="ni">📑</span><span>通路報價單</span></div><!-- v4.61 階段 5 C admin＋PM -->
+    <div class="nav-tab qt-tab" data-tab="verify" onclick="switchTab('verify')"><span class="ni">✅</span><span>驗收單</span></div><!-- v4.62 階段 5 D admin＋PM -->
     <div class="nav-tab"        data-tab="po"        onclick="switchTab('po')">       <span class="ni">🛒</span><span>叫料／記帳</span></div><!-- v4.04 admin／PM／倉管／財務 -->
     <div class="nav-tab active" data-tab="recipe"    onclick="switchTab('recipe')">   <span class="ni">📋</span><span>酒譜/run card</span></div>
     <div class="nav-tab"        data-tab="meeting"   onclick="switchTab('meeting')">  <span class="ni">📝</span><span>工務/業務會議</span></div><!-- v3.58 原「📊 毛利分析」降為原料/資材庫頁內一張卡（admin／PM） -->
@@ -677,7 +678,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.61-preview';
+const APP_VERSION='v4.62-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1193,6 +1194,7 @@ function switchTab(tab) {
   if (tab === 'contract' && !(curUser && curUser.role === 'admin')) { toast('🔒 合約僅 admin 可用'); return; }   // v4.41
   if (tab === 'quote' && !canQuote()) { toast('🔒 報價單僅 admin／PM 可用'); return; }   // v4.35
   if (tab === 'pricesheet' && !canQuote()) { toast('🔒 通路報價單僅 admin／PM 可用'); return; }   // v4.61
+  if (tab === 'verify' && !canQuote()) { toast('🔒 驗收單僅 admin／PM 可用'); return; }   // v4.62
   if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
   if (tab === 'today' && !_todayVisible()) { toast('🔒 今日待辦僅 admin／PM／倉管可用'); return; }   // v4.50
@@ -1203,7 +1205,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, contract:renderContractPage, today:renderTodayPage })[tab]?.(mc);   // v4.50 +today
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, verify:renderVerifyPage, contract:renderContractPage, today:renderTodayPage })[tab]?.(mc);   // v4.50 +today
   if (tab === 'me' && typeof navModeCard === 'function') navModeCard(mc);   // v4.50 新舊版導覽切換
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
@@ -4693,6 +4695,7 @@ const NAV_ITEMS = [
   { tab: 'inventory', icon: '🧪', label: '原料／資材庫' },
   { grp: '銷售' },
   { tab: 'quote', icon: '🧾', label: '報價單' },
+  { tab: 'verify', icon: '✅', label: '驗收單' },   // v4.62 階段 5 D：驗收單留底、客戶回報、合併出貨單
   { tab: 'pricesheet', icon: '📑', label: '通路報價單' },   // v4.61 階段 5 C（Molly 12/12）：通路報價單、方案說明搬進廠務
   { tab: 'master', icon: '🗂️', label: '客戶與價目' },
   { tab: 'contract', icon: '📜', label: '合約' },
@@ -5376,6 +5379,12 @@ function renderPriceSheetPage(mc) {
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
   mc.innerHTML = '<iframe id="psFrame" src="quote/pricesheet.html?env=' + env + '&v=' + encodeURIComponent(APP_VERSION) + '" style="border:0;width:100%;height:calc(100vh - 90px);min-height:600px;display:block;border-radius:12px;background:#fff;"></iframe>';
 }
+// v4.62 階段 5 D：驗收單管理（客戶回報、驗收單留底、合併出貨單、手動登記客訴）＝廠務自己的頁面 quote/?view=verify
+function renderVerifyPage(mc) {
+  if (!canQuote()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM 可見</div></div>'; return; }
+  const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
+  mc.innerHTML = '<iframe id="vmFrame" src="quote/?view=verify&env=' + env + '&v=' + encodeURIComponent(APP_VERSION) + '" style="border:0;width:100%;height:calc(100vh - 90px);min-height:600px;display:block;border-radius:12px;background:#fff;"></iframe>';
+}
 function renderQuotePage(mc) {
   if (!canQuote()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">🧾 報價單</div>'
@@ -5387,14 +5396,14 @@ function renderQuotePage(mc) {
 // v4.35 開報價系統的表單（同一個分頁、同一個廠務登入；?fx= 讓表單的報價單讀寫改走廠務後端）
 // v4.36 階段 3 第 2 步（Molly 12/11：驗收單從廠務出貨開）：打開報價系統的驗收單，帶入這次出貨（數量、配送日期、第幾次出貨）
 function vfCanOpen(orderNo) { if (!canQuote()) return false; const o = (window._mgmtOrders || []).find(x => String(x.orderNo) === String(orderNo)); return !!(o && String(o.qsQuoteNo || '').trim()); }
-function qtOpenVerify(orderNo, seq) { qtOpenForm('&vfo=' + encodeURIComponent(orderNo) + '&vfs=' + encodeURIComponent(seq)); }
+function qtOpenVerify(orderNo, seq) { qtOpenForm({ vfo: orderNo, vfs: seq }); }   // v4.62 階段 5 D：驗收單也是廠務自己的頁面
 // v4.59 階段 5 A（Molly 12/12：報價系統完全停用）：報價單編輯器是廠務自己的頁面（quote/），不再連報價系統、不用打報價系統 PIN
 //   qtOpenForm()＝開新單；qtOpenForm({no, kind:'custom', copy:true})＝改單／複製
 function qtOpenForm(opt) {
-  if (typeof opt === 'string') { qtOpenLegacy(opt); return; }
   opt = opt || {};
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
   const q = new URLSearchParams({ env }); if (opt.no) q.set('no', opt.no); if (opt.kind) q.set('kind', opt.kind); if (opt.copy) q.set('copy', '1');
+  if (opt.vfo) { q.set('vfo', opt.vfo); q.set('vfs', String(opt.vfs || '')); }
   q.set('v', APP_VERSION);   // 廠務 APP 每次改版，報價單頁也跟著拿新版（不吃瀏覽器舊快取）
   const ov = document.createElement('div'); ov.id = 'qtFormOv';
   ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;';   // 要蓋過預覽版頂端橫幅（9999）；登入到期提示（20001）、讀取中遮罩（20000）仍在上面
@@ -5402,15 +5411,6 @@ function qtOpenForm(opt) {
   document.body.appendChild(ov);
 }
 // 驗收單（出貨後開）暫時還是報價系統的表單，階段 5 D 改廠務原生後拿掉
-function qtOpenLegacy(extra) {
-  const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
-  const ov = document.createElement('div'); ov.id = 'qtFormOv';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:19999;background:#fff;display:flex;flex-direction:column;';
-  ov.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--gold-dk,#1B4D2E);color:#fff;font-size:13px;">'
-    + '<span>🧾 驗收單（存進廠務' + (env === 'sbx' ? '・沙盒' : '') + '）</span><button class="btn btn-sm" style="background:#fff;color:#333;" onclick="qtCloseForm()">✕ 關閉，回廠務</button></div>'
-    + '<iframe src="/quote-system/?fx=' + env + (extra || '') + '" style="flex:1;border:0;width:100%;"></iframe>';
-  document.body.appendChild(ov);
-}
 function qtCloseForm() { const ov = document.getElementById('qtFormOv'); if (ov) ov.remove(); _qt = null; if (curTab === 'quote') renderQuotePage(document.getElementById('mainContent')); }
 window.addEventListener('message', ev => {
   if (ev.origin !== location.origin || !ev.data || !ev.data.qe) return;
