@@ -117,7 +117,8 @@ function qeSync() {
   qeChips(); qeBar(); qeLiveSoon();
   const ed = k === 'custom' ? (typeof CX_EDITING !== 'undefined' && CX_EDITING) : editingQuoteNo;
   $q('qe-title').textContent = ed ? '改報價單 ' + ed : '開報價單';
-  $q('qe-no').textContent = k === 'custom' ? ($q('c-no').value || '單號存檔時產生') : (editingQuoteNo || (($q('f-no').value || '') + '（存檔時確定）'));
+  const cli = k === 'custom' ? $q('c-cli').value : $q('f-cli').value;
+  $q('qe-no').textContent = ed ? (cli || '') : ((k === 'custom' ? '單號存檔時產生' : (($q('f-no').value || '') + '（單號存檔時確定）')) + (cli ? '・' + cli : ''));
 }
 
 /* ---------- ③ 選客戶 ---------- */
@@ -181,7 +182,11 @@ let QE_ORDERS = null;
 async function qeLotHint(c) {
   const box = $q('qe-lothint'); if (!box) return; box.innerHTML = '';
   try {
-    if (!QE_ORDERS) { const d = await fxPost({ action: 'getOrders' }); QE_ORDERS = (d && d.orders) || []; }
+    if (!QE_ORDERS) {
+      const [d, q] = await Promise.all([fxPost({ action: 'getOrders' }), readCall({ action: 'getQuotes', token: AUTH_TOKEN, filters: {} })]);
+      QE_ORDERS = ((d && d.orders) || []).map(o => ({ client: o.client, lot: o.lot }))
+        .concat(((q && q.quotes) || []).map(x => ({ client: x.clientName, lot: String(x.tagLot || '').replace(/^lot\s*/i, '') })));   // 訂單 Lot＋報價單批次標籤都算
+    }
     const norm = s => String(s || '').toLowerCase().replace(/^(oem-|全客製-|換前標-|經銷商－)/, '').replace(/[\s　]/g, '');
     const grp = QE_M.customers.filter(x => x.customer_id === c.customer_id || (c.invoice_title && x.invoice_title === c.invoice_title && x.customer_id !== c.customer_id && false));
     const names = new Set([norm(c.name)]);
@@ -345,6 +350,15 @@ function qeSelectCustomerByName(name) {
   if (!QE_M || !name) return;
   const k = s => String(s || '').toLowerCase().replace(/[\s　]/g, '');
   const c = QE_M.customers.find(x => k(x.name) === k(name)) || (QE_M.aliases.find(a => k(a.alias) === k(name)) && qeCustomer(QE_M.aliases.find(a => k(a.alias) === k(name)).customer_id));
-  if (c) { $q('qe-cus').value = c.customer_id; $q('qe-cushint').textContent = (c.tags || '') + (c.note ? '・客戶備註：' + c.note : ''); }
+  if (c) {
+    $q('qe-cus').value = c.customer_id; $q('qe-cushint').textContent = (c.tags || '') + (c.note ? '・客戶備註：' + c.note : '');
+    // 舊單：只把價目接上（品項按鈕、級距），不重新帶客戶資料、不動已存的內容
+    if (QE_KIND !== 'custom' && c.company_id && typeof companyById === 'function') {
+      const cs = $q('qf-company'); if (cs) cs.value = c.company_id;
+      SELECTED_COMPANY = companyById(c.company_id) || null;
+      if (typeof fillProductSelect === 'function') fillProductSelect('qf-product', c.company_id);
+    }
+    qeLotHint(c);
+  }
 }
 document.addEventListener('DOMContentLoaded', () => { qeBoot().catch(e => { toast(e.message || '開啟失敗', 'err'); $q('qe-loading').style.display = 'none'; }); });
