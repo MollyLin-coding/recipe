@@ -635,7 +635,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.55-preview';
+const APP_VERSION='v4.56-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -5056,7 +5056,10 @@ function stockRenderWater() {
   const cur = [], old = [];
   // v4.55（Molly 12/12）：排序固定（依酒款名稱筆畫，不隨庫存或異動變動）；名稱含「測試」的也收進折疊
   const isTest = n => /測試/.test(String(n || ''));
-  order.sort((a, b) => a.localeCompare(b, 'zh-Hant-u-co-stroke'));
+  // v4.56（Molly 12/12：照官網）：順序＝官網「酒款總覽」頁（/products/）；官網叫「泰奶焙火烏龍蘭姆酒」、庫存叫「泰奶烏龍蘭姆酒」，用關鍵字對；不在名單的排最後（依名稱）
+  const SITE_ORDER = [/蜜香紅茶荔枝/, /茉莉香片脆梅/, /芭樂綠茶梅/, /包種茶青梅/, /白桃翠玉/, /海鹽西瓜/, /泰奶.*烏龍/, /煙燻百香果/, /青花椒烏梅/, /梔子花金萱/];
+  const rank = n => { const i = SITE_ORDER.findIndex(re => re.test(n)); return i < 0 ? 99 : i; };
+  order.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'));
   order.forEach(k => { const g = groups[k].slice().sort((x, y) => ver(y.item) - ver(x.item)); if (isTest(k)) { g.forEach(x => old.push(x)); return; } cur.push({ x: g[0], olds: g.slice(1) }); g.slice(1).forEach(x => old.push(x)); });
   const hit = x => !kw || String(x.item).toLowerCase().includes(kw);
   const curRows = cur.filter(c => hit(c.x) || c.olds.some(hit)).map(c => {
