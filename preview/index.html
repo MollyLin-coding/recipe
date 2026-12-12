@@ -635,7 +635,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.54-preview';
+const APP_VERSION='v4.55-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -5054,7 +5054,10 @@ function stockRenderWater() {
   const groups = {}, order = [];
   stockOverview.forEach(x => { const k = base(x.item); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(x); });
   const cur = [], old = [];
-  order.forEach(k => { const g = groups[k].slice().sort((x, y) => ver(y.item) - ver(x.item)); cur.push({ x: g[0], olds: g.slice(1) }); g.slice(1).forEach(x => old.push(x)); });
+  // v4.55（Molly 12/12）：排序固定（依酒款名稱筆畫，不隨庫存或異動變動）；名稱含「測試」的也收進折疊
+  const isTest = n => /測試/.test(String(n || ''));
+  order.sort((a, b) => a.localeCompare(b, 'zh-Hant-u-co-stroke'));
+  order.forEach(k => { const g = groups[k].slice().sort((x, y) => ver(y.item) - ver(x.item)); if (isTest(k)) { g.forEach(x => old.push(x)); return; } cur.push({ x: g[0], olds: g.slice(1) }); g.slice(1).forEach(x => old.push(x)); });
   const hit = x => !kw || String(x.item).toLowerCase().includes(kw);
   const curRows = cur.filter(c => hit(c.x) || c.olds.some(hit)).map(c => {
     const left = c.olds.reduce((t, x) => t + Math.max(0, +x.stock || 0), 0);
@@ -5063,7 +5066,7 @@ function stockRenderWater() {
   }).join('');
   const oldHit = old.filter(hit), oldLeft = oldHit.reduce((t, x) => t + (+x.stock || 0), 0);
   const open = _stockOldOpen || (kw && oldHit.length);
-  const oldRows = oldHit.length ? `<tr style="cursor:pointer;background:var(--bg);" onclick="_stockOldOpen=!_stockOldOpen;stockRenderWater()"><td colspan="3" style="font-size:12px;color:var(--ink3);">${open ? '▾' : '▸'} 舊版（${oldHit.length} 款，庫存合計 ${oldLeft} 瓶）</td></tr>` + (open ? oldHit.map(x => safetyRow(x, '成品', STOCK_CLIENT, '瓶').replace('<tr', '<tr data-old="1"')).join('') : '') : '';
+  const oldRows = oldHit.length ? `<tr style="cursor:pointer;background:var(--bg);" onclick="_stockOldOpen=!_stockOldOpen;stockRenderWater()"><td colspan="3" style="font-size:12px;color:var(--ink3);">${open ? '▾' : '▸'} 舊版／測試（${oldHit.length} 款，庫存合計 ${oldLeft} 瓶）</td></tr>` + (open ? oldHit.map(x => safetyRow(x, '成品', STOCK_CLIENT, '瓶').replace('<tr', '<tr data-old="1"')).join('') : '') : '';
   area.innerHTML = '<input class="inp" placeholder="搜尋酒款" value="' + rcEsc(_stockKw) + '" oninput="_stockKw=this.value;stockRenderWater();const i=document.querySelector(\'#stockWaterArea input\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}" style="margin:0 0 8px;max-width:240px;padding:6px 10px;font-size:13px;">'
     + '<style>#stockWaterArea tr[data-old] td:first-child{padding-left:26px;}#stockWaterArea tr[data-old]{opacity:.65;}</style>'
     + '<div class="tbl-wrap"><table><thead><tr><th>酒款</th><th class="tr">目前庫存(瓶)</th><th class="tr">安全水位</th></tr></thead><tbody>' + ((curRows + oldRows) || '<tr><td colspan="3" style="text-align:center;color:var(--ink3);">找不到</td></tr>') + '</tbody></table></div>';
