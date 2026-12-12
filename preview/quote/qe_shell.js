@@ -1,0 +1,350 @@
+/* 廠務報價單編輯器（階段 5，2026-12-12 Molly：報價系統完全停用，報價單在廠務完成）
+   計算、預覽、存檔格式沿用報價系統的程式（qs/ 底下），這支負責：
+   ① 資料改讀廠務（客戶、價目、公版酒、級距）② 畫面重排成 4 段＋即時預覽＋底部總計列
+   ③ 選客戶就帶齊（客戶資料、類型、價目按鈕、前標／印刷照價目、付款條件）④ 存檔前跟價目比對 ⑤ Word 下載 */
+
+/* ---------- ① 資料 ---------- */
+// 圖檔絕對網址（PDF 列印視窗是空白頁，相對路徑讀不到）
+function qeAsset(n) { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'assets/' + n; }
+let QE_M = null, QE_M_P = null;
+function qeMasters(force) {
+  if (QE_M && !force) return Promise.resolve(QE_M);
+  if (QE_M_P && !force) return QE_M_P;
+  QE_M_P = fxPost({ action: 'qeMasters' }).then(d => {
+    QE_M_P = null;
+    if (!d || !d.ok) throw new Error((d && d.error) || '讀不到廠務主檔');
+    QE_M = d; return d;
+  }, e => { QE_M_P = null; throw e; });
+  return QE_M_P;
+}
+async function qeLocalRoute(p) {
+  const a = p.action;
+  if (a === 'getCompanyData') { const m = await qeMasters(p.refresh); return { ok: true, companies: m.companies, products: m.products, rules: m.rules || [] }; }
+  if (a === 'getOwnbrandProducts') { const m = await qeMasters(); return { ok: true, products: m.ownbrand_products }; }
+  if (a === 'getOwnbrandTiers') { const m = await qeMasters(); return { ok: true, tiers: m.tiers, terms: m.terms, legacy_customers: m.legacy_customers, user_emails: m.user_emails || {} }; }
+  if (a === 'getCustomers') { const m = await qeMasters(); return { ok: true, customers: m.customers, aliases: m.aliases, readOnly: true }; }
+  if (a === 'syncCustomerProducts') { await qeMasters(true); return { ok: true }; }
+  if (a === 'nextExportVer') { return fxPost({ action: 'qeExportVer', key: p.key, filename: p.filename }); }
+  if (a === 'syncCalendarNow' || a === 'getOrderStatusList') return { ok: true, list: [], rows: [] };
+  if (a === 'generateQuoteDocument' || a === 'listQuotePdfs') return { ok: false, error: '正式文件改成直接下載 Word' };
+  return undefined;
+}
+function qeSessionExpired() {
+  const el = document.getElementById('qe-expired'); if (el) el.style.display = 'flex';
+}
+// 報價系統其他頁面才有的函式：這裡用不到，放空殼避免出錯
+function effOrdStatus() { return ''; } function ordPayFromQuote() { return null; } function stageLabel(s) { return s || ''; }
+function shpLotText() { return ''; } function tdCacheClear() {} function tdSeed() {} function renderToday() {} function shpEnsureSideData_() {}
+function ordPayloads() { return []; } function loadOrders() { return Promise.resolve(); } function loadFactoryLinks() { return Promise.resolve(); }
+function loadOrderVerifyBadges() {} function vmCat() { return ''; } function vmIsUnhandled() { return false; } function vmStatusPill() { return ''; }
+function monthlyIntervalHit() { return true; } function openOrdEdit() {} function openVerifyForm() { toast('驗收單請在廠務出貨後開', 'err'); }
+function openConsignVerifyForm() { toast('寄售驗收單請在廠務開', 'err'); }
+
+/* ---------- ⑤ Word（標準單）：版面同預覽，Word 自己分頁 ---------- */
+async function exportWordStd() {
+  if (!editingQuoteNo || (typeof FORM_DIRTY !== 'undefined' && FORM_DIRTY)) {
+    if (!confirm(editingQuoteNo ? '這張改過還沒儲存，先儲存再下載 Word？' : '這張還沒儲存（單號還不是正式的），先儲存再下載 Word？')) return;
+    await saveQuote();
+    if (!editingQuoteNo || FORM_DIRTY) { toast('存檔沒有成功，先不下載', 'err'); return; }
+  }
+  calc();
+  const P = buildStdDocParts();
+  const body = `<div style="font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;color:#22241F">${P.header}${P.topFirst}${P.mkTable(P.thead + '<tbody>' + P.rows.join('') + '</tbody>')}${(P.tailBlocks || []).join('')}</div>`;
+  const base = buildExportFilename();
+  const ver = await nextExportVer('std|' + (editingQuoteNo || base), base, { quote_no: editingQuoteNo || '', client: document.getElementById('f-cli').value.trim() });
+  const fname = sanitizeFilename(base + '_' + ver);
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><title>${escHtml(fname)}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--><style>body{font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif}</style></head><body>${body}</body></html>`;
+  const blob = new Blob(['﻿', html], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = fname + '.doc'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+/* ---------- ② 畫面 ---------- */
+const QE_TYPES = [['bottle', '瓶裝酒代工'], ['banquet', '宴會酒水'], ['ownbrand', '自有品牌公版酒'], ['custom', '自訂（自由品項）']];
+let QE_KIND = 'bottle';   // bottle／banquet／ownbrand（含 ownlabel）／custom
+const $q = id => document.getElementById(id);
+function qeMove(id, dest) { const e = $q(id); if (e && dest) dest.appendChild(e); return e; }
+function qeLayout() {
+  const pn = $q('page-new'), pc = $q('page-custom');
+  const s1 = $q('qe-s1b'), s2 = $q('qe-s2b'), s3 = $q('qe-s3b'), s4 = $q('qe-s4b');
+  // 標準單：卡片搬進 4 段
+  const cards = [...pn.querySelectorAll(':scope > .card')];
+  const byHead = t => cards.find(c => (c.querySelector('.ch span') || {}).textContent === t);
+  const cusCard = byHead('客戶資訊'), infoCard = byHead('報價單資訊'), taxCard = byHead('價格模式與金額總計'), payCard = byHead('付款條件');
+  const imgCard = cards.find(c => c.querySelector('#ua')), noteCard = cards.find(c => c.querySelector('#f-note'));
+  if (cusCard) { cusCard.id = 'qe-cus-card'; $q('qe-cusdetail').appendChild(cusCard); }
+  ['ownbrand-card', 'bottle-items-card', 'banquet-items-card', 'banquet-svc-card', 'banquet-addon-card'].forEach(id => qeMove(id, s2));
+  ['ext-card'].forEach(id => qeMove(id, s3)); if (taxCard) s3.appendChild(taxCard); if (payCard) s3.appendChild(payCard);
+  if (infoCard) s4.appendChild(infoCard); qeMove('storage-card', s4); if (imgCard) s4.appendChild(imgCard); if (noteCard) s4.appendChild(noteCard);
+  // 不需要的：公司報價檔下拉（改由上面選客戶帶）、類型卡（改上面的按鈕）、單號膠囊、取代舊單、訂單追蹤進度
+  ['company-card'].forEach(id => { const e = $q(id); if (e) { e.classList.add('qe-hide'); $q('qe-hidden').appendChild(e); } });
+  [...pn.querySelectorAll(':scope > .pills, :scope > .tsw, :scope > #own-submodes')].forEach(e => { $q('qe-hidden').appendChild(e); });
+  // 自有品牌兩種：一次性採購／公版酒客製標（放在品項段最上面）
+  const sm = document.createElement('div'); sm.id = 'qe-ownsub'; sm.className = 'qe-sub';
+  sm.innerHTML = '<button type="button" data-t="ownbrand">一次性採購</button><button type="button" data-t="ownlabel">公版酒／客製標</button>';
+  s2.insertBefore(sm, s2.firstChild);
+  sm.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setType(b.dataset.t); qeSync(); } });
+  // 自訂單：整頁放進「自訂」區
+  $q('qe-custom').appendChild(pc);
+  const cc = [...pc.querySelectorAll(':scope > .card')];
+  const cHead = t => cc.find(c => (c.querySelector('.ch span') || {}).textContent === t);
+  [cHead('公司報價檔'), cHead('我的自訂單（後台備份）')].forEach(e => e && $q('qe-hidden').appendChild(e));
+  [...pc.querySelectorAll(':scope > .pills')].forEach(e => $q('qe-hidden').appendChild(e));
+}
+function qeTypeButtons() {
+  $q('qe-types').innerHTML = QE_TYPES.map(([k, n]) => `<button type="button" data-k="${k}">${n}</button>`).join('');
+  $q('qe-types').addEventListener('click', e => { const b = e.target.closest('button'); if (b) qeSetKind(b.dataset.k); });
+}
+function qeSetKind(k, quiet) {
+  QE_KIND = k;
+  const custom = k === 'custom';
+  $q('qe-std').style.display = custom ? 'none' : '';
+  $q('qe-custom').style.display = custom ? '' : 'none';
+  gotoPage(custom ? 'custom' : 'new');
+  if (!custom) {
+    const t = k === 'ownbrand' ? (qType === 'ownlabel' ? 'ownlabel' : 'ownbrand') : k;
+    if (qType !== t) setType(t);
+  }
+  if (!quiet && $q('qe-cus').value) qeApplyCustomer($q('qe-cus').value, true);
+  qeSync();
+}
+function qeSync() {
+  const k = QE_KIND;
+  [...$q('qe-types').children].forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $q('qe-ownsub').style.display = (k === 'ownbrand') ? 'flex' : 'none';
+  [...$q('qe-ownsub').children].forEach(b => b.classList.toggle('on', b.dataset.t === qType));
+  qeChips(); qeBar(); qeLiveSoon();
+  const ed = k === 'custom' ? (typeof CX_EDITING !== 'undefined' && CX_EDITING) : editingQuoteNo;
+  $q('qe-title').textContent = ed ? '改報價單 ' + ed : '開報價單';
+  $q('qe-no').textContent = k === 'custom' ? ($q('c-no').value || '單號存檔時產生') : (editingQuoteNo || (($q('f-no').value || '') + '（存檔時確定）'));
+}
+
+/* ---------- ③ 選客戶 ---------- */
+const QE_TYPE_OF_TAG = { '代工': 'bottle', '換前標': 'bottle', '買斷': 'ownbrand', '寄售': 'ownbrand', '零售': 'ownbrand' };
+function qeFillCustomers() {
+  const m = QE_M; if (!m) return;
+  const order = ['代工', '換前標', '買斷', '寄售', '零售', ''];
+  const groups = {};
+  m.customers.filter(c => c.active !== 'N').forEach(c => { const g = order.includes(c.tags) ? c.tags : ''; (groups[g] = groups[g] || []).push(c); });
+  const cmp = (a, b) => { const A = /^[\x00-\x7f]/.test(a.name), B = /^[\x00-\x7f]/.test(b.name); return A !== B ? (A ? -1 : 1) : a.name.localeCompare(b.name, A ? 'en' : 'zh-Hant', { sensitivity: 'base' }); };
+  $q('qe-cus').innerHTML = '<option value="">— 選客戶（從客戶與價目）—</option>' + order.filter(g => groups[g]).map(g =>
+    `<optgroup label="${g || '其他'}">${groups[g].sort(cmp).map(c => `<option value="${escAttr(c.customer_id)}">${escHtml(c.name)}</option>`).join('')}</optgroup>`).join('')
+    + '<option value="__new">＋ 不在清單（新客戶，手動填）</option>';
+}
+function qeCustomer(cid) { return QE_M && QE_M.customers.find(c => c.customer_id === cid); }
+function qeApplyCustomer(cid, keepType) {
+  const hint = $q('qe-cushint');
+  if (cid === '__new' || !cid) {
+    hint.innerHTML = cid ? '請在下面「客戶資料」填客戶名稱（新客戶記得之後到「客戶與價目」建檔）' : '';
+    $q('qe-cusdetail').open = !!cid; qeSync(); return;
+  }
+  const c = qeCustomer(cid); if (!c) return;
+  if (!keepType) {
+    const k = QE_TYPE_OF_TAG[c.tags] || 'bottle';
+    if (QE_KIND !== 'custom' && QE_KIND !== k) qeSetKind(k, true);
+  }
+  if (QE_KIND === 'custom') {
+    const set = (id, v) => { const e = $q(id); if (e) e.value = v == null ? '' : String(v); };
+    set('c-cli', c.name); set('c-con', c.contact); set('c-tax', c.tax_id); set('c-inv', c.invoice_title); set('c-ph', c.phone); set('c-ad', c.address);
+    if (c.ship_contact || c.ship_phone || c.ship_address) { $q('c-shipsame').checked = false; toggleShipSame('c'); set('c-shipcon', c.ship_contact); set('c-shipph', c.ship_phone); set('c-shipad', c.ship_address); }
+    if (c.quote_tax_mode === 'exc' || c.quote_tax_mode === 'inc') { $q('c-taxmode').value = c.quote_tax_mode; }
+    const comp = c.company_id; if (comp && $q('qfc-company')) { $q('qfc-company').value = comp; try { onSelectCompanyCustom(); } catch (e) {} }
+    calcCustom();
+  } else {
+    // 公司報價檔（價目、含稅預設、預設付款條件）：直接用客戶對應的公司，不靠統編猜（海越三個品牌共用統編）
+    const cs = $q('qf-company');
+    if (cs) { const want = c.company_id || ''; if (String(cs.value || '') !== want) { cs.value = want; onSelectCompany(true); } }
+    const set = (id, v) => { const e = $q(id); if (e) e.value = v == null ? '' : String(v); };
+    set('f-cli', c.name); set('f-con', c.contact); set('f-tax', c.tax_id); set('f-inv', c.invoice_title); set('f-ph', c.phone); set('f-ad', c.address);
+    const same = $q('f-shipsame');
+    if (c.ship_contact || c.ship_phone || c.ship_address) { if (same) { same.checked = false; toggleShipSame('f'); } set('f-shipcon', c.ship_contact); set('f-shipph', c.ship_phone); set('f-shipad', c.ship_address); }
+    else if (same && !same.checked) { same.checked = true; toggleShipSame('f'); }
+    if (!c.company_id && (c.quote_tax_mode === 'exc' || c.quote_tax_mode === 'inc')) setTaxMode(c.quote_tax_mode);
+    { const s = $q('f-cuspick'); if (s) s.value = cid; }
+    if (typeof cusApplyPayHabit === 'function') cusApplyPayHabit(c.pay_habit);
+    if (typeof qfApplyLastPay === 'function') qfApplyLastPay(c.name);
+    if (typeof psSyncLegacyBox === 'function') psSyncLegacyBox();
+    upNo(); calc();
+  }
+  FORM_DIRTY = true;
+  const bits = [];
+  bits.push(c.tags || '未分類');
+  bits.push(c.quote_tax_mode === 'exc' ? '未稅' : '含稅');
+  if (c.pay_habit) bits.push('付款習慣：' + escHtml(c.pay_habit));
+  hint.innerHTML = '已帶入聯絡資料・' + bits.join('・') + (c.note ? `<div class="qe-note">客戶備註：${escHtml(c.note)}</div>` : '');
+  qeLotHint(c);
+  qeSync();
+}
+// Lot：不自動填（批號填錯印出去很麻煩），給建議值一鍵帶入
+let QE_ORDERS = null;
+async function qeLotHint(c) {
+  const box = $q('qe-lothint'); if (!box) return; box.innerHTML = '';
+  try {
+    if (!QE_ORDERS) { const d = await fxPost({ action: 'getOrders' }); QE_ORDERS = (d && d.orders) || []; }
+    const norm = s => String(s || '').toLowerCase().replace(/^(oem-|全客製-|換前標-|經銷商－)/, '').replace(/[\s　]/g, '');
+    const grp = QE_M.customers.filter(x => x.customer_id === c.customer_id || (c.invoice_title && x.invoice_title === c.invoice_title && x.customer_id !== c.customer_id && false));
+    const names = new Set([norm(c.name)]);
+    QE_M.aliases.filter(a => a.customer_id === c.customer_id).forEach(a => names.add(norm(a.alias)));
+    let best = -1, width = 0, last = '';
+    QE_ORDERS.forEach(o => { if (!names.has(norm(o.client))) return; const m = String(o.lot || '').trim().match(/^(\d+)/); if (m && Number(m[1]) > best) { best = Number(m[1]); width = m[1].length; last = o.lot; } });
+    if (best < 0) return;
+    const nx = String(best + 1).padStart(width, '0');
+    box.innerHTML = `上一批 Lot ${escHtml(last)}　<button type="button" class="qe-link" onclick="qeUseLot('${nx}')">帶入 Lot ${nx}</button>`;
+  } catch (e) {}
+}
+function qeUseLot(n) { const e = $q(QE_KIND === 'custom' ? 'c-tag' : 'f-tag-lot'); if (e) { e.value = 'Lot ' + n; FORM_DIRTY = true; qeLiveSoon(); } }
+
+/* 品項按鈕：該客戶的價目直接列出來，點一下帶入 */
+function qeChips() {
+  const box = $q('qe-chips'); if (!box) return;
+  if (QE_KIND === 'bottle' || QE_KIND === 'banquet') {
+    const cid = $q('qf-company') ? $q('qf-company').value : '';
+    const ps = cid && typeof productsOf === 'function' ? productsOf(cid) : [];
+    box.innerHTML = ps.length ? '<div class="qe-chiph">點品項帶入（價目來自「客戶與價目」）</div>' + ps.map(p => {
+      const extra = [p.label_fee !== '' && p.label_fee != null && Number(p.label_fee) ? '前標 ' + p.label_fee : '', p.logo_fee !== '' && p.logo_fee != null && Number(p.logo_fee) ? '印刷 +' + p.logo_fee : ''].filter(Boolean).join('・');
+      return `<button type="button" class="qe-chip" data-pid="${escAttr(p.product_id)}"><b>${escHtml(p.name)}</b> <span>${escHtml(String(p.spec || ''))}ml・$${escHtml(String(p.unit_price))}${extra ? '・' + escHtml(extra) : ''}</span></button>`;
+    }).join('') : (cid ? '' : '<div class="qe-chiph">先在上面選客戶，就會列出他的價目</div>');
+  } else if (QE_KIND === 'ownbrand') {
+    const ps = (typeof OWNBRAND_PRODUCTS !== 'undefined' && OWNBRAND_PRODUCTS) || [];
+    box.innerHTML = ps.length ? '<div class="qe-chiph">點公版酒帶入（折數依量價級距自動算）</div>' + ps.map(p =>
+      `<button type="button" class="qe-chip" data-sku="${escAttr(p.sku_id)}"><b>${escHtml(p.name)}</b> <span>${escHtml(p.volume)}・$${escHtml(String(p.list_price))}</span></button>`).join('') : '';
+  } else box.innerHTML = '';
+}
+function qeChipClick(e) {
+  const b = e.target.closest('.qe-chip'); if (!b) return;
+  if (b.dataset.pid) { quickAddProduct(b.dataset.pid); }
+  else if (b.dataset.sku) { const s = $q('ob-product'); if (s) { s.value = b.dataset.sku; quickAddOwnbrand(); } }
+  // 空白的第一列（新單預設那一列）帶入後清掉
+  qeDropEmptyRows();
+  toast('已帶入 ' + (b.querySelector('b') || {}).textContent + '，請填瓶數', 'ok');
+  setTimeout(() => { const rows = [...document.querySelectorAll('#itbody-bot > div')]; const r = rows[rows.length - 1]; const q = r && r.querySelector('[data-f="qty"]'); if (q) q.focus(); }, 60);
+}
+function qeDropEmptyRows() {
+  if (typeof botItems === 'undefined' || botItems.length < 2) return;
+  botItems.slice().forEach(id => {
+    const r = $q('r-' + id); if (!r) return;
+    const filled = [...r.querySelectorAll('[data-f]')].some(i => i.type !== 'checkbox' && String(i.value || '').trim() && !(i.dataset.f === 'lot' && String(i.value).trim() === 'Lot'));
+    if (!filled && botItems.length > 1) delBotRow(id);
+  });
+}
+
+/* ---------- 底部總計列＋即時預覽 ---------- */
+function qeBar() {
+  const custom = QE_KIND === 'custom';
+  const tot = custom ? ($q('c-t-tot') || {}).textContent : ($q('t-tot') || {}).textContent;
+  $q('qe-tot').textContent = tot || '$0';
+  let sub = '';
+  if (!custom) {
+    let n = 0, b = 0;
+    (typeof botItems !== 'undefined' ? botItems : []).forEach(id => { const r = $q('r-' + id); if (!r || r.offsetParent === null) return; const nm = gs(r, 'name'); if (nm) { n++; b += gv(r, 'qty'); } });
+    if (n) sub = n + ' 款・' + b + ' 瓶';
+    if (payTab === 0 && $q('dep-amt')) sub += (sub ? '・' : '') + '訂金 ' + $q('dep-amt').textContent;
+  } else if ($q('cx-dep-amt') && (typeof cxPayMode !== 'function' || cxPayMode() === 'ratio')) sub = '訂金 ' + $q('cx-dep-amt').textContent;
+  $q('qe-totsub').textContent = sub + (($q(custom ? 'c-taxmode' : 'tp-exc') && (custom ? $q('c-taxmode').value === 'exc' : taxMode === 'exc')) ? '（未稅價＋稅）' : '');
+  const saved = custom ? !!(typeof CX_EDITING !== 'undefined' && CX_EDITING) : !!editingQuoteNo;
+  $q('qe-toorder').style.display = (saved && !FORM_DIRTY && QE_ROLE === 'admin') ? '' : 'none';
+}
+let QE_LIVE_T = 0;
+function qeLiveSoon() { clearTimeout(QE_LIVE_T); QE_LIVE_T = setTimeout(qeLive, 350); qeBar(); }
+function qeLive() {
+  const box = $q('qe-livedoc'); if (!box || box.offsetParent === null) return;
+  try { box.innerHTML = QE_KIND === 'custom' ? buildCustomPagesHtml('margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15);') : buildStdPagesHtml('margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15);'); }
+  catch (e) { box.innerHTML = '<div style="padding:20px;color:#999">預覽產生中…</div>'; }
+  qeFitLive();
+}
+function qeFitLive() {
+  const wrap = $q('qe-live'), doc = $q('qe-livedoc'); if (!wrap || !doc) return;
+  const page = doc.querySelector('.cpage') || doc.firstElementChild; if (!page) return;
+  const w = page.offsetWidth || 794; const s = Math.min(1, (wrap.clientWidth - 24) / w);
+  doc.style.transform = 'scale(' + s + ')'; doc.style.width = w + 'px'; doc.style.height = (doc.scrollHeight) + 'px';
+  $q('qe-livesz').style.height = (doc.scrollHeight * s + 20) + 'px';
+}
+function qePreview() { if (QE_KIND === 'custom') openCustomPreview(); else openPreview(); }
+function qeSave() {
+  if (QE_KIND === 'custom') return saveCustomToBackend().then(qeAfterSave);
+  if (!qeCheckDefaults()) return;
+  return saveQuote().then(qeAfterSave);
+}
+function qeAfterSave() { qeSync(); try { parent.postMessage({ qe: 'saved' }, location.origin); } catch (e) {} }
+function qePdf() { if (QE_KIND === 'custom') exportCustomPDF(); else exportPDF(); }
+function qeWord() { if (QE_KIND === 'custom') exportCustomWord(); else exportWordStd(); }
+function qeToOrder() {
+  const no = QE_KIND === 'custom' ? CX_EDITING : editingQuoteNo; if (!no) return;
+  try { parent.postMessage({ qe: 'toOrder', no }, location.origin); } catch (e) {}
+}
+function qeClose() {
+  if (typeof isFormDirty === 'function' && (FORM_DIRTY || isFormDirty()) && !confirm('還有沒儲存的內容，確定要關閉？')) return;
+  try { if (parent !== window) { parent.postMessage({ qe: 'close' }, location.origin); return; } } catch (e) {}
+  location.href = '../';
+}
+
+/* ---------- ④ 存檔前：跟價目的前標扣除／瓶身印刷不同就確認（避免漏扣、扣錯報給客戶） ---------- */
+function qeCheckDefaults() {
+  if (!(qType === 'bottle') || !COMPANY_DATA) return true;
+  const diffs = [];
+  botItems.forEach(id => {
+    const r = $q('r-' + id); if (!r || !r.dataset.pid) return;
+    const p = (COMPANY_DATA.products || []).find(x => String(x.product_id) === String(r.dataset.pid)); if (!p) return;
+    const want = (v) => (v === '' || v == null) ? 0 : Number(v);
+    const ded = colDed ? gv(r, 'ded') : 0, logo = colLogo ? gv(r, 'logo') : 0;
+    if (want(p.label_fee) !== ded) diffs.push(`${gs(r, 'name')}：前標扣除 ${ded}（價目 ${want(p.label_fee)}）`);
+    if (want(p.logo_fee) !== logo) diffs.push(`${gs(r, 'name')}：瓶身印刷 ${logo}（價目 ${want(p.logo_fee)}）`);
+  });
+  if (!diffs.length) return true;
+  return confirm('這張跟「客戶與價目」設定的不一樣：\n\n' + diffs.slice(0, 8).join('\n') + (diffs.length > 8 ? '\n…共 ' + diffs.length + ' 項' : '') + '\n\n這次是特例就按「確定」存檔；要改的話按「取消」回去修改。\n（要改長期設定，請到「客戶與價目」改該品項）');
+}
+
+/* ---------- 開機 ---------- */
+let QE_ROLE = '';
+async function qeBoot() {
+  AUTH_TOKEN = FX_MODE && FX_MODE.token;
+  if (!AUTH_TOKEN) { qeSessionExpired(); return; }
+  QE_ROLE = FX_MODE.role;
+  if (!(QE_ROLE === 'admin' || QE_ROLE === 'PM')) { document.body.innerHTML = '<div style="padding:40px;font-size:16px">報價單只有管理者與 PM 可以開。</div>'; return; }
+  setUser(QE_ROLE === 'admin' ? 'owner' : 'general', FX_MODE.user);
+  $q('qe-env').textContent = FX_MODE.env === 'sbx' ? '沙盒' : '';
+  $q('qe-env').style.display = FX_MODE.env === 'sbx' ? '' : 'none';
+  qeLayout(); qeTypeButtons();
+  // 表單有任何變動：更新底部總計與預覽
+  ['qe-std', 'qe-custom'].forEach(id => { const e = $q(id); e.addEventListener('input', qeLiveSoon); e.addEventListener('change', qeLiveSoon); e.addEventListener('click', () => setTimeout(qeLiveSoon, 0)); });
+  $q('qe-chips').addEventListener('click', qeChipClick);
+  $q('qe-cus').addEventListener('change', e => qeApplyCustomer(e.target.value));
+  window.addEventListener('resize', qeFitLive);
+  window.addEventListener('beforeunload', e => { if (FORM_DIRTY) { e.preventDefault(); e.returnValue = ''; } });
+  try {
+    await qeMasters();
+    await loadCompanyData(true);
+    if (typeof cusEnsureMaster === 'function') await cusEnsureMaster();
+    if (typeof loadOwnbrandData === 'function') loadOwnbrandData().then(() => { if (QE_KIND === 'ownbrand') { loadOwnbrandProducts().catch(() => {}); qeChips(); } }).catch(() => {});
+  } catch (e) { toast(e.message || '讀取廠務主檔失敗', 'err'); }
+  qeFillCustomers();
+  // 網址帶單號：?no=單號（&kind=custom）（&copy=1）
+  const P = new URLSearchParams(location.search), no = P.get('no'), copy = P.get('copy') === '1';
+  if (no) {
+    if (P.get('kind') === 'custom') { qeSetKind('custom', true); await loadCustomQuoteByNo(no, copy, { noNav: true }); }
+    else {
+      const d = await readCall({ action: 'getQuoteById', token: AUTH_TOKEN, quoteNo: no });
+      if (!d || !d.ok) { toast((d && d.error) || '讀不到 ' + no, 'err'); }
+      else {
+        loadQuoteIntoForm(d.quote);
+        const t = qType === 'ownlabel' || qType === 'consign' ? 'ownbrand' : qType;
+        qeSetKind(t === 'ownbrand' ? 'ownbrand' : t, true);
+        if (copy) await detachAsNewQuote_();
+      }
+    }
+    qeSelectCustomerByName(QE_KIND === 'custom' ? $q('c-cli').value : $q('f-cli').value);
+    FORM_DIRTY = copy;
+  } else qeSetKind('bottle', true);
+  if (FX_MODE.user && $q('f-hdl') && !no) $q('f-hdl').value = FX_MODE.user;
+  qeSync(); qeLive();
+  $q('qe-loading').style.display = 'none';
+}
+// 舊單：照客戶名稱（含舊寫法）把上面的客戶下拉選好（只選，不重新帶資料）
+function qeSelectCustomerByName(name) {
+  if (!QE_M || !name) return;
+  const k = s => String(s || '').toLowerCase().replace(/[\s　]/g, '');
+  const c = QE_M.customers.find(x => k(x.name) === k(name)) || (QE_M.aliases.find(a => k(a.alias) === k(name)) && qeCustomer(QE_M.aliases.find(a => k(a.alias) === k(name)).customer_id));
+  if (c) { $q('qe-cus').value = c.customer_id; $q('qe-cushint').textContent = (c.tags || '') + (c.note ? '・客戶備註：' + c.note : ''); }
+}
+document.addEventListener('DOMContentLoaded', () => { qeBoot().catch(e => { toast(e.message || '開啟失敗', 'err'); $q('qe-loading').style.display = 'none'; }); });
