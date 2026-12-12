@@ -107,7 +107,10 @@ body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;
   .ord-tools #ordMonPrev:disabled,.ord-tools #ordMonNext:disabled,.ord-tools #ordMonthPick:disabled{display:none;}
   .ord-hint{display:none;}
   .stg-g table th,.stg-g table td{padding:6px 5px;font-size:12px;}
+  .stg-g .stg-d{display:none;}
+  .stg-g .stg-sub{display:block !important;}
 }
+.stg-sub{display:none;font-size:11px;color:var(--ink3);font-weight:400;}
 .stg-g{border:1px solid var(--border);border-radius:8px;margin-top:6px;background:var(--card);}
 .stg-g>summary{cursor:pointer;padding:9px 10px;font-size:13px;display:flex;justify-content:space-between;gap:8px;align-items:center;list-style:none;}
 .stg-g>summary::-webkit-details-marker{display:none;}
@@ -4669,12 +4672,11 @@ const NAV_ITEMS = [
   { grp: '庫存' },
   { tab: 'stock', icon: '🗄️', label: '成品庫存・客戶寄倉' },
   { tab: 'inventory', icon: '🧪', label: '原料／資材庫' },
-  { grp: '訂單' },
-  { tab: 'event', icon: '🎪', label: '外勤活動' },
   { grp: '銷售' },
   { tab: 'quote', icon: '🧾', label: '報價單' },
   { tab: 'master', icon: '🗂️', label: '客戶與價目' },
   { tab: 'contract', icon: '📜', label: '合約' },
+  { tab: 'event', icon: '🎪', label: '外勤活動' },   // v4.57（Molly 12/12）：【訂單】群組拿掉，外勤活動併到【銷售】最後
   { grp: '寄售' },
   { tab: 'consign', icon: '🤝', label: '經銷商寄售' },
   { grp: '財務' },
@@ -4965,8 +4967,8 @@ function stgRender() {
   // v4.57（Molly 12/12）：依客戶折疊——每位客戶一列（幾項、剩幾瓶），點開才看酒款；只選一位客戶或只有一位時自動展開
   const rowOf = b => {
     const i = _stg.balances.indexOf(b);
-    return `<tr><td>${rcEsc(b.product)}</td><td>${rcEsc(b.volume)}</td><td>${rcEsc(b.lot || '—')}</td>
-      <td class="tr">${b.in}</td><td class="tr">${b.out}</td><td class="tr"><b style="color:${b.balance > 0 ? 'var(--gold-dk)' : 'var(--ink3)'};">${b.balance}</b></td>
+    return `<tr><td>${rcEsc(b.product)}<div class="stg-sub">${rcEsc(b.volume)}・${rcEsc(b.lot || '—')}・入 ${b.in}／領 ${b.out}</div></td><td class="stg-d">${rcEsc(b.volume)}</td><td class="stg-d">${rcEsc(b.lot || '—')}</td>
+      <td class="tr stg-d">${b.in}</td><td class="tr stg-d">${b.out}</td><td class="tr"><b style="color:${b.balance > 0 ? 'var(--gold-dk)' : 'var(--ink3)'};">${b.balance}</b></td>
       <td class="tr">${b.balance > 0 ? `<input class="inp stg-q" type="number" min="0" max="${b.balance}" step="1" data-i="${i}" placeholder="0" style="margin:0;width:64px;padding:3px 5px;font-size:12px;">` : ''}</td></tr>`;
   };
   const gm = {}, gk = [];
@@ -4977,7 +4979,7 @@ function stgRender() {
     const open = !!_stgCus || gk.length === 1 || _stgOpen.has(k);
     return `<details class="stg-g" data-k="${rcEsc(k)}"${open ? ' open' : ''} ontoggle="if(this.open)_stgOpen.add(this.dataset.k);else _stgOpen.delete(this.dataset.k);">
       <summary><span class="n">${rcEsc(g.name)}</span><span style="font-size:12px;color:var(--ink3);white-space:nowrap;">${g.rows.length} 項・剩 <b style="color:var(--gold-dk);">${left}</b> 瓶</span></summary>
-      <div class="tbl-wrap"><table><thead><tr><th>酒款</th><th>容量</th><th>Lot</th><th class="tr">入倉</th><th class="tr">已領</th><th class="tr">剩餘</th><th class="tr">本次提領</th></tr></thead><tbody>${g.rows.map(rowOf).join('')}</tbody></table></div>
+      <div class="tbl-wrap"><table><thead><tr><th>酒款</th><th class="stg-d">容量</th><th class="stg-d">Lot</th><th class="tr stg-d">入倉</th><th class="tr stg-d">已領</th><th class="tr">剩餘</th><th class="tr">本次提領</th></tr></thead><tbody>${g.rows.map(rowOf).join('')}</tbody></table></div>
     </details>`;
   }).join('');
   area.innerHTML = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
