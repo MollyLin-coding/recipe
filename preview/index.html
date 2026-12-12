@@ -697,7 +697,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.68b-preview';
+const APP_VERSION='v4.68c-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -6385,7 +6385,7 @@ function ctgOemData(p) {
     第四條標題: c4t, 第四條第1款: c4a, 第四條第2款: c4b, 第四條第3款: c4c, 第五條第3款: c5, GS1條款: gs1, 代工單價稅別條款: c7,
     保密違約金: p.secrecyPenalty ? ctgCnAmount(p.secrecyPenalty) + '（' + ctgNtd(p.secrecyPenalty) + '）' : '＿＿＿＿＿＿＿元',
     附件三備註1: note1, 單價標題: taxInc ? '單價（含稅）' : '單價（未稅）', 品項: lines, 合計未稅: ctgNum(untaxed), 營業稅: ctgNum(tax), 運費: '乙方負擔', 總計: ctgNum(total),
-    附件二: annex2, _total: total
+    附件二: annex2, 合約編號: p.contractNo || '', _total: total
   };
 }
 
@@ -6400,7 +6400,7 @@ function ctgConsignData(p) {
     const lp = Math.round(Number(x.listPrice) || 0);
     priceRows.push({ 酒款: x.name, 規格: (x.volume || '') + 'ml', 建議零售價: ctgNum(lp), 寄售結算價: ctgNum(lp * discount), 酒精度: (Number(x.abv) || 0) + '%' });
   });
-  return { text: { 乙方名稱: p.clientName, 乙方代表人: p.clientRep || '', 乙方統編: p.clientTaxId || '', 乙方地址: p.clientAddr || '', 乙方電話: p.clientPhone || '', 簽約日期: ctgRoc(p.signDate), 價目表日期: ctgYm(p.signDate), 結算折數: ctgDiscountCn(discount) }, priceRows };
+  return { text: { 乙方名稱: p.clientName, 乙方代表人: p.clientRep || '', 乙方統編: p.clientTaxId || '', 乙方地址: p.clientAddr || '', 乙方電話: p.clientPhone || '', 簽約日期: ctgRoc(p.signDate), 價目表日期: ctgYm(p.signDate), 結算折數: ctgDiscountCn(discount), 合約編號: p.contractNo || '' }, priceRows };
 }
 
 const ctgXmlEsc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -6617,7 +6617,7 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
   const fillCust = () => {
     const c = M && M.customers.find(x => x.customer_id === val('cg_cust')); if (!c) return;
     const set = (id, s) => { if (s != null && s !== '') q(id).value = s; };
-    set('cg_name', c.invoice_title || c.name); set('cg_tax', c.tax_id); set('cg_addr', c.address); set('cg_phone', c.phone); set('cg_contact', c.contact); set('cg_email', c.email); set('cg_inv', c.invoice_title);
+    set('cg_name', c.invoice_title || c.name); set('cg_rep', c.rep); set('cg_tax', c.tax_id); set('cg_addr', c.address); set('cg_phone', c.phone); set('cg_contact', c.contact); set('cg_email', c.email); set('cg_inv', c.invoice_title);
     const cs = (M.consignSettings || []).find(x => x.customer_id === c.customer_id); if (cs && cs.discount) q('cg_disc').value = cs.discount > 1 ? cs.discount / 100 : cs.discount;
     const qo = QS.filter(x => { const n = String(x.clientName || ''); return !!n && (n.includes(c.name) || String(c.name).includes(n) || (!!c.invoice_title && n.includes(c.invoice_title))); });
     q('cg_quote').innerHTML = '<option value="">— 不帶報價單 —</option>' + (qo.length ? '<optgroup label="這個客戶的報價單">' + qo.map(x => '<option value="' + e(x.quoteNo) + '">' + e(x.quoteNo) + '｜' + e(x.clientName) + '</option>').join('') + '</optgroup>' : '') + '<optgroup label="全部報價單">' + QS.map(x => '<option value="' + e(x.quoteNo) + '">' + e(x.quoteNo) + '｜' + e(x.clientName) + '</option>').join('') + '</optgroup>';
@@ -6676,13 +6676,15 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
     const tr = await api({ action: 'ctTplGet', type: p.type });
     if (!tr || !tr.ok) { toast((tr && tr.error) || '讀範本失敗'); return; }
     await ctLoadLibs();
-    let out;
-    try { out = ctgRender(window.PizZip, window.docxtemplater, ctB64ToBytes(tr.template.data), p.type, p); }
-    catch (err) { const d = err && err.properties && err.properties.errors ? err.properties.errors.map(x => x.properties && x.properties.explanation).join('；') : ''; toast('套範本失敗：' + (d || (err && err.message) || err)); return; }
+    const tplBytes = ctB64ToBytes(tr.template.data);
+    const render = no2 => { try { return ctgRender(window.PizZip, window.docxtemplater, tplBytes, p.type, Object.assign({}, p, { contractNo: no2 })); }
+      catch (err) { const d = err && err.properties && err.properties.errors ? err.properties.errors.map(x => x.properties && x.properties.explanation).join('；') : ''; toast('套範本失敗：' + (d || (err && err.message) || err)); return null; } };
+    if (!render(no || 'CT-檢查')) return;   // 先試套一次，範本有問題就不存紀錄
     const cs = old ? Object.assign({}, old) : { status: 'draft', created_by: (curUser && curUser.username) || '' };
     Object.assign(cs, { type: p.type, client: p.clientName, customer_id: val('cg_cust') || (old && old.customer_id) || '', quote_no: p.quoteNo || (old && old.quote_no) || '', sign_date: p.signDate, term_start: p.termStart, term_end: p.termEnd, params_json: JSON.stringify(p), note: p.note || '' });
     const sr = await api({ action: 'ctSave', contract: JSON.stringify(cs), operator: (curUser && curUser.username) || '' });
     if (!sr || !sr.ok) { toast('存合約紀錄失敗：' + ((sr && sr.error) || '')); return; }
+    const out = render(sr.contract_no); if (!out) return;
     const fname = ctSafeName(p.clientName + '_' + sr.contract_no + '_' + (p.type === 'oem' ? '代工合約' : '寄售合約') + '_凱文南坡萬實業社') + '.docx';
     const fr = await api({ action: 'ctFileAdd', contract_no: sr.contract_no, kind: 'generated', filename: fname, mime: CT_DOCX_MIME, data: ctBytesToB64(out.bytes) });
     if (!fr || !fr.ok) toast('Word 已產生，但存檔失敗：' + ((fr && fr.error) || '') + '（先下載保留）');
@@ -6741,7 +6743,7 @@ function msEditCust(id) {
   const m = makeModal('<div class="modal-title">' + (id ? '✏️ ' + _mE(c.name) + ' <span style="font-size:12px;color:var(--ink3);">' + _mE(id) + '</span>' : '＋ 新增客戶') + '</div>'
     + '<div class="form-row">' + _mF('msc_name', '名稱（品牌名）', c.name) + '<div class="fg" style="flex:0 0 120px"><label>類型</label><select id="msc_type">' + typeOpts + '</select></div></div>'
     + '<div class="form-row">' + _mF('msc_type_note', '類型備註', c.type_note) + _mF('msc_qs', '報價系統公司代碼', c.qs_company_id) + '</div>'
-    + '<div class="form-row">' + _mF('msc_inv', '發票抬頭', c.invoice_title) + _mF('msc_tax', '統編', c.tax_id) + '</div>'
+    + '<div class="form-row">' + _mF('msc_inv', '發票抬頭', c.invoice_title) + _mF('msc_tax', '統編', c.tax_id) + _mF('msc_rep', '代表人（合約用）', c.rep) + '</div>'
     + '<div class="form-row">' + _mF('msc_contact', '聯絡人', c.contact) + _mF('msc_phone', '電話', c.phone) + _mF('msc_email', 'Email', c.email) + '</div>'
     + '<div class="form-row">' + _mF('msc_addr', '地址', c.address) + '</div>'
     + '<div class="form-row">' + _mF('msc_sc', '收件人', c.ship_contact) + _mF('msc_sp', '收件電話', c.ship_phone) + '</div>'
@@ -6761,7 +6763,7 @@ async function msSaveCust(id, cs, m) {
   const g = function (k) { return (document.getElementById(k).value || '').trim(); };
   const data = { name: g('msc_name'), customer_type: document.getElementById('msc_type').value, type_note: g('msc_type_note'), qs_company_id: g('msc_qs'),
     invoice_title: g('msc_inv'), tax_id: g('msc_tax'), contact: g('msc_contact'), phone: g('msc_phone'), email: g('msc_email'), address: g('msc_addr'),
-    ship_contact: g('msc_sc'), ship_phone: g('msc_sp'), ship_address: g('msc_sa'), pay_habit: g('msc_pay'), note: g('msc_note'),
+    ship_contact: g('msc_sc'), ship_phone: g('msc_sp'), ship_address: g('msc_sa'), pay_habit: g('msc_pay'), rep: g('msc_rep'), note: g('msc_note'),
     legacy_price: document.getElementById('msc_legacy').checked, active: document.getElementById('msc_active').checked };
   if (!data.name) { toast('名稱必填'); return; }
   const r = await api({ action: 'masterSave', kind: 'customer', id: id || '', data: JSON.stringify(data) });
