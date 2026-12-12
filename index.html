@@ -641,6 +641,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab admin-only" data-tab="perf" onclick="switchTab('perf')"><span class="ni">📈</span><span>業績模型</span></div><!-- v3.39 admin-only -->
     <div class="nav-tab admin-only" data-tab="expense" onclick="switchTab('expense')"><span class="ni">💸</span><span>廠務支出</span></div><!-- v3.40 admin-only -->
     <div class="nav-tab admin-only" data-tab="apply" onclick="switchTab('apply')">   <span class="ni">✏️</span><span>審核</span></div>
+    <div class="nav-tab admin-only" data-tab="customers" onclick="switchTab('customers')"> <span class="ni">👥</span><span>客戶往來</span></div><!-- v4.64 原報價系統「客戶」頁 admin-only -->
     <div class="nav-tab admin-only" data-tab="master" onclick="switchTab('master')"> <span class="ni">🗂️</span><span>客戶與價目</span></div><!-- v4.30 階段 1b admin-only -->
     <div class="nav-tab admin-only" data-tab="contract" onclick="switchTab('contract')"> <span class="ni">📜</span><span>合約</span></div><!-- v4.41 階段 3 第 5 步 admin-only -->
     <div class="nav-tab admin-only" data-tab="users" onclick="switchTab('users')">   <span class="ni">👥</span><span>帳號管理</span></div><!-- v4.03 admin-only -->
@@ -679,7 +680,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.63';
+const APP_VERSION='v4.64';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1018,8 +1019,8 @@ async function _bootApp(username, role) {
     const _poTab = document.querySelector('#navbar .nav-tab[data-tab="po"]'); if (_poTab) _poTab.style.display = PO_ROLES.includes(role) ? '' : 'none';   // v4.04 叫料／記帳
     const _evTab = document.querySelector('#navbar .nav-tab[data-tab="event"]'); if (_evTab) _evTab.style.display = '';   // v4.17 外勤活動開放全員（倉管／財務走 ROLE_TABS；FB觀看不含）
     const _hrTab = document.querySelector('#navbar .nav-tab[data-tab="hr"]'); if (_hrTab) _hrTab.style.display = _hrIsAdmin() ? '' : 'none';   // v4.23 人事頁只認帳號
-    const _tabsOK = ['today','me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense','quote','master','contract','users','hr'];   // v4.50 +today；v4.52 +quote/master/contract/users/hr（F5 不再掉回訂單；switchTab 本身有角色擋）   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
-    switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'master', 'contract', 'users'].includes(_rt) || role === 'admin') && (_rt !== 'rd' || canRd()) && (_rt !== 'quote' || canQuote()) && (_rt !== 'hr' || _hrIsAdmin())) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
+    const _tabsOK = ['today','me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense','quote','master','customers','contract','users','hr'];   // v4.50 +today；v4.52 +quote/master/contract/users/hr（F5 不再掉回訂單；switchTab 本身有角色擋）   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
+    switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'master', 'customers', 'contract', 'users'].includes(_rt) || role === 'admin') && (_rt !== 'rd' || canRd()) && (_rt !== 'quote' || canQuote()) && (_rt !== 'hr' || _hrIsAdmin())) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
   }
   // v4.50 階段 4a：新版導覽；admin／PM 沒有 F5 還原頁時預設進「今日待辦」（倉管／FB觀看預設頁照舊）
   navApplyMode(); renderNav();
@@ -1192,6 +1193,7 @@ function switchTab(tab) {
   // v3.65 研發試算僅 admin（Kevin／Molly）：非 admin 從任何入口（按鈕／F5 還原／殘留狀態）都擋下，留在原分頁
   if (tab === 'users' && !(curUser && curUser.role === 'admin')) { toast('🔒 帳號管理僅 admin 可用'); return; }   // v4.03
   if (tab === 'master' && !(curUser && curUser.role === 'admin')) { toast('🔒 客戶與價目僅 admin 可用'); return; }   // v4.30
+  if (tab === 'customers' && !(curUser && curUser.role === 'admin')) { toast('🔒 客戶往來僅 admin 可用'); return; }   // v4.64
   if (tab === 'contract' && !(curUser && curUser.role === 'admin')) { toast('🔒 合約僅 admin 可用'); return; }   // v4.41
   if (tab === 'quote' && !canQuote()) { toast('🔒 報價單僅 admin／PM 可用'); return; }   // v4.35
   if (tab === 'pricesheet' && !canQuote()) { toast('🔒 通路報價單僅 admin／PM 可用'); return; }   // v4.61
@@ -1207,7 +1209,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, verify:renderVerifyPage, csledger:renderCsLedgerPage, contract:renderContractPage, today:renderTodayPage })[tab]?.(mc);   // v4.50 +today
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, customers:renderCustomersPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, verify:renderVerifyPage, csledger:renderCsLedgerPage, contract:renderContractPage, today:renderTodayPage })[tab]?.(mc);   // v4.50 +today
   if (tab === 'me' && typeof navModeCard === 'function') navModeCard(mc);   // v4.50 新舊版導覽切換
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
@@ -4699,6 +4701,7 @@ const NAV_ITEMS = [
   { tab: 'quote', icon: '🧾', label: '報價單' },
   { tab: 'verify', icon: '✅', label: '驗收單' },   // v4.62 階段 5 D：驗收單留底、客戶回報、合併出貨單
   { tab: 'pricesheet', icon: '📑', label: '通路報價單' },   // v4.61 階段 5 C（Molly 12/12）：通路報價單、方案說明搬進廠務
+  { tab: 'customers', icon: '👥', label: '客戶往來' },   // v4.64（Molly 12/12「比照報價系統」）：原報價系統「客戶」頁（往來統計、成交、未收尾款、客訴）
   { tab: 'master', icon: '🗂️', label: '客戶與價目' },
   { tab: 'contract', icon: '📜', label: '合約' },
   { tab: 'event', icon: '🎪', label: '外勤活動' },   // v4.57（Molly 12/12）：【訂單】群組拿掉，外勤活動併到【銷售】最後
@@ -5370,8 +5373,9 @@ document.getElementById('loginPass').addEventListener('keydown', e => { if(e.key
 // v4.35-preview 階段 3 第 1 步（Molly 12/10：報價做進廠務，報價系統只留查舊單）：報價單分頁（admin＋PM）
 //   這版先做「列表＋查看」；開單／改單／轉訂單／PDF 下一版。後端 quoteList／quoteGet（factory-api v43）。
 // ════════════════════════════════════════════════
-const QT_TYPE_LABEL = { bottle: '瓶裝', ownbrand: '公版自有品牌', ownlabel: '換前標', banquet: '活動', consign: '寄售' };
-let _qt = null, _qtKw = '';
+// 類型名稱照報價系統報價紀錄（recTypeBadge）
+const QT_TYPE_LABEL = { bottle: '瓶裝酒代工', banquet: '宴會酒水', ownbrand: '公版酒買斷', ownlabel: '公版酒客製標', consign: '寄售月結', custom: '自訂報價單' };
+let _qt = null, _qtKw = '', _qtType = '';
 function canQuote() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM')); }
 function _qN(v) { const n = Number(v); return (v === '' || v == null || isNaN(n)) ? _uEsc(v == null ? '' : v) : n.toLocaleString('en-US'); }
 // v4.61 階段 5 C（Molly 12/12：報價系統完全停用）：通路報價單／方案說明＝廠務自己的頁面（quote/pricesheet.html），價格讀「客戶與價目」
@@ -5388,6 +5392,12 @@ function renderCsLedgerPage(mc) {
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
   mc.innerHTML = '<iframe id="csFrame" src="quote/?view=consign&env=' + env + '&v=' + encodeURIComponent(APP_VERSION) + '" style="border:0;width:100%;height:calc(100vh - 90px);min-height:600px;display:block;border-radius:12px;background:#fff;"></iframe>';
 }
+// v4.64（Molly 12/12「客戶頁比照報價系統辦理」）：客戶往來＝原報價系統「客戶」頁，廠務自己的頁面 quote/?view=customer（只有 admin）
+function renderCustomersPage(mc) {
+  if (!(curUser && curUser.role === 'admin')) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
+  const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
+  mc.innerHTML = '<iframe id="cuFrame" src="quote/?view=customer&env=' + env + '&v=' + encodeURIComponent(APP_VERSION) + '" style="border:0;width:100%;height:calc(100vh - 90px);min-height:600px;display:block;border-radius:12px;background:#fff;"></iframe>';
+}
 function renderVerifyPage(mc) {
   if (!canQuote()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM 可見</div></div>'; return; }
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
@@ -5397,7 +5407,7 @@ function renderQuotePage(mc) {
   if (!canQuote()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">🧾 報價單</div>'
     + '<div class="qt-tools" style="display:flex;gap:6px;flex-wrap:wrap;"><input class="inp" id="qtKw" style="margin:0;width:180px;" placeholder="搜尋單號／客戶" value="' + _uEsc(_qtKw) + '" oninput="_qtKw=this.value;qtRender()"><button class="btn btn-ghost btn-sm" onclick="qtLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="qtOpenForm()">＋ 開報價單</button></div></div>'
-    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">按「＋ 開報價單」開新單；點一列看明細，可「改單」或「複製成新單」。PDF／Word 在報價單畫面下載。管理者可以在明細按「轉成訂單」。</div></div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">按「＋ 開報價單」開新單；點一列看報價單本身（可下載 PDF／Word），要改按「編輯這張」或「開啟」；「⋯」可複製成新單、刪除（刪除只有管理者）。管理者可以按「轉訂單」。</div></div>'
     + '<div id="qtArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
   if (_qt) qtRender(); else qtLoad();
 }
@@ -5410,7 +5420,7 @@ function qtOpenVerify(orderNo, seq) { qtOpenForm({ vfo: orderNo, vfs: seq }); } 
 function qtOpenForm(opt) {
   opt = opt || {};
   const env = String(API).indexOf('factory-api-sbx') >= 0 ? 'sbx' : 'prod';
-  const q = new URLSearchParams({ env }); if (opt.no) q.set('no', opt.no); if (opt.kind) q.set('kind', opt.kind); if (opt.copy) q.set('copy', '1'); if (opt.pv) q.set('pv', '1');
+  const q = new URLSearchParams({ env }); if (opt.no) q.set('no', opt.no); if (opt.kind) q.set('kind', opt.kind); if (opt.copy) q.set('copy', '1'); if (opt.pv) q.set('pv', '1'); if (opt.cus) q.set('cus', opt.cus); if (opt.cusName) q.set('cusName', opt.cusName);
   if (opt.vfo) { q.set('vfo', opt.vfo); q.set('vfs', String(opt.vfs || '')); }
   q.set('v', APP_VERSION);   // 廠務 APP 每次改版，報價單頁也跟著拿新版（不吃瀏覽器舊快取）
   const ov = document.createElement('div'); ov.id = 'qtFormOv';
@@ -5424,9 +5434,19 @@ window.addEventListener('message', ev => {
   if (ev.origin !== location.origin || !ev.data || !ev.data.qe) return;
   if (ev.data.qe === 'close') qtCloseForm();
   else if (ev.data.qe === 'saved') { _qt = null; }
+  else if (ev.data.qe === 'open' && ev.data.no) qtOpenForm({ no: ev.data.no, kind: ev.data.kind || '', pv: true });   // 客戶往來：點一張單＝預覽
+  else if (ev.data.qe === 'new') qtOpenForm({ cus: ev.data.cus || '', cusName: ev.data.name || '' });   // 客戶往來：用這客戶開新單
+  else if (ev.data.qe === 'order' && ev.data.no) qtGotoOrderByQuote(ev.data.no);
+  else if (ev.data.qe === 'tab' && ev.data.tab) switchTab(ev.data.tab);
   else if (ev.data.qe === 'copy' && ev.data.no) { qtCloseForm(); setTimeout(() => qtOpenForm({ no: ev.data.no, kind: ev.data.kind || '', copy: true }), 50); }
   else if (ev.data.qe === 'toOrder' && ev.data.no) { qtCloseForm(); setTimeout(() => qtToOrder(ev.data.no, document.createElement('button')), 300); }
 });
+// 客戶往來「進行中訂單」點一列：用報價單號找已連結的廠務訂單，開訂單明細（訂單清單還沒讀過就先讀）
+async function qtGotoOrderByQuote(no) {
+  const find = () => (window._mgmtOrders || []).find(x => String(x.qsQuoteNo || '') === String(no));
+  if (!find()) { try { const o = await api({ action: 'getOrders' }); if (o && o.ok) window._mgmtOrders = o.orders || []; } catch (e) {} }
+  const o = find(); if (o) showOrderDetailByNo(o.orderNo); else toast('這張報價單還沒轉成廠務訂單');
+}
 // v4.35 報價單轉成訂單（取代報價系統的推單；後端 quoteToOrder，先試算給人看，確認後才寫）
 async function qtToOrder(no, btn) {
   const pre = await api({ action: 'quoteToOrder', quoteNo: no, dryRun: true });
@@ -5444,7 +5464,9 @@ async function qtToOrder(no, btn) {
   });
 }
 async function qtLoad() {
-  const r = await api({ action: 'quoteList' });
+  // 「廠務訂單」欄靠訂單清單對單號：清單自己讀一次（原本要先開過「訂單」頁才有，直接進報價單會整欄顯示未轉訂單）
+  const [r, od] = await Promise.all([api({ action: 'quoteList' }), api({ action: 'getOrders' }).catch(() => null)]);
+  if (od && od.ok) window._mgmtOrders = od.orders || [];
   const area = document.getElementById('qtArea'); if (!area) return;
   if (!r || !r.ok) { area.innerHTML = '<div class="card"><div style="color:#c0392b;padding:14px;font-size:13px;">讀取失敗：' + _uEsc((r && r.error) || '') + '</div></div>'; return; }
   _qt = r; qtRender();
@@ -5456,30 +5478,73 @@ function qtRender() {
   const kw = String(_qtKw || '').trim().toLowerCase();
   const hit = (s) => !kw || s.toLowerCase().indexOf(kw) >= 0;
   // 標準單＋自訂單併成一份清單；純報價：標準單 status＝純報價、自訂單 client_json.quote_only；Lot／訂單進度：從已連結的廠務訂單來（qs_quote_no），沒連結就看品項批次
+  // v4.64（Molly 12/12「都補回」）：照報價系統報價紀錄補回 類型篩選、建立者、依月份分段（張數・合計）、開啟／預覽／⋯（複製成新單、刪除）
   const orders = window._mgmtOrders || [];
   const ordOf = no => orders.find(o => String(o.qsQuoteNo || '') === String(no));
   const all = [].concat(
-    (_qt.quotes || []).map(q => ({ qt: q.quote_type, no: q.quote_no, client: q.client, type: QT_TYPE_LABEL[q.quote_type] || q.quote_type, date: q.quote_date, total: q.grand_total, qo: q.status === '純報價', custom: false, lots: q.lots || '', pdf: q.pdf_url, who: [q.creator, q.handler].join(' ') })),
-    (_qt.customs || []).map(c => { let t = {}; try { t = JSON.parse(c.totals_json || '{}') || {}; } catch (e) {} return { no: c.quote_no, client: c.client, type: '自訂報價單', date: c.quote_date, total: t.total, qo: String(c.quote_only) === 'true', custom: true, lots: '', pdf: '', who: c.tag || '' }; })
-  ).map(q => { const o = ordOf(q.no); q._lot = o && o.lot ? String(o.lot) : q.lots; return q; }).filter(q => hit([q.no, q.client, q.type, q.who, q._lot || ''].join(' ')));
+    (_qt.quotes || []).map(q => ({ qt: q.quote_type, no: q.quote_no, client: q.client, type: QT_TYPE_LABEL[q.quote_type] || q.quote_type, date: q.quote_date, total: q.grand_total, qo: q.status === '純報價', custom: false, lots: q.lots || '', pdf: q.pdf_url, creator: q.creator || '', who: [q.creator, q.handler].join(' ') })),
+    (_qt.customs || []).map(c => { let t = {}; try { t = JSON.parse(c.totals_json || '{}') || {}; } catch (e) {} return { qt: 'custom', no: c.quote_no, client: c.client, type: QT_TYPE_LABEL.custom, date: c.quote_date, total: t.total, qo: String(c.quote_only) === 'true', custom: true, lots: '', pdf: '', creator: '', who: c.tag || '' }; })
+  ).map(q => { const o = ordOf(q.no); q._lot = o && o.lot ? String(o.lot) : q.lots; return q; })
+    .filter(q => hit([q.no, q.client, q.type, q.who, q._lot || ''].join(' ')))
+    .filter(q => !_qtType || q.qt === _qtType);
   all.sort((x, y) => String(y.no).localeCompare(String(x.no)));
   const nOrder = all.filter(q => !q.qo).length, nQo = all.length - nOrder;
   const list = _qtKind === 'order' ? all.filter(q => !q.qo) : _qtKind === 'qo' ? all.filter(q => q.qo) : all;
   const chip = (k, label, n) => '<span class="chip' + (_qtKind === k ? ' on' : '') + '" onclick="qtSetKind(\'' + k + '\')" style="cursor:pointer;display:inline-block;border:1px solid var(--border);border-radius:999px;padding:3px 11px;font-size:12px;margin-right:6px;' + (_qtKind === k ? 'background:var(--gold-dk);color:#fff;border-color:var(--gold-dk);' : 'background:var(--card);') + '">' + label + ' ' + n + '</span>';
+  const typeSel = '<select class="inp" style="margin:0;width:auto;font-size:12px;padding:4px 8px;" onchange="_qtType=this.value;qtRender()">'
+    + [['', '全部類型'], ['bottle', '瓶裝酒代工'], ['banquet', '宴會酒水服務'], ['ownbrand', '公版酒買斷'], ['ownlabel', '公版酒客製標'], ['consign', '寄售月結'], ['custom', '自訂報價單']]
+      .map(o => '<option value="' + o[0] + '"' + (_qtType === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  const isAdmin = curUser && curUser.role === 'admin';
+  // 依報價月份分段（報價日沒填就用單號前 6 碼），同報價系統
+  const ymOf = q => { const d = String(q.date || ''); const m = d.match(/^(\d{4})-(\d{2})/); if (m) return m[1] + '-' + m[2]; const n = String(q.no || '').match(/^(\d{4})(\d{2})/); return n ? (n[1] + '-' + n[2]) : ''; };
+  const grp = {}; list.forEach(q => { const k = ymOf(q); (grp[k] = grp[k] || { n: 0, sum: 0 }); grp[k].n++; grp[k].sum += Number(q.total) || 0; });
+  let lastYm = null;
   const row = (q) => {
-    const o = ordOf(q.no);
-    const lot = o && o.lot ? 'Lot ' + _uEsc(String(o.lot)) : (q.lots ? _uEsc(q.lots) : '');
-    const ord = o ? '<div style="font-size:12px;"><a href="javascript:void(0)" onclick="event.stopPropagation();showOrderDetailByNo(\'' + _uEsc(o.orderNo) + '\')">' + _uEsc(o.orderNo) + '</a> <span style="color:var(--ink3);">' + _uEsc(o.status || '') + '</span></div>' : ((q.qo || q.type === '寄售') ? '' : ((!q.custom && curUser && curUser.role === 'admin' && ['bottle', 'ownbrand', 'ownlabel'].indexOf(q.qt) >= 0) ? '<button class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;" onclick="event.stopPropagation();qtToOrder(\'' + _uEsc(q.no) + '\',this)">轉訂單</button>' : '<span style="font-size:11px;color:var(--ink3);">未轉訂單</span>'));
-    return '<tr style="cursor:pointer;' + (q.qo ? 'opacity:.72;' : '') + '" onclick="qtOpenForm({no:\'' + _uEsc(q.no) + '\'' + (q.custom ? ',kind:\'custom\'' : '') + ',pv:true})">'
-      + '<td><b>' + _uEsc(q.no) + '</b>' + (q.qo ? ' <span style="font-size:10px;background:#eee;color:#666;border-radius:4px;padding:1px 5px;">純報價</span>' : '') + (q.custom ? ' <span style="font-size:10px;background:var(--gold-lt);color:var(--gold-dk);border-radius:4px;padding:1px 5px;">自訂</span>' : '') + '</td>'
-      + '<td>' + _uEsc(q.client) + (lot ? '<div style="font-size:12px;color:var(--gold-dk);font-weight:600;">' + lot + '</div>' : '') + '</td>'
-      + '<td style="font-size:12px;">' + _uEsc(q.type) + '</td><td style="font-size:12px;white-space:nowrap;">' + _uEsc(q.date || '') + '</td>'
-      + '<td style="text-align:right;white-space:nowrap;">' + _qN(q.total) + '</td><td>' + ord + '</td></tr>';
+    const o = ordOf(q.no), e = _uEsc, no = e(q.no), kd = q.custom ? ',kind:\'custom\'' : '';
+    const lot = o && o.lot ? 'Lot ' + e(String(o.lot)) : (q.lots ? e(q.lots) : '');
+    const ord = o ? '<div style="font-size:12px;"><a href="javascript:void(0)" onclick="event.stopPropagation();showOrderDetailByNo(\'' + e(o.orderNo) + '\')">' + e(o.orderNo) + '</a> <span style="color:var(--ink3);">' + e(o.status || '') + '</span></div>' : ((q.qo || q.qt === 'consign') ? '' : ((!q.custom && isAdmin && ['bottle', 'ownbrand', 'ownlabel'].indexOf(q.qt) >= 0) ? '<button class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;" onclick="event.stopPropagation();qtToOrder(\'' + no + '\',this)">轉訂單</button>' : '<span style="font-size:11px;color:var(--ink3);">未轉訂單</span>'));
+    let head = '';
+    const ym = ymOf(q);
+    if (ym !== lastYm) { lastYm = ym; const g = grp[ym] || { n: 0, sum: 0 };
+      head = '<tr><td colspan="7" style="background:var(--gold-lt);font-size:12px;padding:6px 10px;"><b>' + (ym ? ym.replace(/^(\d{4})-0?(\d+)$/, '$1 年 $2 月') : '未填日期') + '</b><span style="color:var(--ink3);margin-left:10px;">' + g.n + ' 張・合計 NT$' + _qN(g.sum) + '</span></td></tr>'; }
+    const cli = String(q.client || '').trim() ? e(q.client) : '<span style="color:#c0392b;">⚠ 未填客戶名稱</span>';
+    const btn = (label, js, primary) => '<button class="btn ' + (primary ? 'btn-primary' : 'btn-ghost') + ' btn-sm" style="padding:3px 9px;font-size:12px;" onclick="event.stopPropagation();' + js + '">' + label + '</button>';
+    const ops = btn('開啟', 'qtOpenForm({no:\'' + no + '\'' + kd + '})', true) + ' ' + btn('預覽', 'qtOpenForm({no:\'' + no + '\'' + kd + ',pv:true})')
+      + ' ' + btn('⋯', 'qtMore(event,\'' + no + '\',' + (q.custom ? 'true' : 'false') + ')');
+    return head + '<tr style="cursor:pointer;' + (q.qo ? 'opacity:.72;' : '') + '" onclick="qtOpenForm({no:\'' + no + '\'' + kd + ',pv:true})">'
+      + '<td>' + (lot ? '<div style="font-size:12px;color:var(--gold-dk);font-weight:600;">' + lot + '</div>' : '') + cli + '</td>'
+      + '<td style="font-size:12px;white-space:nowrap;"><b>' + no + '</b>' + (q.creator ? '<span style="color:var(--ink3);"> · ' + e(q.creator) + '</span>' : '') + '</td>'
+      + '<td style="font-size:12px;">' + e(q.type) + (q.qo ? ' <span style="font-size:10px;background:#eee;color:#666;border-radius:4px;padding:1px 5px;">純報價</span>' : '') + '</td><td style="font-size:12px;white-space:nowrap;">' + e(q.date || '') + '</td>'
+      + '<td style="text-align:right;white-space:nowrap;">' + _qN(q.total) + '</td><td>' + ord + '</td><td style="white-space:nowrap;" onclick="event.stopPropagation()">' + ops + '</td></tr>';
   };
-  area.innerHTML = '<div class="card"><div class="sec-hd" style="flex-wrap:wrap;gap:6px;"><div class="card-title" style="margin:0;">報價單（' + list.length + '）</div><div>' + chip('', '全部', all.length) + chip('order', '正式訂單', nOrder) + chip('qo', '純報價', nQo) + '</div></div>'
-    + '<div class="tbl-wrap"><table><thead><tr><th>單號</th><th>客戶・Lot</th><th>類型</th><th>報價日</th><th style="text-align:right;">總計</th><th>廠務訂單</th></tr></thead><tbody>'
-    + (list.length ? list.map(row).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ink3);">沒有資料</td></tr>') + '</tbody></table></div>'
-    + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;">正式訂單＝不是純報價的單（含已轉、未轉廠務訂單）；Lot 看已連結的廠務訂單，沒連結就看報價單品項批次。點一列看報價單（要改按「編輯這張」）。</div></div>';
+  area.innerHTML = '<div class="card"><div class="sec-hd" style="flex-wrap:wrap;gap:6px;"><div class="card-title" style="margin:0;">報價單（' + list.length + '）</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + typeSel + chip('', '全部', all.length) + chip('order', '正式訂單', nOrder) + chip('qo', '純報價', nQo) + '</div></div>'
+    + '<div class="tbl-wrap"><table><thead><tr><th>Lot ／ 客戶</th><th>單號 · 建立者</th><th>類型</th><th>報價日</th><th style="text-align:right;">總計</th><th>廠務訂單</th><th>操作</th></tr></thead><tbody>'
+    + (list.length ? list.map(row).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--ink3);">沒有資料</td></tr>') + '</tbody></table></div>'
+    + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;">正式訂單＝不是純報價的單（含已轉、未轉廠務訂單）；Lot 看已連結的廠務訂單，沒連結就看報價單品項批次。點一列＝預覽報價單；「開啟」直接進編輯。</div></div>';
+}
+// ⋯ 選單（同報價系統 recMoreMenu）：複製成新單（標準單）、刪除（只有管理者；刪除＝標成已刪除，資料還在）
+function qtMore(ev, no, isCustom) {
+  ev.stopPropagation();
+  let m = document.getElementById('qtMoreMenu');
+  if (!m) { m = document.createElement('div'); m.id = 'qtMoreMenu'; m.style.cssText = 'position:fixed;z-index:9000;background:var(--card,#fff);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:4px;display:none;min-width:130px;'; document.body.appendChild(m);
+    document.addEventListener('click', () => { m.style.display = 'none'; }); window.addEventListener('scroll', () => { m.style.display = 'none'; }, true); }
+  const b = (label, js, red) => '<button style="display:block;width:100%;text-align:left;border:0;background:none;padding:7px 10px;font-size:13px;cursor:pointer;' + (red ? 'color:#c0392b;' : '') + '" onclick="document.getElementById(\'qtMoreMenu\').style.display=\'none\';' + js + '">' + label + '</button>';
+  const kd = isCustom ? ',kind:\'custom\'' : '';
+  m.innerHTML = (isCustom ? '' : b('📄 複製成新單', 'qtOpenForm({no:\'' + no + '\'' + kd + ',copy:true})'))
+    + ((curUser && curUser.role === 'admin') ? b('🗑 刪除', 'qtDelete(\'' + no + '\',' + (isCustom ? 'true' : 'false') + ')', true) : '');
+  if (!m.innerHTML) m.innerHTML = '<div style="padding:7px 10px;font-size:12px;color:var(--ink3);">沒有可用的動作</div>';
+  const r = ev.currentTarget.getBoundingClientRect(); m.style.display = 'block';
+  const w = m.offsetWidth || 140; m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px'; m.style.top = (r.bottom + 4) + 'px';
+}
+async function qtDelete(no, isCustom) {
+  const q = isCustom ? (_qt.customs || []).find(c => c.quote_no === no) : (_qt.quotes || []).find(c => c.quote_no === no);
+  const cli = q ? (q.client || '—') : '—';
+  const o = (window._mgmtOrders || []).find(x => String(x.qsQuoteNo || '') === String(no));
+  if (!confirm('確定刪除' + (isCustom ? '自訂' : '') + '報價單 ' + no + '（' + cli + '）？\n\n刪掉後就不會出現在報價單清單。\n資料本身還留著，要救回來請找工程師。'
+    + (o ? '\n\n⚠ 這張單已轉成廠務訂單 ' + o.orderNo + '，訂單不會跟著刪除。' : ''))) return;
+  const r = await api({ action: isCustom ? 'qsDeleteCustomQuote' : 'qsDeleteQuote', quoteNo: no });
+  if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
+  toast('已刪除 ' + no); _qt = null; qtLoad();
 }
 // v4.30 階段 1b（2026-12-09 Molly）：客戶與價目管理（僅 admin）
 //   客戶、寄售設定、酒款、品項價目只存在這裡一份；報價系統每小時讀這份（不能在報價系統改）。
