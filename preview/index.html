@@ -5371,7 +5371,7 @@ document.getElementById('loginPass').addEventListener('keydown', e => { if(e.key
 //   這版先做「列表＋查看」；開單／改單／轉訂單／PDF 下一版。後端 quoteList／quoteGet（factory-api v43）。
 // ════════════════════════════════════════════════
 const QT_TYPE_LABEL = { bottle: '瓶裝', ownbrand: '公版自有品牌', ownlabel: '換前標', banquet: '活動', consign: '寄售' };
-const QT_ITEM_LABEL = { bottle: '酒款', extra: '額外費用', taglabel: '吊牌標', freeship: '免運', docopts: '文件設定', banquet_group: '活動酒款', banquet_free: '活動贈送', banquet_addon: '活動加購' };
+const QT_ITEM_LABEL = { bottle: '酒款', extra: '額外費用', taglabel: '批次標籤', freeship: '免運', docopts: '文件設定', banquet_group: '活動酒款', banquet_free: '活動贈送', banquet_addon: '活動加購' };
 let _qt = null, _qtKw = '';
 function canQuote() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM')); }
 function _qN(v) { const n = Number(v); return (v === '' || v == null || isNaN(n)) ? _uEsc(v == null ? '' : v) : n.toLocaleString('en-US'); }
@@ -5494,9 +5494,14 @@ async function qtShow(no) {
       + its.map(it => '<tr><td>' + e(it.name) + (it.note ? '<div style="font-size:11px;color:var(--ink3);">' + e(it.note) + '</div>' : '') + '</td><td>' + e(it.qty) + '</td><td>' + e(it.unit) + '</td><td style="text-align:right;">' + _qN(it.price) + '</td><td style="text-align:right;">' + (it.free ? '不計價' : _qN(it.subval)) + '</td></tr>').join('')
       + '</tbody></table></div><div style="text-align:right;font-size:13px;margin-top:6px;">小計 ' + _qN(t.sub) + '　稅 ' + _qN(t.tax) + '　<b>總計 NT$' + _qN(t.total) + '</b></div>';
   } else {
-    const its = (r.items || []).filter(it => it.item_type !== 'docopts');
+    // 批次標籤／免運優惠／文件設定是報價單的設定列（0 元、不是品項），不放進品項表，改在上方欄位顯示
+    const _set = { taglabel: 1, freeship: 1, docopts: 1, svcdetail: 1 };
+    const its = (r.items || []).filter(it => !_set[it.item_type]);
+    const _tag = (r.items || []).find(it => it.item_type === 'taglabel');
+    const _fs = (r.items || []).find(it => it.item_type === 'freeship');
+    const _fsN = _fs ? (Number(_fs.deduction) || Number(_fs.unit_price) || 0) : 0;
     body = kv('客戶', q.client) + kv('聯絡人', q.contact) + kv('電話', q.phone) + kv('統編', q.tax_id) + kv('地址', q.address) + kv('類型', QT_TYPE_LABEL[q.quote_type] || q.quote_type)
-      + kv('報價日', q.quote_date) + kv('有效日', q.expiry) + kv('處理人', q.handler) + kv('狀態', q.status) + kv('付款條件', q.pay_detail) + kv('預計出貨', q.ship_date_est) + kv('備註', q.note)
+      + kv('報價日', q.quote_date) + kv('有效日', q.expiry) + kv('處理人', q.handler) + kv('狀態', q.status) + kv('付款條件', q.pay_detail) + kv('預計出貨', q.ship_date_est) + kv('批次標籤', _tag ? [_tag.lot, _tag.flavor_list].filter(Boolean).join('　') : '') + kv('免運優惠', _fsN > 0 ? 'NT$' + _qN(_fsN) + '（只顯示在報價單上，不計入總計）' : '') + kv('備註', q.note)
       + '<div class="tbl-wrap" style="margin-top:8px;"><table><thead><tr><th>類別</th><th>品名</th><th>批次</th><th>容量</th><th style="text-align:right;">單價</th><th style="text-align:right;">數量</th><th style="text-align:right;">小計</th></tr></thead><tbody>'
       + its.map(it => '<tr><td>' + e(QT_ITEM_LABEL[it.item_type] || it.item_type) + '</td><td>' + e(it.name) + '</td><td>' + e(it.lot) + '</td><td>' + e(it.volume_ml) + '</td><td style="text-align:right;">' + _qN(it.unit_price) + '</td><td style="text-align:right;">' + e(it.qty) + ' ' + e(it.unit) + '</td><td style="text-align:right;">' + (String(it.no_charge) === 'true' ? '不計價' : _qN(it.subtotal)) + '</td></tr>').join('')
       + '</tbody></table></div><div style="text-align:right;font-size:13px;margin-top:6px;">品項 ' + _qN(q.items_total) + '　額外 ' + _qN(q.extra_total) + '　稅 ' + _qN(q.tax) + '　<b>總計 NT$' + _qN(q.grand_total) + '</b>（' + (q.price_mode === 'exc' ? '未稅' : '含稅') + '）</div>'
