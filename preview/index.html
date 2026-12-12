@@ -67,6 +67,33 @@ body.sess-restoring #loginErr .ld-spin { width:22px; height:22px; border-width:3
 .nav-tab .ni{font-size:18px;line-height:1;}
 .nav-tab.active{color:var(--gold-dk);border-top-color:var(--gold-dk);background:var(--gold-lt);}
 
+/* ── v4.50 階段 4a：分組側欄（桌機）／抽屜＋底部 5 顆（手機）；舊版底部分頁列保留在 body 沒有 .nav2 時 ── */
+#sidebar,#mnav,#sbShade,#sbToggle{display:none;}
+body.nav2 #app{flex-direction:row;}
+body.nav2 #appCol{flex:1;min-width:0;display:flex;flex-direction:column;height:100%;}
+body.nav2 #navbar{display:none;}
+body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;background:#23402E;color:#EFE9D8;height:100%;overflow:hidden;}
+.sb-top{padding:18px 18px 14px;border-bottom:1px solid rgba(166,130,74,.25);display:flex;align-items:center;gap:9px;}
+.sb-top img{width:30px;height:30px;border-radius:50%;background:#fff;object-fit:cover;flex-shrink:0;}
+.sb-top b{font-family:'Noto Serif TC',serif;font-size:15px;letter-spacing:1px;display:block;line-height:1.2;}
+.sb-top small{display:block;color:rgba(239,233,216,.5);font-size:10px;letter-spacing:2px;margin-top:2px;}
+.sb-nav{padding:10px 10px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:1px;}
+.sb-grp{color:rgba(239,233,216,.38);font-size:10.5px;letter-spacing:1.5px;padding:12px 11px 4px;}
+.sb-item{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:7px;color:rgba(239,233,216,.68);cursor:pointer;font-size:13px;line-height:1.3;transition:.15s;user-select:none;}
+.sb-item:hover{background:rgba(255,255,255,.06);color:#EFE9D8;}
+.sb-item.active{background:rgba(166,130,74,.25);color:#F2E7CD;font-weight:600;}
+.sb-item .si{width:20px;text-align:center;font-size:14px;flex-shrink:0;}
+.sb-item .sb-cnt{margin-left:auto;background:var(--gold-dk);color:#fff;border-radius:999px;font-size:10px;padding:1px 7px;font-weight:600;}
+.sb-foot{padding:10px 16px;border-top:1px solid rgba(166,130,74,.25);color:rgba(239,233,216,.55);font-size:11.5px;line-height:1.5;}
+.sb-foot b{color:#EFE9D8;}
+@media(max-width:767px){
+  body.nav2 #sidebar{position:fixed;top:0;bottom:0;left:0;width:264px;z-index:2000;transform:translateX(-100%);transition:transform .2s;box-shadow:4px 0 24px rgba(0,0,0,.25);}
+  body.nav2.drawer-open #sidebar{transform:none;}
+  body.nav2.drawer-open #sbShade{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1999;}
+  body.nav2 #sbToggle{display:inline-flex;}
+  body.nav2 #mnav{display:flex;background:var(--card);border-top:2px solid var(--npw-gold-2);flex-shrink:0;padding-bottom:var(--safe-b);}
+  body.nav2 #mnav .nav-tab{flex:1;}
+}
 /* cards / layout */
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:14px;margin-bottom:12px;border:1px solid var(--border);}
 .card-title{font-family:'Noto Serif TC',serif;font-size:15px;font-weight:600;color:var(--gold-dk);margin-bottom:10px;}
@@ -536,7 +563,15 @@ tbody tr:hover td{background:#faf3e8;}
 </div>
 
 <div id="app">
+  <aside id="sidebar"><!-- v4.50 階段 4a：由 renderNav() 依 NAV_ITEMS 與舊分頁列的可見狀態產生 -->
+    <div class="sb-top"><img src="/recipe/knb_head.png" alt=""><div><b>凱文南坡萬</b><small>KEVIN NUMBER 1 · 廠務</small></div></div>
+    <div class="sb-nav" id="sbNav"></div>
+    <div class="sb-foot" id="sbFoot"></div>
+  </aside>
+  <div id="sbShade" onclick="navDrawer(false)"></div>
+  <div id="appCol">
   <div id="topbar">
+    <button id="sbToggle" class="btn btn-sm" style="color:#fff;border:1px solid rgba(255,255,255,.4);background:transparent;padding:5px 9px;font-size:16px;line-height:1;" onclick="navDrawer()" title="選單">☰</button>
     <span class="topbar-title" style="display:flex;align-items:center;gap:7px;"><span style="width:26px;height:26px;border-radius:50%;overflow:hidden;background:#fff;display:inline-flex;flex-shrink:0;"><img src="/recipe/knb_head.png" alt="凱文南坡萬" style="width:26px;height:26px;object-fit:cover;"></span>凱文南坡萬</span>
     <div id="topUserInfo">
       <span id="topUsername" style="font-size:12px;"></span>
@@ -566,6 +601,8 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab admin-only" data-tab="contract" onclick="switchTab('contract')"> <span class="ni">📜</span><span>合約</span></div><!-- v4.41 階段 3 第 5 步 admin-only -->
     <div class="nav-tab admin-only" data-tab="users" onclick="switchTab('users')">   <span class="ni">👥</span><span>帳號管理</span></div><!-- v4.03 admin-only -->
   </div>
+  <div id="mnav"></div><!-- v4.50 手機底部 5 顆：由 renderNav() 產生 -->
+  </div><!-- /appCol -->
 </div>
 <div id="loadOverlay"><div class="spinner"></div></div>
 <div id="toast"></div>
@@ -598,7 +635,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.42-preview';
+const APP_VERSION='v4.50-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -937,9 +974,12 @@ async function _bootApp(username, role) {
     const _poTab = document.querySelector('#navbar .nav-tab[data-tab="po"]'); if (_poTab) _poTab.style.display = PO_ROLES.includes(role) ? '' : 'none';   // v4.04 叫料／記帳
     const _evTab = document.querySelector('#navbar .nav-tab[data-tab="event"]'); if (_evTab) _evTab.style.display = '';   // v4.17 外勤活動開放全員（倉管／財務走 ROLE_TABS；FB觀看不含）
     const _hrTab = document.querySelector('#navbar .nav-tab[data-tab="hr"]'); if (_hrTab) _hrTab.style.display = _hrIsAdmin() ? '' : 'none';   // v4.23 人事頁只認帳號
-    const _tabsOK = ['me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense'];   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
+    const _tabsOK = ['today','me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense'];   // v4.50 +today   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
     switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'rd'].includes(_rt) || role === 'admin')) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
   }
+  // v4.50 階段 4a：新版導覽；admin／PM 沒有 F5 還原頁時預設進「今日待辦」（倉管／FB觀看預設頁照舊）
+  navApplyMode(); renderNav();
+  if (document.body.classList.contains('nav2') && !_rt && (role === 'admin' || role === 'PM')) switchTab('today');
   showStockAlerts(window._bootStockAlerts);
   hrRemind();   // v4.24 今天還沒打上班卡的提醒
   orderQuoteRemind();   // v4.25 代工訂單漏填報價單號的警示
@@ -1112,6 +1152,7 @@ function switchTab(tab) {
   if (tab === 'quote' && !canQuote()) { toast('🔒 報價單僅 admin／PM 可用'); return; }   // v4.35
   if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
+  if (tab === 'today' && !_todayVisible()) { toast('🔒 今日待辦僅 admin／PM／倉管可用'); return; }   // v4.50
   // v3.39 業績模型有未儲存變更 → 離開前確認（留在原分頁）
   if (tab !== curTab && curTab === 'perf' && _perfDirty && !confirm('📈 業績模型有未儲存的變更，離開將捨棄，確定離開？')) return;
   curTab = tab;
@@ -1119,7 +1160,8 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage, contract:renderContractPage })[tab]?.(mc);
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, quote:renderQuotePage, contract:renderContractPage, today:renderTodayPage })[tab]?.(mc);   // v4.50 +today
+  if (tab === 'me' && typeof navModeCard === 'function') navModeCard(mc);   // v4.50 新舊版導覽切換
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
 
@@ -4559,6 +4601,122 @@ function showConfirmShipModal(oi) {
   });
 }
 // 登入後：到表訂出貨日未確認實際出貨日 → 提醒 admin+倉管＋PM（v3.76 起 PM 可登記出貨，一併提醒）
+
+// ════════════════════════════════════════════════
+// v4.50 階段 4a（Molly 12/12）：分組側欄＋今日待辦首頁＋手機抽屜
+//   做法：一份導覽設定 NAV_ITEMS（順序＝Molly 12/12 定案）；哪個分頁看得到＝舊分頁列 #navbar 上既有的可見狀態
+//   （登入那段 admin-only／ROLE_TABS／PO_ROLES／canRd／canQuote／_hrIsAdmin 全部照舊跑，側欄只是它的投影，
+//   所以各角色看得到的集合跟上線前逐一相同）。舊分頁列仍在，「我的」頁可切回（12/26 後拿掉）。
+// ════════════════════════════════════════════════
+const NAV_ITEMS = [
+  { tab: 'me', icon: '👤', label: '我的' },
+  { tab: 'today', icon: '📋', label: '今日待辦' },
+  { tab: 'batch', icon: '📦', label: '訂單' },
+  { tab: 'po', icon: '🛒', label: '叫料／記帳' },
+  { grp: '生產' },
+  { tab: 'recipe', icon: '📋', label: '酒譜／Run Card' },
+  { tab: 'rd', icon: '🔬', label: '研發試算' },
+  { tab: 'apply', icon: '✏️', label: '審核' },
+  { grp: '庫存' },
+  { tab: 'stock', icon: '🗄️', label: '成品庫存・客戶寄倉' },
+  { tab: 'inventory', icon: '🧪', label: '原料／資材庫' },
+  { grp: '訂單' },
+  { tab: 'event', icon: '🎪', label: '外勤活動' },
+  { grp: '銷售' },
+  { tab: 'quote', icon: '🧾', label: '報價單' },
+  { tab: 'master', icon: '🗂️', label: '客戶與價目' },
+  { tab: 'contract', icon: '📜', label: '合約' },
+  { grp: '寄售' },
+  { tab: 'consign', icon: '🤝', label: '經銷商寄售' },
+  { grp: '財務' },
+  { tab: 'perf', icon: '📈', label: '業績模型' },
+  { tab: 'expense', icon: '💸', label: '廠務支出' },
+  { grp: '管理' },
+  { tab: 'meeting', icon: '📝', label: '工務／業務會議' },
+  { tab: 'hr', icon: '🧑‍💼', label: '人事' },
+  { tab: 'users', icon: '👥', label: '帳號管理' }
+];
+const MNAV_TABS = ['today', 'recipe', 'batch', 'stock'];   // 手機底部固定 4 顆＋「更多」
+function _todayVisible() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM' || curUser.role === '倉管')); }   // 跟原橫幅的對象相同
+function navVisible(tab) {
+  if (tab === 'today') return _todayVisible();
+  const el = document.querySelector('#navbar .nav-tab[data-tab="' + tab + '"]');
+  return !!el && el.style.display !== 'none';
+}
+function navMode() { try { return localStorage.getItem('np_nav_mode') || 'new'; } catch (e) { return 'new'; } }
+function navApplyMode() { document.body.classList.toggle('nav2', navMode() !== 'legacy'); }
+function setNavMode(m) {
+  try { localStorage.setItem('np_nav_mode', m); } catch (e) {}
+  navApplyMode(); navDrawer(false);
+  if (m === 'legacy') { const bar = document.getElementById('shipDateAlertBar'); if (!bar && typeof showShipDateAlerts === 'function') showShipDateAlerts(); }
+  else { const bar = document.getElementById('shipDateAlertBar'); if (bar) bar.remove(); }
+  if (m === 'legacy' && curTab === 'today') switchTab('batch');
+  renderNav(); if (curTab === 'me') switchTab('me');
+}
+function navDrawer(open) { document.body.classList.toggle('drawer-open', open === undefined ? !document.body.classList.contains('drawer-open') : !!open); }
+function navGo(tab) { navDrawer(false); switchTab(tab); }
+function renderNav() {
+  const nav = document.getElementById('sbNav'); if (!nav || !curUser) return;
+  const t = window._todo, badge = t ? (t.ship.length + (t.isAdmin ? t.fd.length + t.ni.length : 0)) : 0;
+  let html = '', grpHtml = '', grpHas = false;
+  const flush = () => { if (grpHtml && grpHas) html += grpHtml; grpHtml = ''; grpHas = false; };
+  NAV_ITEMS.forEach(it => {
+    if (it.grp) { flush(); grpHtml = `<div class="sb-grp">${it.grp}</div>`; return; }
+    if (!navVisible(it.tab)) return;
+    const row = `<div class="sb-item${curTab === it.tab ? ' active' : ''}" data-tab="${it.tab}" onclick="navGo('${it.tab}')"><span class="si">${it.icon}</span><span>${it.label}</span>${it.tab === 'today' && badge ? `<span class="sb-cnt">${badge}</span>` : ''}</div>`;
+    if (grpHtml) { grpHtml += row; grpHas = true; } else html += row;
+  });
+  flush();
+  nav.innerHTML = html;
+  document.getElementById('sbFoot').innerHTML = `<b>${rcEsc(curUser.username || '')}</b> · ${rcEsc(curUser.role || '')}<br>${APP_VERSION}`;
+  const mn = document.getElementById('mnav');
+  if (mn) {
+    mn.innerHTML = MNAV_TABS.filter(navVisible).map(tab => { const it = NAV_ITEMS.find(x => x.tab === tab); return `<div class="nav-tab${curTab === tab ? ' active' : ''}" onclick="navGo('${tab}')"><span class="ni">${it.icon}</span><span>${it.label.replace('／', '/').split('・')[0]}</span></div>`; }).join('')
+      + `<div class="nav-tab" onclick="navDrawer()"><span class="ni">☰</span><span>更多</span></div>`;
+  }
+}
+// 舊分頁列的可見狀態一有變動（登入、切分頁、角色規則），側欄就重畫
+(function () {
+  const nb = document.getElementById('navbar'); if (!nb) return;
+  let tm = null;
+  new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(renderNav, 30); }).observe(nb, { attributes: true, subtree: true, attributeFilter: ['style', 'class'] });
+})();
+function navModeCard(mc) {
+  const d = document.createElement('div'); d.className = 'card'; d.style.marginTop = '10px';
+  const isNew = navMode() !== 'legacy';
+  d.innerHTML = `<div class="card-title">🧭 畫面導覽</div><div style="font-size:13px;color:var(--ink3);line-height:1.7;">${isNew ? '目前是新版：左側分組選單（手機是 ☰ 抽屜＋底部常用 4 個）。' : '目前是舊版：底部一列分頁。'}不習慣可以先切回去，12/26 起只留新版。</div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="setNavMode('${isNew ? 'legacy' : 'new'}')">${isNew ? '切回舊版分頁列' : '改用新版分組選單'}</button>`;
+  mc.appendChild(d);
+}
+// 今日待辦頁：資料同原橫幅（window._todo），admin 三張卡（要出貨／尾款／發票），PM／倉管只有要出貨
+function renderTodayPage(mc) {
+  const t = window._todo;
+  if (!t) { mc.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入今日待辦…</div></div>'; if (typeof showShipDateAlerts === 'function') showShipDateAlerts(); return; }
+  const e = rcEsc, lotTxt = x => x.lot ? ('Lot ' + e(String(x.lot).replace(/^Lot\s*/i, ''))) : '';
+  const go = no => `onclick="showOrderDetailByNo('${e(no)}')"`;
+  const row = (l1, l2, r1, r2, no) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);cursor:pointer;" ${go(no)}><div><div style="font-weight:600;">${l1}</div><div style="font-size:11.5px;color:var(--ink3);">${l2}</div></div><div style="text-align:right;white-space:nowrap;">${r1}${r2 ? `<div style="font-size:11px;">${r2}</div>` : ''}</div></div>`;
+  const red = '<span style="color:var(--red);font-weight:700;">', endr = '</span>';
+  const card = (title, n, rows, empty) => `<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">${title}</div><span style="background:var(--gold-lt);color:var(--gold-dk);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;">${n}</span></div>${rows.length ? rows.join('') : `<div style="color:var(--ink3);font-size:13px;padding:8px 0;">${empty}</div>`}</div>`;
+  const shipRows = t.ship.map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂 ${e(x.due)}・未出 ${x.left} 瓶`, x.late > 0 ? `${red}逾期 ${x.late} 天${endr}` : '今天', '', x.orderNo));
+  const today = _localDate();
+  const sum = (k, v, urgent) => `<div class="card" style="padding:10px 14px;"><div style="color:var(--ink3);font-size:11px;">${k}</div><div style="font-size:20px;font-weight:700;">${v}${urgent ? ` <span style="font-size:11px;color:var(--red);">急 ${urgent}</span>` : ''}</div></div>`;
+  const u = a => a.filter(x => x.urgent).length;
+  let html = `<div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${e(today)}　<a href="javascript:void(0)" onclick="showShipDateAlerts()" style="color:var(--ink3);">↻ 重新整理</a></div>`;
+  html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;">${sum('要出貨', t.ship.length)}${t.isAdmin ? sum('該催尾款', t.fd.length, u(t.fd)) + sum('已出貨未開發票', t.ni.length, u(t.ni)) : ''}</div>`;
+  html += card('🚚 今天／逾期要出貨', t.ship.length, shipRows, '沒有逾期未出貨的訂單');
+  if (t.isAdmin) {
+    if (!t.dgOk) html += `<div class="card" style="color:var(--red);font-size:13px;">尾款／發票讀取失敗，請重新整理</div>`;
+    else {
+      const money = v => '$' + Number(v || 0).toLocaleString();
+      const fdRows = t.fd.map(x => row(`${e(x.client)} ${lotTxt(x)}`, `${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}${x.planDate ? '・預計 ' + e(x.planDate) : '・預計未填'}${x.note ? `<div>📝 ${e(x.note)}</div>` : ''}`, `<b>${money(x.amount)}</b>`, x.urgent ? `${red}急${endr}` : '', x.orderNo));
+      const niRows = t.ni.map(x => row(`${e(x.client)} ${lotTxt(x)}`, `${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}${x.shipDate ? '・出貨 ' + e(x.shipDate) : ''}${x.note ? `<div>📝 ${e(x.note)}</div>` : ''}`, x.daysSince != null ? `${x.urgent ? red : ''}${x.daysSince} 天${x.urgent ? endr : ''}` : '', '', x.orderNo));
+      html += card('💰 該催的尾款', t.fd.length, fdRows, '沒有待收尾款') + card('🧾 已出貨未開發票', t.ni.length, niRows, '沒有未開發票');
+      html += `<div style="font-size:11px;color:var(--ink3);">尾款：預計日 7 天內、已過或沒填＝急。發票：出貨超過 7 天＝急。點一列開訂單。</div>`;
+    }
+  }
+  mc.innerHTML = html;
+}
+
 async function showShipDateAlerts(pre) {
   // v4.39 階段 3 第 4 步「今日待辦」（Molly 12/11）：取代原本的出貨橫幅
   //   要出貨：還有未出貨就提醒（已出貨／已完成／投產單／寄售月結單／已出清不算），表訂出貨日 ≦ 今天；admin、PM、倉管看得到
@@ -4584,6 +4742,9 @@ async function showShipDateAlerts(pre) {
   ship.sort((a, b) => b.late - a.late);
   const fd = (dg && dg.ok && dg.finalDue) || [], ni = (dg && dg.ok && dg.noInvoice) || [];
   window._todo = { ship, fd, ni, isAdmin, dgOk: !!(dg && dg.ok) };
+  if (typeof renderNav === 'function') renderNav();   // v4.50 側欄「今日待辦」數字
+  if (curTab === 'today' && typeof renderTodayPage === 'function') renderTodayPage(document.getElementById('mainContent'));
+  if (document.body.classList.contains('nav2')) return;   // v4.50 新版導覽：今日待辦是一頁，不再掛橫幅
   if (!ship.length && !fd.length && !ni.length) return;
   const u = a => a.filter(x => x.urgent).length;
   const parts = [`要出貨 <b>${ship.length}</b>`];
@@ -4593,8 +4754,8 @@ async function showShipDateAlerts(pre) {
   bar.style.cssText = 'display:flex;align-items:center;gap:8px;background:var(--gold-dk);color:#fff;font-size:12px;padding:6px 10px;line-height:1.5;cursor:pointer;';
   bar.innerHTML = `<span style="flex:1;">📋 今日待辦：${parts.join('｜')}</span><span style="padding:0 6px;font-weight:bold;white-space:nowrap;">查看 ›</span>`;
   bar.onclick = showTodoModal;
-  const app = document.getElementById('app');
-  app.insertBefore(bar, document.getElementById('mainContent'));
+  const _mc = document.getElementById('mainContent');
+  _mc.parentNode.insertBefore(bar, _mc);   // v4.50 mainContent 外多一層 #appCol，改用 parentNode
 }
 function showTodoModal() {
   const t = window._todo || { ship: [], fd: [], ni: [] };
@@ -4664,7 +4825,7 @@ async function showStockAlerts(pre) {
   bar.style.cssText = 'display:flex;align-items:center;gap:8px;background:var(--red);color:#fff;font-size:12px;padding:6px 10px;line-height:1.5;';
   bar.innerHTML = `<span style="flex:1;">⚠ 庫存低於安全水位（${res.count} 項）：${lines}</span><span style="cursor:pointer;padding:0 6px;font-weight:bold;" onclick="this.parentElement.remove()">✕</span>`;
   const app = document.getElementById('app');
-  app.insertBefore(bar, document.getElementById('mainContent'));
+  { const _mc = document.getElementById('mainContent'); _mc.parentNode.insertBefore(bar, _mc); }   // v4.50 改用 parentNode
 }
 
 function renderStockPage(mc) {
