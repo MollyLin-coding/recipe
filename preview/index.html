@@ -5431,7 +5431,7 @@ function giftPrint(id) {   // v4.67b 版面同客戶驗收單（_gfDocStyle／_g
     <div class="hl"><img src="${GIFT_LOGO}" alt="凱文南坡萬實業社"></div>
     <div class="hr">
       <div class="ttl">客戶驗收單<span class="tag">禮盒組</span></div>
-      <div class="nos">單號 <b>${e(c.checkNo)}</b><span class="sp"></span>${c.quoteNo ? '報價單號 <b>' + e(c.quoteNo) + '</b>' : '出貨內容 <b>' + (c.sets ? _nt(c.sets) + ' 組' : '單件') + '</b>'}</div>
+      <div class="nos">單號 <b>${e(c.checkNo)}</b><span class="sp"></span>${c.quoteNo ? '報價單號 <b>' + e(c.quoteNo) + '</b>' : '出貨內容 <b>' + giftContent(c).replace(/<[^>]+>/g, '').replace(/：.*$/, '') + '</b>'}</div>
     </div>
   </div>
   <div class="meta">
