@@ -96,8 +96,10 @@ body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;
 }
 .oc-sum{display:none;}
 @media(max-width:767px){
-  .oc-sum{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--ink2);margin-top:3px;padding:3px 0;}
-  .oc-sum .oc-tg{flex:0 0 auto;color:var(--gold-dk);font-weight:600;border:1px solid var(--border);border-radius:999px;padding:2px 10px;background:var(--bg);}
+  .oc-sum{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink2);margin-top:2px;padding:5px 0 3px;}
+  .oc-sum .oc-tg{flex:0 0 auto;color:var(--gold-dk);font-weight:700;font-size:13px;width:14px;}
+  .oc-sum .oc-st{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .oc:not(.open) .oc-m2{display:none;}
   .oc:not(.open) .oc-more{display:none !important;}
   .oc.open .oc-items{white-space:normal !important;}
   .ord-tools{width:100%;justify-content:flex-start !important;}
@@ -3085,6 +3087,7 @@ async function renderRuncardPage(mc) {
     </div>
     <div id="unboundRcArea"></div>
     <div id="runcardArea" style="display:none"></div>`; // v3.1.5 製作記錄區隱藏(主公指示，程式保留可復原)
+  _syncOrderScopeUI();   // v4.57 進行中／全部模式下月份選單一開始就停用（手機版直接收起來）
   if (isFinanceUser()) loadFinanceSummary();
   loadOrderMgmt();
   // v3.1.5 製作記錄區隱藏：不再初始渲染 renderBatchPage（函式保留；完成回報處的呼叫無害）
@@ -3235,7 +3238,9 @@ const HIDDEN_CLIENTS = ['Feeling Bar Cafe', '南坡萬公版'];
 // v4.57（Molly 12/12）：客戶下拉固定排序＝自有品牌 → OEM- → 換前標- → 其他 → 已封存；Feeling Bar 已停用＝封存（酒譜仍可查，排最後「已封存」區；新建單不再出現）
 const ARCHIVED_CLIENTS = ['Feeling Bar'];
 function clientRank(n) { n = String(n || ''); if (ARCHIVED_CLIENTS.includes(n)) return 9; if (n === '南坡萬v.2') return 0; if (/^OEM-/.test(n)) return 1; if (/^換前標-/.test(n)) return 2; return 3; }
-function sortClients(a) { return (a || []).slice().sort((x, y) => clientRank(x) - clientRank(y) || String(x).localeCompare(String(y), 'zh-Hant')); }
+// 名稱排序：去掉「OEM-／換前標-／經銷商－」前綴後，英文開頭在前（A→Z），中文在後（依筆畫）
+function nameCmp(x, y) { const k = v => String(v == null ? '' : v).replace(/^(OEM-|換前標-|經銷商－)/, '').trim(); const a = k(x), b = k(y), aa = /^[\x00-\x7f]/.test(a), bb = /^[\x00-\x7f]/.test(b); return aa !== bb ? (aa ? -1 : 1) : a.localeCompare(b, aa ? 'en' : 'zh-Hant', { sensitivity: 'base' }); }
+function sortClients(a) { return (a || []).slice().sort((x, y) => clientRank(x) - clientRank(y) || nameCmp(x, y)); }
 // 官網「酒款總覽」頁（/products/）順序；成品庫存與酒款下拉共用
 const SITE_ORDER = [/蜜香紅茶荔枝/, /茉莉香片脆梅/, /芭樂綠茶梅/, /包種茶青梅/, /白桃翠玉/, /海鹽西瓜/, /泰奶.*烏龍/, /煙燻百香果/, /青花椒烏梅/, /梔子花金萱/];
 function siteRank(n) { const i = SITE_ORDER.findIndex(re => re.test(String(n || ''))); return i < 0 ? 99 : i; }
@@ -3335,7 +3340,7 @@ function omClientFieldHtml(type, selected) {
       }).catch(() => { window._msCustLoading = false; });
     }
   }
-  if ((type === TYPE_OEM_CUSTOM_UI || type === TYPE_OEM_RELABEL_UI) && spec) spec = spec.slice().sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'zh-Hant'));   // v4.57 下拉固定排序
+  if ((type === TYPE_OEM_CUSTOM_UI || type === TYPE_OEM_RELABEL_UI) && spec) spec = spec.slice().sort((a, b) => nameCmp(a[1], b[1]));   // v4.57 下拉固定排序
   if (consignUi && !spec.length) {
     // bootstrap 的 consignDealers 還沒回來（登入後數十秒內開建單會遇到）：先用建單客戶表的「經銷商－*」頂著，同時背景抓一次回來重建清單
     spec = (TYPE_CLIENTS[TYPE_SHIP] || []).filter(p => String(p[0]).startsWith('經銷商－'));
@@ -3691,7 +3696,7 @@ function ocToggle(el, no) {
   const card = el.closest('.oc'); if (!card) return;
   const on = !card.classList.contains('open');
   card.classList.toggle('open', on); if (on) window._ocOpen.add(no); else window._ocOpen.delete(no);
-  const t = el.querySelector('.oc-tg'); if (t) t.textContent = on ? '▾ 收合' : '▸ 內容';
+  const t = el.querySelector('.oc-tg'); if (t) t.textContent = on ? '▾' : '▸';
 }
 function renderMonthOrders(orders) {
   renderUnboundRc(); // v3.8.4 訂單列表重繪時一併更新獨立卡區
@@ -3740,8 +3745,8 @@ function renderMonthOrders(orders) {
     return `<div class="oc${_ocOpen ? ' open' : ''}" onclick="showOrderDetail('${o.orderNo}')" style="cursor:pointer;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:${_isProdDone(o) ? '#e3f3e6' : 'var(--card)'};">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="flex:1;min-width:0;">
-        <div style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${o.orderCreator ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
-        <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span>${_sumTxt}</span><span class="oc-tg">${_ocOpen ? '▾ 收合' : '▸ 內容'}</span></div>
+        <div style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span class="oc-m2" style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${o.orderCreator ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
+        <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span class="oc-tg">${_ocOpen ? '▾' : '▸'}</span><span class="oc-st">${_sumTxt}</span></div>
         <div class="oc-more">
         <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
         ${shipLine}
@@ -4966,7 +4971,7 @@ function stgRender() {
   };
   const gm = {}, gk = [];
   bals.forEach(b => { const k = stgCusKey(b.customer); if (!gm[k]) { gm[k] = { name: b.customer, rows: [] }; gk.push(k); } gm[k].rows.push(b); });
-  gk.sort((x, y) => gm[x].name.localeCompare(gm[y].name, 'zh-Hant'));
+  gk.sort((x, y) => nameCmp(gm[x].name, gm[y].name));
   const groupsHtml = gk.map(k => {
     const g = gm[k], left = g.rows.reduce((t, b) => t + Math.max(0, +b.balance || 0), 0);
     const open = !!_stgCus || gk.length === 1 || _stgOpen.has(k);
