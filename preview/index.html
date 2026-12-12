@@ -6779,18 +6779,22 @@ async function gsDo() {
   if (!window._mgmtOrders && !_gsBusy) { _gsBusy = true; box.innerHTML = '<div class="gs-e"><span class="ld-spin"></span> 讀取訂單…</div>'; try { const r = await api((admin || isFinanceUser() || isPM()) ? { action: 'getOrders' } : { action: 'getOrders', view: 'bartender' }, true); if (r && r.ok) window._mgmtOrders = r.orders || []; } finally { _gsBusy = false; } }
   if (pmOrAdmin && !_gsQuotes) { _gsQuotes = []; api({ action: 'qsGetQuotes', filters: JSON.stringify({}) }, true).then(r => { _gsQuotes = (r && r.quotes) || []; if (document.getElementById('gsInp').value.trim()) gsDo(); }); }
   if (admin && !_ct && typeof ctLoad === 'function' && !window._gsCtAsked) { window._gsCtAsked = 1; api({ action: 'ctList' }, true).then(r => { if (r && r.ok) { _ct = r.contracts || []; window._ctTpl = r.templates || []; if (document.getElementById('gsInp').value.trim()) gsDo(); } }); }
-  const toks = q.split(/\s+/).map(t => _gsN(t).replace(/^lot/, '')).filter(Boolean);
+  // 「Lot 19」「lot19」＝只找 Lot 剛好是 19 的（不會對到日期或單號裡的 19）
+  const lm = q.match(/lot\s*[-#:]?\s*([0-9A-Za-z-]+)/i), lotQ = lm ? lm[1].replace(/^0+(?=\d)/, '').toLowerCase() : '';
+  const lotEq = l => !lotQ || String(l == null ? '' : l).trim().replace(/^lot\s*/i, '').replace(/^0+(?=\d)/, '').toLowerCase() === lotQ;
+  const toks = (lm ? q.replace(lm[0], ' ') : q).split(/\s+/).map(t => _gsN(t)).filter(Boolean);
   const hit = hay => { const h = _gsN(hay); return toks.every(t => h.indexOf(t) >= 0); };
   const lotTxt = l => l ? 'lot' + l + ' lot ' + l : '';
   const e = _escf, out = [];
-  const ords = (window._mgmtOrders || []).filter(o => hit([o.client, clientLabel(o.client), lotTxt(o.lot), o.orderNo, o.qsQuoteNo, o.custLot, (o.items || []).map(i => i.product).join(' '), o.orderType].join(' ')))
+  const ords = (window._mgmtOrders || []).filter(o => lotEq(o.lot) && hit([o.client, clientLabel(o.client), lotTxt(o.lot), o.orderNo, o.qsQuoteNo, o.custLot, (o.items || []).map(i => i.product).join(' '), o.orderType].join(' ')))
     .sort((a, b) => String(b.orderNo).localeCompare(String(a.orderNo))).slice(0, 8);
   if (ords.length) { out.push('<div class="gs-h">📦 訂單</div>'); ords.forEach(o => { _gsHits.length; out.push({ k: 'o', id: o.orderNo, html: '<b>' + e(clientLabel(o.client)) + '</b>' + (o.lot ? ' Lot ' + e(o.lot) : '') + ' <span class="gs-s">' + e(o.orderNo) + '・' + e(o.status || '') + (o.deliveryDate ? '・表訂 ' + e(o.deliveryDate) : '') + '</span><div class="gs-s">' + e((o.items || []).map(i => i.product + '×' + i.qty).join('、').slice(0, 80)) + '</div>' }); }); }
-  const rcs = (window._rcIdxRaw || []).filter(x => hit([x.client, clientLabel(x.client), x.orderNo, x.product, x.id].join(' '))).slice(0, 8);
+  const ordSet = new Set((window._mgmtOrders || []).filter(o => lotEq(o.lot)).map(o => o.orderNo));
+  const rcs = (window._rcIdxRaw || []).filter(x => (!lotQ || ordSet.has(x.orderNo)) && hit([x.client, clientLabel(x.client), x.orderNo, x.product, x.id].join(' '))).slice(0, 8);
   if (rcs.length) { out.push('<div class="gs-h">📋 Run Card</div>'); rcs.forEach(x => out.push({ k: 'r', id: x.id, html: '<b>' + e(x.product) + '</b> <span class="gs-s">' + e(clientLabel(x.client)) + '・' + e(x.id) + '・' + e(x.status || '') + '</span>' })); }
-  if (pmOrAdmin) { const qs = (_gsQuotes || []).filter(x => x.status !== '已刪除' && hit([x.clientName, x.quoteNo, (x.items || []).map(i => i.name + ' ' + lotTxt(i.lot)).join(' ')].join(' '))).sort((a, b) => String(b.quoteNo).localeCompare(String(a.quoteNo))).slice(0, 6);
+  if (pmOrAdmin) { const qs = (_gsQuotes || []).filter(x => x.status !== '已刪除' && (!lotQ || (x.items || []).some(i => lotEq(i.lot)) || ordSet.has((window._mgmtOrders || []).find(o => o.qsQuoteNo === x.quoteNo) ? (window._mgmtOrders || []).find(o => o.qsQuoteNo === x.quoteNo).orderNo : '')) && hit([x.clientName, x.quoteNo, (x.items || []).map(i => i.name + ' ' + lotTxt(i.lot)).join(' ')].join(' '))).sort((a, b) => String(b.quoteNo).localeCompare(String(a.quoteNo))).slice(0, 6);
     if (qs.length) { out.push('<div class="gs-h">🧾 報價單</div>'); qs.forEach(x => out.push({ k: 'q', id: x.quoteNo, html: '<b>' + e(x.clientName || '（未填客戶）') + '</b> <span class="gs-s">' + e(x.quoteNo) + '・$' + Math.round(Number(x.grandTotal) || 0).toLocaleString() + (x.status === '純報價' ? '・純報價' : '') + '</span>' })); } }
-  if (admin) { const cs = (_ct || []).filter(c => hit([c.client, c.contract_no, c.quote_no, c.note].join(' '))).slice(0, 5);
+  if (admin) { const cs = (_ct || []).filter(c => !lotQ && hit([c.client, c.contract_no, c.quote_no, c.note].join(' '))).slice(0, 5);
     if (cs.length) { out.push('<div class="gs-h">📜 合約</div>'); cs.forEach(c => out.push({ k: 'c', id: c.contract_no, html: '<b>' + e(c.client) + '</b> <span class="gs-s">' + e(c.contract_no) + '・' + e(c.sign_date || '') + '</span>' })); } }
   _gsHits = out.filter(x => typeof x === 'object'); _gsSel = -1; let n = -1;
   box.innerHTML = _gsHits.length ? out.map(x => typeof x === 'string' ? x : (n++, '<div class="gs-i" onmousedown="event.preventDefault();gsGo(' + n + ')">' + x.html + '</div>')).join('') : '<div class="gs-e">找不到「' + e(q) + '」' + (_gsBusy ? '（讀取中…）' : '') + '</div>';
