@@ -697,7 +697,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.67b-preview';
+const APP_VERSION='v4.68-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -6217,8 +6217,8 @@ function _ctLink(id, label) { if (!id) return ''; const u = /^https?:/.test(id) 
 function renderContractPage(mc) {
   if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
-    + '<div class="sec-hd"><div class="card-title" style="margin:0;">📜 合約</div><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="ctLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="ctEdit(null)">＋ 新增合約紀錄</button></div></div>'
-    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">已簽、待簽的合約都記在這裡；文件放雲端硬碟「合約檔案」資料夾，按鈕直接開。要套範本產生新合約，到報價系統「合約」頁產好，再把檔案 ID 填進來。</div>'
+    + '<div class="sec-hd"><div class="card-title" style="margin:0;">📜 合約</div><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="ctLoad()" title="重新讀取">↻</button><button class="btn btn-ghost btn-sm" onclick="ctTplDlg()">📄 範本</button><button class="btn btn-ghost btn-sm" onclick="ctEdit(null)">＋ 手動記一筆</button><button class="btn btn-primary btn-sm" onclick="ctGenDlg()">📝 產生合約</button></div></div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;">已簽、待簽的合約都記在這裡。「產生合約」用 Word 範本套客戶、報價單、酒譜資料，直接下載 Word（要 PDF 就在 Word 另存成 PDF）；產生的 Word 和簽回來的正本都存在每份合約的 📎 檔案裡。舊合約的雲端硬碟連結照舊可以開。</div>'
     + '<div style="margin-top:8px;"><input class="inp" id="ctKw" placeholder="搜尋客戶／合約號／報價單號" value="' + _ctE(_ctKw) + '" oninput="_ctKw=this.value;ctRender()" style="margin:0;max-width:320px;"></div>'
     + '</div><div id="ctArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>';
   if (_ct) ctRender(); else ctLoad();
@@ -6227,7 +6227,7 @@ async function ctLoad() {
   const r = await api({ action: 'ctList' });
   const area = document.getElementById('ctArea'); if (!area) return;
   if (!r || !r.ok) { area.innerHTML = '<div class="card"><div style="color:#c0392b;padding:14px;font-size:13px;">讀取失敗：' + _ctE((r && r.error) || '') + '</div></div>'; return; }
-  _ct = r.contracts || []; ctRender();
+  _ct = r.contracts || []; window._ctTpl = r.templates || []; ctRender();
 }
 function ctRender() {
   const area = document.getElementById('ctArea'); if (!area || !_ct) return;
@@ -6243,9 +6243,9 @@ function ctRender() {
         + '<td>' + _ctE(CT_TYPES[c.type] || c.type) + '</td><td>' + _ctE(c.client) + '</td><td style="white-space:nowrap;">' + _ctE(c.sign_date || '—') + '</td>'
         + '<td style="white-space:nowrap;">' + (c.term_start || c.term_end ? _ctE(c.term_start || '?') + ' ～ ' + _ctE(c.term_end || '?') : '—') + (exp ? '<div style="font-size:11px;color:var(--red);font-weight:700;">已過期</div>' : (soon ? '<div style="font-size:11px;color:var(--gold-dk);font-weight:700;">60 天內到期</div>' : '')) + '</td>'
         + '<td>' + _ctE(CT_STATUS[c.status] || c.status) + '</td>'
-        + '<td style="white-space:nowrap;">' + _ctLink(c.pdf_id, 'PDF') + ' ' + _ctLink(c.docx_id, 'Word') + ' ' + _ctLink(c.doc_id, 'Google 文件') + '</td>'
+        + '<td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;" onclick="ctFilesDlg(\'' + _ctE(c.contract_no) + '\')">📎 檔案' + (c.file_count ? '（' + c.file_count + '）' : '') + '</button> ' + _ctLink(c.pdf_id, 'PDF') + ' ' + _ctLink(c.docx_id, 'Word') + ' ' + _ctLink(c.doc_id, 'Google 文件') + '</td>'
         + '<td style="font-size:12px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + _ctE(c.note) + '">' + _ctE(String(c.note || '').split(/[｜\n]/)[0]) + '</td>'   // v4.51：備註只顯示第一段，整段滑鼠停留才看（Molly 12/12）
-        + '<td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="ctEdit(' + i + ')">✎</button></td></tr>';
+        + '<td style="white-space:nowrap;">' + (c.type === 'oem' || c.type === 'consign' ? '<button class="btn btn-ghost btn-sm" title="用這份的條件再產生一份 Word" onclick="ctGenDlg(\'' + _ctE(c.contract_no) + '\')">↻ 再產生</button> ' : '') + '<button class="btn btn-ghost btn-sm" onclick="ctEdit(' + i + ')">✎</button></td></tr>';
     }).join('') + '</tbody></table></div></div>';
   window._ctRows = rows;
 }
@@ -6278,6 +6278,419 @@ function ctEdit(i) {
     m.remove(); toast('已刪除'); await ctLoad();
   });
 }
+// ── v4.68 合約產生核心（Molly 12/12：廠務直接產 Word；佔位符規則照報價系統 v6_contract.gs 移植）──
+const CTG_CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'], CTG_BIG = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+function ctgCnNum(n, big) {
+  n = Math.floor(Math.abs(Number(n) || 0));
+  const d = big ? CTG_BIG : CTG_CN, u10 = big ? '拾' : '十', u100 = big ? '佰' : '百', u1000 = big ? '仟' : '千';
+  if (n === 0) return d[0];
+  let s = '';
+  const th = Math.floor(n / 1000), h = Math.floor(n % 1000 / 100), t = Math.floor(n % 100 / 10), o = n % 10;
+  if (th) s += d[th] + u1000;
+  if (h) s += d[h] + u100; else if (th && (t || o)) s += d[0];
+  if (t) s += ((t === 1 && !th && !h && !big) ? '' : d[t]) + u10; else if ((th || h) && o) s += d[0];
+  if (o) s += d[o];
+  return s;
+}
+function ctgCnAmount(n) {
+  n = Math.round(Number(n) || 0);
+  if (n === 0) return '零元';
+  const yi = Math.floor(n / 100000000), wan = Math.floor(n % 100000000 / 10000), rest = n % 10000;
+  let s = '';
+  if (yi) s += ctgCnNum(yi, true) + '億';
+  if (wan) s += ctgCnNum(wan, true) + '萬';
+  if (rest) s += ((yi || wan) && rest < 1000 ? '零' : '') + ctgCnNum(rest, true);
+  return s + '元';
+}
+const ctgNtd = n => 'NT$' + Math.round(Number(n) || 0).toLocaleString('en-US');
+const ctgMoneyCn = n => '新臺幣' + ctgCnAmount(n) + '（' + ctgNtd(n) + '）';
+const ctgNum = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+const ctgR = (v, d) => { const n = Number(v); if (!isFinite(n)) return 0; const m = Math.pow(10, d == null ? 2 : d); return Math.round(n * m) / m; };
+function ctgLiters(ml) { const L = Math.round((Number(ml) || 0) / 1000); return ctgCnNum(L) + '公升（' + L + ' L）'; }
+function ctgRoc(ymd, style) {
+  const m = String(ymd || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (!m) return String(ymd || '');
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (style === 'cn') return ctgCnNum(y - 1911) + '年' + ctgCnNum(mo) + '月' + ctgCnNum(d) + '日（西元' + y + '年' + mo + '月' + d + '日）';
+  return '中華民國' + (y - 1911) + '年' + mo + '月' + d + '日';
+}
+const ctgYm = ymd => { const m = String(ymd || '').match(/^(\d{4})-(\d{1,2})/); return m ? (+m[1]) + '年' + (+m[2]) + '月' : ''; };
+function ctgDiscountCn(d) { const pct = Math.round((Number(d) || 0.75) * 100); const t = Math.floor(pct / 10), o = pct % 10; return CTG_CN[t] + (o ? CTG_CN[o] : '') + '折'; }
+const ctgAbvText = p => { let s = (p.abv !== '' && p.abv != null) ? (p.abv + ' 度') : '＿＿度'; if (p.abvCalc !== '' && p.abvCalc != null) s += '（配方計算值 ' + p.abvCalc + ' 度）'; return s; };
+function ctgQtyText(p) { const vol = Number(p.volume) || 0, qty = Number(p.qty) || 0; if (!vol || !qty) return (qty ? qty + ' 瓶' : '＿＿＿ 瓶'); return ctgNum(vol * qty) + ' ml（' + ctgNum(qty) + ' 瓶）'; }
+const ctgUniq = a => a.filter((x, i) => a.indexOf(x) === i);
+
+// 附件二配方列：體積以「單瓶容量 × 占比」換算；不足 10 列補空白列（留手寫）
+function ctgRecipeRows(product) {
+  const rcp = product.recipe || {}, bottleVol = Number(product.volume) || 0;
+  const rows = (rcp.rows || []).filter(r => String(r.name || '').trim());
+  const out = rows.map((x, i) => {
+    const pct = Number(x.pct), vol = Number(x.vol);
+    let volTxt = '';
+    if (pct > 0 && bottleVol > 0) volTxt = String(ctgR(bottleVol * pct / 100, 1)); else if (vol > 0) volTxt = String(ctgR(vol, 1));
+    const nameTxt = String(x.name || '') + (x.method ? '\n' + x.method : '') + (x.note ? '\n' + x.note : '');
+    const abvOk = x.abv !== '' && x.abv != null && String(x.abv) !== '' && Number(x.abv) >= 0;
+    return { 項次: String(i + 1), 原料: nameTxt, 占比: pct > 0 ? ctgR(pct, 2) + '%' : '', 體積: volTxt, 原料酒精度: abvOk ? ctgR(x.abv, 2) + '%' : '', 提供方: x.by === '甲' ? '甲方' : (x.by === '乙' ? '乙方' : '') };
+  });
+  for (let i = out.length; i < 10; i++) out.push({ 項次: String(i + 1), 原料: '', 占比: '', 體積: '', 原料酒精度: '', 提供方: '' });
+  let sumPct = 0; rows.forEach(x => { sumPct += Number(x.pct) || 0; });
+  const abvC = (rcp.abvCalc !== '' && rcp.abvCalc != null) ? rcp.abvCalc : product.abvCalc;
+  return { rows: out, 總占比: (sumPct ? ctgR(sumPct, 1) : 100) + '%', 總體積: rows.length ? (bottleVol ? String(bottleVol) : (rcp.totalVol ? String(rcp.totalVol) : '')) : '',
+    計算酒精度: rows.length && abvC !== '' && abvC != null && Number(abvC) ? ctgR(abvC, 2) + '%' : '', 製程摘要: String(rcp.processNote || '').trim() || '＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿' };
+}
+
+// 代工：回傳 docxtemplater 資料
+function ctgOemData(p) {
+  const products = (p.products || []).filter(x => String(x.name || '').trim());
+  if (!products.length) throw new Error('至少要有一款委託製造產品');
+  const n = products.length, taxInc = (p.taxMode || 'inc') !== 'exc';
+  const c1 = n === 1
+    ? (a => '委託製造產品：品名「' + a.name + '」；酒精成分 ' + ctgAbvText(a) + '；容量 ' + (a.volume || '＿＿＿') + ' ml；本批數量 ' + ctgQtyText(a) + '；產品類別：再製酒類。')(products[0])
+    : '委託製造產品共' + ctgCnNum(n) + '款，規格如下：' + products.map((x, i) => '(' + (i + 1) + ')「' + x.name + '」：酒精成分 ' + ctgAbvText(x) + '、容量 ' + (x.volume || '＿＿＿') + ' ml、本批數量 ' + ctgQtyText(x)).join('；') + '。' + ctgCnNum(n) + '款產品之酒類品目均為再製酒類。';
+  const owner = { b: '本產品之配方由乙方研發並提供，其智慧財產權及營業秘密均歸乙方所有。', a: '本產品之配方由甲方提供，其智慧財產權及營業秘密歸甲方所有；乙方僅依甲方提供之配方及製程受託製造。', both: '本產品之配方由雙方共同開發，其智慧財產權及營業秘密之歸屬另以書面約定。' }[p.formulaOwner || 'b'];
+  const annual = p.annualMinMl ? (ctgCnNum(Math.round(p.annualMinMl / 1000)) + '公升（' + ctgNum(p.annualMinMl) + ' ml）') : '＿＿＿＿ ml';
+  let c4t, c4a, c4b, c4c;
+  if (p.clientSupplies) {
+    c4t = '甲方提供之原酒及原料';
+    c4a = '本產品由甲方提供之原酒或原料（品項：' + (p.supplyItems || '＿＿＿＿＿＿＿＿') + '），甲方應於投產日' + (p.supplyDays ? ctgCnNum(p.supplyDays) : '＿＿') + '日前交付至乙方指定地點，並同時提供合法進貨憑證及完稅證明。';
+    c4b = '甲方擔保前項原酒或原料為合法產製或進口、已依法完稅，且符合食品安全衛生管理法及相關法令之規定。';
+    c4c = '因甲方提供之原料遲延交付、數量短缺或品質瑕疵所生之損失、延誤及重製成本，由甲方負擔；乙方得順延交期而不負遲延責任，並就該原料本身之瑕疵不負品質保證責任。';
+  } else {
+    c4t = '原料供應';
+    c4a = '本產品所需之原酒、原料、包材及專業設備，全部由乙方提供；甲方不提供任何原酒或原料。';
+    c4b = '雙方日後如另以書面約定由甲方提供特定原酒或原料者，甲方應於投產日前十五日交付至乙方指定地點，並同時提供合法進貨憑證及完稅證明；甲方並擔保其為合法產製或進口、已依法完稅，且符合食品安全衛生管理法及相關法令之規定。';
+    c4c = '前款情形，因甲方提供之原料遲延交付、數量短缺或品質瑕疵所生之損失、延誤及重製成本，由甲方負擔；乙方得順延交期而不負遲延責任，並就該原料本身之瑕疵不負品質保證責任。';
+  }
+  const c5 = '出貨運費由乙方負擔，配送地點限於臺中市（含）以北至臺北市、新北市之區域，並以單批一次全數配送完畢為原則；如需分批配送，其運費另計' + (p.splitShipFee ? '，每次' + ctgMoneyCn(p.splitShipFee) : '') + '。指定地點逾前開區域者，運費由甲方負擔。';
+  const gs1Fee = Number(p.gs1Fee) || 0;
+  const gs1 = { b: '商品條碼（GS1）由乙方代為申請，並登記於甲方名下' + (gs1Fee ? '；申請費用每款' + ctgMoneyCn(gs1Fee) + (n > 1 ? '，' + ctgCnNum(n) + '款合計' + ctgMoneyCn(gs1Fee * n) : '') + '，由甲方負擔。' : '，申請費用由甲方負擔。'),
+    a: '商品條碼（GS1）由甲方自行申請並提供乙方；其登記及費用由甲方負責。', none: '商品條碼（GS1）如由乙方代為申請，應登記於甲方名下，申請費用由甲方負擔。' }[p.gs1 || 'none'];
+  const c7 = taxInc ? '前項代工單價已含菸酒稅及營業稅。' : '前項代工單價均為未稅價（已含菸酒稅），營業稅另行計收。';
+  const note1 = taxInc ? '上列單價已含菸酒稅及營業稅（再製酒類酒精成分20度以下者，每公升按酒精成分每度課徵菸酒稅新臺幣7元）。' : '上列單價、檢驗費及條碼登記費均為未稅價，營業稅 5% 另行加計，如上表所列。';
+  const lines = []; let sum = 0;
+  products.forEach(x => { const st = Math.round((Number(x.unitPrice) || 0) * (Number(x.qty) || 0)); sum += st; lines.push({ 品名: x.name + '（再製酒類）', 容量: (x.volume || '') + ' ml', 單價: ctgNum(x.unitPrice || 0), 數量: ctgNum(x.qty || 0), 小計: ctgNum(st) }); });
+  let fees = 0;
+  if (p.sgs && Number(p.sgsFee)) { const sg = Math.round(Number(p.sgsFee) * n); fees += sg; lines.push({ 品名: 'SGS 檢驗費（' + n + ' 款 × ' + ctgNum(p.sgsFee) + '）', 容量: '', 單價: '', 數量: n + ' 款', 小計: ctgNum(sg) }); }
+  if ((p.gs1 || 'none') === 'b' && gs1Fee) { const gf = Math.round(gs1Fee * n); fees += gf; lines.push({ 品名: 'GS1 條碼登記費（' + n + ' 款 × ' + ctgNum(gs1Fee) + '）', 容量: '', 單價: '', 數量: n + ' 款', 小計: ctgNum(gf) }); }
+  let untaxed, tax, total;
+  if (taxInc) { untaxed = Math.round(sum / 1.05) + fees; tax = (sum - Math.round(sum / 1.05)) + Math.round(fees * 0.05); total = sum + fees + Math.round(fees * 0.05); }
+  else { untaxed = sum + fees; tax = Math.round(untaxed * 0.05); total = untaxed + tax; }
+  const annex2 = products.map((x, k) => Object.assign({ 附件二序: n > 1 ? '之' + ctgCnNum(k + 1) : '', 附件二品名: n > 1 ? '　—　' + x.name : '', 產品名稱: x.name, 酒精成分: ctgAbvText(x), 容量: String(x.volume || '＿＿＿'), 本批數量: ctgQtyText(x) }, (r => ({ 配方: r.rows, 總占比: r.總占比, 總體積: r.總體積, 計算酒精度: r.計算酒精度, 製程摘要: r.製程摘要 }))(ctgRecipeRows(x))));
+  return {
+    甲方名稱: p.clientName, 甲方代表人: p.clientRep || '', 甲方統編: p.clientTaxId || '', 甲方地址: p.clientAddr || '', 甲方電話: p.clientPhone || '', 甲方Email: p.clientEmail || '', 甲方聯絡人: p.clientContact || '',
+    乙方Email: p.ourEmail || '', 乙方聯絡人: p.ourContact || '', 發票抬頭: p.invoiceTitle || p.clientName, 報價單號: p.quoteNo || '', 報價有效期限: p.quoteExpiry || '',
+    簽約日期: ctgRoc(p.signDate), 合約起日: ctgRoc(p.termStart, 'cn'), 合約迄日: ctgRoc(p.termEnd, 'cn'),
+    第一條產品: c1, 配方歸屬條款: owner, 年度最低下單量: annual,
+    首批最低批量: p.firstBatchL ? ctgLiters(p.firstBatchL * 1000) : '＿＿＿ L ', 後續最低批量: p.laterBatchL ? ctgLiters(p.laterBatchL * 1000) : '＿＿＿ L ',
+    第四條標題: c4t, 第四條第1款: c4a, 第四條第2款: c4b, 第四條第3款: c4c, 第五條第3款: c5, GS1條款: gs1, 代工單價稅別條款: c7,
+    保密違約金: p.secrecyPenalty ? ctgCnAmount(p.secrecyPenalty) + '（' + ctgNtd(p.secrecyPenalty) + '）' : '＿＿＿＿＿＿＿元',
+    附件三備註1: note1, 單價標題: taxInc ? '單價（含稅）' : '單價（未稅）', 品項: lines, 合計未稅: ctgNum(untaxed), 營業稅: ctgNum(tax), 運費: '乙方負擔', 總計: ctgNum(total),
+    附件二: annex2, _total: total
+  };
+}
+
+// 寄售：價目表列（系列標題列＋酒款列）與一般佔位符
+function ctgConsignData(p) {
+  const discount = Number(p.discount) || 0.75;
+  const prods = (p.products || []).slice().sort((a, b) => (Number(a.abv) || 0) - (Number(b.abv) || 0) || String(a.name).localeCompare(String(b.name), 'zh-Hant') || (Number(a.volume) || 0) - (Number(b.volume) || 0));
+  const priceRows = []; let last = '';
+  prods.forEach(x => {
+    const sn = ((Number(x.abv) || 0) >= 12 ? '典藏系列' : '經典系列') + '（ABV ' + (Number(x.abv) || 0) + '%）';
+    if (sn !== last) { priceRows.push({ series: '▸ ' + sn }); last = sn; }
+    const lp = Math.round(Number(x.listPrice) || 0);
+    priceRows.push({ 酒款: x.name, 規格: (x.volume || '') + 'ml', 建議零售價: ctgNum(lp), 寄售結算價: ctgNum(lp * discount), 酒精度: (Number(x.abv) || 0) + '%' });
+  });
+  return { text: { 乙方名稱: p.clientName, 乙方代表人: p.clientRep || '', 乙方統編: p.clientTaxId || '', 乙方地址: p.clientAddr || '', 乙方電話: p.clientPhone || '', 簽約日期: ctgRoc(p.signDate), 價目表日期: ctgYm(p.signDate), 結算折數: ctgDiscountCn(discount) }, priceRows };
+}
+
+const ctgXmlEsc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// 寄售價目表：模板裡含 {{系列}} 與 {{酒款}} 的兩個 <w:tr> 當樣板，依資料逐列展開
+function ctgExpandConsignRows(xml, priceRows) {
+  const trs = []; const re = /<w:tr[ >][\s\S]*?<\/w:tr>/g; let m;
+  while ((m = re.exec(xml))) trs.push({ s: m.index, e: m.index + m[0].length, x: m[0] });
+  const sr = trs.find(t => t.x.indexOf('{{系列}}') >= 0), pr = trs.find(t => t.x.indexOf('{{酒款}}') >= 0);
+  if (!sr || !pr) throw new Error('寄售範本找不到價目表的樣板列（{{系列}}／{{酒款}}）');
+  const out = priceRows.map(r => r.series ? sr.x.split('{{系列}}').join(ctgXmlEsc(r.series))
+    : ['酒款', '規格', '建議零售價', '寄售結算價', '酒精度'].reduce((x, k) => x.split('{{' + k + '}}').join(ctgXmlEsc(r[k])), pr.x)).join('');
+  const a = Math.min(sr.s, pr.s), b = Math.max(sr.e, pr.e);
+  return xml.slice(0, a) + out + xml.slice(b);
+}
+
+// 產 Word：tplBytes＝範本 docx（Uint8Array/ArrayBuffer），回傳 Uint8Array
+function ctgRender(PizZip, Docxtemplater, tplBytes, type, p) {
+  const zip = new PizZip(tplBytes);
+  let data;
+  if (type === 'consign') {
+    const c = ctgConsignData(p);
+    const f = 'word/document.xml';
+    zip.file(f, ctgExpandConsignRows(zip.file(f).asText(), c.priceRows));
+    data = c.text;
+  } else data = ctgOemData(p);
+  const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, delimiters: { start: '{{', end: '}}' }, nullGetter: () => '' });
+  doc.render(data);
+  return { bytes: doc.getZip().generate({ type: 'uint8array', compression: 'DEFLATE' }), total: data._total || 0 };
+}
+// ── v4.68 合約產生（Molly 12/12：廠務直接產 Word；範本與檔案存在廠務合約紀錄；附件二從酒譜帶入可改；只有 admin）──
+let _ctLibP = null;
+function ctLoadLibs() {   // docxtemplater＋pizzip 只在產合約時才載入
+  if (window.PizZip && window.docxtemplater) return Promise.resolve();
+  if (_ctLibP) return _ctLibP;
+  const add = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('載入失敗：' + src)); document.head.appendChild(s); });
+  _ctLibP = add('https://cdn.jsdelivr.net/npm/pizzip@3.3.0/dist/pizzip.min.js').then(() => add('https://cdn.jsdelivr.net/npm/docxtemplater@3.71.3/build/docxtemplater.js')).catch(e => { _ctLibP = null; throw e; });
+  return _ctLibP;
+}
+const ctB64ToBytes = b => { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+function ctBytesToB64(u) { let s = ''; const n = 0x8000; for (let i = 0; i < u.length; i += n) s += String.fromCharCode.apply(null, u.subarray(i, i + n)); return btoa(s); }
+const ctFileToB64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('讀檔失敗')); r.readAsDataURL(f); });
+function ctDownload(bytes, name, mime) { const blob = new Blob([bytes], { type: mime || 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+const CT_DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const ctSafeName = s => String(s || '').replace(/[\\/:*?"<>|#&'%]/g, '').replace(/\s+/g, ' ').trim();
+const ctKb = n => (Number(n) || 0) >= 1048576 ? ((n / 1048576).toFixed(1) + ' MB') : (Math.max(1, Math.round((Number(n) || 0) / 1024)) + ' KB');
+
+// ── 範本 ──
+function ctTplDlg() {
+  const t = (window._ctTpl || []), byT = k => t.find(x => x.type === k);
+  const row = (k, lab) => { const x = byT(k); return '<tr><td>' + lab + '</td><td>' + (x ? _ctE(x.filename) + '<div style="font-size:11px;color:var(--ink3);">' + ctKb(x.size) + '｜' + _ctE(x.updated_by) + ' ' + _ctE(x.updated_at) + '</div>' : '<span style="color:var(--red);">還沒上傳</span>') + '</td><td style="white-space:nowrap;">'
+    + (x ? '<button class="btn btn-ghost btn-sm" data-dl="' + k + '">下載</button> ' : '') + '<label class="btn btn-ghost btn-sm" style="cursor:pointer;">上傳新版<input type="file" accept=".docx" data-up="' + k + '" style="display:none;"></label></td></tr>'; };
+  const m = makeModal('<div class="modal-title">📄 合約範本（Word）</div>'
+    + '<div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:8px;">產合約時用這兩份 Word 範本套資料。要改合約文字：先下載範本，在 Word 改好（{{ }} 標記不要動），再上傳新版。之後產生的合約就用新版，已產生的不受影響。</div>'
+    + '<div class="tbl-wrap"><table><thead><tr><th>類型</th><th>目前範本</th><th></th></tr></thead><tbody>' + row('oem', '代工') + row('consign', '寄售') + '</tbody></table></div>'
+    + '<div class="fe" style="margin-top:10px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>');
+  m.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => lockRun(b, async () => {
+    const r = await api({ action: 'ctTplGet', type: b.dataset.dl }); if (!r || !r.ok) { toast('下載失敗：' + ((r && r.error) || '')); return; }
+    ctDownload(ctB64ToBytes(r.template.data), r.template.filename, CT_DOCX_MIME);
+  }));
+  m.querySelectorAll('[data-up]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (!/\.docx$/i.test(f.name)) { toast('範本要是 Word（.docx）檔'); return; }
+    const data = await ctFileToB64(f);
+    const r = await api({ action: 'ctTplSave', type: inp.dataset.up, filename: f.name, data });
+    if (!r || !r.ok) { toast('上傳失敗：' + ((r && r.error) || '')); return; }
+    toast('範本已更新'); m.remove(); await ctLoad(); ctTplDlg();
+  });
+}
+
+// ── 合約檔案（產生的 Word、簽署正本 PDF） ──
+const CT_FILE_KIND = { generated: '產生的 Word', signed: '簽署正本', other: '其他' };
+async function ctFilesDlg(no) {
+  const c = (_ct || []).find(x => x.contract_no === no) || {};
+  const m = makeModal('<div class="modal-title">📎 ' + _ctE(no) + '　' + _ctE(c.client || '') + '</div><div id="ctFl"><div style="padding:14px;text-align:center;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">'
+    + '<label class="btn btn-primary btn-sm" style="cursor:pointer;">⬆ 上傳簽署正本（PDF）<input type="file" accept=".pdf,image/*" data-k="signed" style="display:none;"></label>'
+    + '<label class="btn btn-ghost btn-sm" style="cursor:pointer;">⬆ 上傳其他檔案<input type="file" data-k="other" style="display:none;"></label>'
+    + '<button class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="this.closest(\'.modal-bg\').remove()">關閉</button></div>'
+    + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;">單一檔案上限約 10MB。上傳簽署正本後，合約狀態會改成「已簽署」。</div>');
+  const load = async () => {
+    const r = await api({ action: 'ctFileList', contract_no: no });
+    const box = m.querySelector('#ctFl'); if (!box) return;
+    if (!r || !r.ok) { box.innerHTML = '<div style="color:var(--red);">讀取失敗：' + _ctE((r && r.error) || '') + '</div>'; return; }
+    const fs = r.files || [];
+    box.innerHTML = fs.length ? '<div class="tbl-wrap"><table><thead><tr><th>類別</th><th>檔名</th><th>大小</th><th>上傳</th><th></th></tr></thead><tbody>' + fs.map(f => '<tr><td>' + _ctE(CT_FILE_KIND[f.kind] || f.kind) + '</td><td style="word-break:break-all;">' + _ctE(f.filename) + '</td><td>' + ctKb(f.size) + '</td><td style="font-size:11px;">' + _ctE(f.created_by) + '<br>' + _ctE(f.created_at) + '</td><td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" data-get="' + _ctE(f.id) + '">下載</button> <button class="btn btn-ghost btn-sm" style="color:var(--red);" data-del="' + _ctE(f.id) + '">🗑</button></td></tr>').join('') + '</tbody></table></div>'
+      : '<div style="color:var(--ink3);font-size:13px;padding:10px;">還沒有檔案</div>';
+    box.querySelectorAll('[data-get]').forEach(b => b.onclick = () => lockRun(b, async () => {
+      const x = await api({ action: 'ctFileGet', id: b.dataset.get }); if (!x || !x.ok) { toast('下載失敗：' + ((x && x.error) || '')); return; }
+      ctDownload(ctB64ToBytes(x.data), x.filename, x.mime);
+    }));
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => lockRun(b, async () => {
+      if (!confirm('刪除這個檔案？')) return;
+      const x = await api({ action: 'ctFileDelete', id: b.dataset.del }); if (!x || !x.ok) { toast('刪除失敗：' + ((x && x.error) || '')); return; }
+      toast('已刪除'); await load(); ctLoad();
+    }));
+  };
+  m.querySelectorAll('input[type=file]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { toast('檔案超過 10MB，請先壓縮'); inp.value = ''; return; }
+    const data = await ctFileToB64(f);
+    const r = await api({ action: 'ctFileAdd', contract_no: no, kind: inp.dataset.k, filename: f.name, mime: f.type || '', data });
+    inp.value = '';
+    if (!r || !r.ok) { toast('上傳失敗：' + ((r && r.error) || '')); return; }
+    if (inp.dataset.k === 'signed' && c.contract_no && c.status !== 'signed') {
+      const s = await api({ action: 'ctSave', contract: JSON.stringify(Object.assign({}, c, { status: 'signed' })), operator: (curUser && curUser.username) || '' });
+      if (!s || !s.ok) toast('檔案已存，但狀態沒改成已簽署：' + ((s && s.error) || ''));
+    }
+    toast('已上傳'); await load(); ctLoad();
+  });
+  load();
+}
+
+// ── 產生合約表單 ──
+const CT_LS = 'np_ct_our';
+function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產生一份（同一合約號）
+  const old = no ? (_ct || []).find(x => x.contract_no === no) : null;
+  let P = {}; try { P = old ? JSON.parse(old.params_json || '{}') : {}; } catch (_e) { P = {}; }
+  const our = (() => { try { return JSON.parse(localStorage.getItem(CT_LS) || '{}'); } catch (_e) { return {}; } })();
+  const today = _localDate(), ny = (() => { const d = new Date(today); d.setFullYear(d.getFullYear() + 1); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); })();
+  const e = _ctE, v = (k, d) => e(P[k] != null && P[k] !== '' ? P[k] : (d == null ? '' : d));
+  const sel = (id, opts, cur) => '<select class="inp" id="' + id + '" style="margin:0;">' + opts.map(o => '<option value="' + o[0] + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  const fg = (lab, html, flex) => '<div class="fg" style="flex:' + (flex || '1 1 150px') + '"><label>' + lab + '</label>' + html + '</div>';
+  const inp = (id, val, attrs) => '<input class="inp" id="' + id + '" value="' + val + '" style="margin:0;"' + (attrs || '') + '>';
+  const type = (old && old.type) || P.type || 'oem';
+  const m = makeModal('<div class="modal-title">📝 ' + (no ? '再產生合約 ' + e(no) : '產生合約') + '</div>'
+    + '<div class="form-row">' + fg('類型', sel('cg_type', [['oem', '代工（再製酒類委託生產契約書）'], ['consign', '寄售（自有品牌酒款寄售合作契約書）']], type), '1 1 260px')
+    + fg('客戶（從客戶與價目帶入）', '<select class="inp" id="cg_cust" style="margin:0;"><option value="">載入中…</option></select>', '2 1 240px') + '</div>'
+    + '<div class="card" style="padding:10px;margin:8px 0;"><div style="font-weight:700;font-size:13px;margin-bottom:6px;" id="cg_partyLab">甲方（委託廠商）</div>'
+    + '<div class="form-row">' + fg('名稱 *', inp('cg_name', v('clientName'))) + fg('負責人／代表人', inp('cg_rep', v('clientRep'))) + fg('統一編號', inp('cg_tax', v('clientTaxId'))) + '</div>'
+    + '<div class="form-row">' + fg('地址', inp('cg_addr', v('clientAddr')), '2 1 260px') + fg('電話', inp('cg_phone', v('clientPhone'))) + '</div>'
+    + '<div class="form-row cg-oem">' + fg('聯絡人', inp('cg_contact', v('clientContact'))) + fg('Email', inp('cg_email', v('clientEmail'))) + fg('發票抬頭', inp('cg_inv', v('invoiceTitle'))) + '</div></div>'
+    + '<div class="form-row">' + fg('簽約日', inp('cg_sign', v('signDate', today), ' type="date"')) + fg('契約起', inp('cg_ts', v('termStart', today), ' type="date"')) + fg('契約迄', inp('cg_te', v('termEnd', ny), ' type="date"')) + '</div>'
+    // 代工
+    + '<div class="cg-oem">'
+    + '<div class="form-row">' + fg('報價單（帶入品項與金額，可不選）', '<select class="inp" id="cg_quote" style="margin:0;"><option value="">— 不帶報價單 —</option></select>', '2 1 260px') + fg('報價有效期限', inp('cg_qexp', v('quoteExpiry'))) + fg('單價', sel('cg_taxm', [['inc', '含稅'], ['exc', '未稅']], P.taxMode || 'inc')) + '</div>'
+    + '<div style="font-weight:700;font-size:13px;margin:8px 0 4px;">委託製造產品（每款一張附件二）</div>'
+    + '<div class="tbl-wrap"><table id="cg_prods"><thead><tr><th>品名（酒標品名）</th><th>標示度數</th><th>配方計算度數</th><th>容量 ml</th><th>本批瓶數</th><th>單價</th><th></th></tr></thead><tbody></tbody></table></div>'
+    + '<button class="btn btn-ghost btn-sm" id="cg_addp" style="margin-top:4px;">＋ 加一款</button>'
+    + '<div class="form-row" style="margin-top:8px;">' + fg('配方歸屬', sel('cg_owner', [['b', '乙方（南坡萬）研發提供'], ['a', '甲方提供'], ['both', '雙方共同開發']], P.formulaOwner || 'b'))
+    + fg('GS1 條碼', sel('cg_gs1', [['none', '一般條款（如代申請，登記甲方名下）'], ['b', '乙方代申請'], ['a', '甲方自行申請']], P.gs1 || 'none')) + fg('GS1 每款費用', inp('cg_gs1fee', v('gs1Fee', 1500), ' type="number"')) + '</div>'
+    + '<div class="form-row">' + fg('SGS 檢驗', '<label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="cg_sgs"' + (P.sgs ? ' checked' : '') + '>列入附件三</label>') + fg('SGS 每款費用', inp('cg_sgsfee', v('sgsFee', 4000), ' type="number"'))
+    + fg('分批配送每次運費', inp('cg_split', v('splitShipFee'), ' type="number" placeholder="空白＝另計"')) + fg('保密違約金', inp('cg_pen', v('secrecyPenalty'), ' type="number" placeholder="空白＝留手寫"')) + '</div>'
+    + '<div class="form-row">' + fg('首批最低批量（公升）', inp('cg_first', v('firstBatchL'), ' type="number"')) + fg('後續最低批量（公升）', inp('cg_later', v('laterBatchL'), ' type="number"')) + fg('年度最低下單量（ml）', inp('cg_annual', v('annualMinMl'), ' type="number"')) + '</div>'
+    + '<div class="form-row">' + fg('甲方提供原酒／原料', '<label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="cg_sup"' + (P.clientSupplies ? ' checked' : '') + '>有</label>') + fg('提供品項', inp('cg_supi', v('supplyItems')), '2 1 220px') + fg('投產前幾日交付', inp('cg_supd', v('supplyDays'), ' type="number"')) + '</div>'
+    + '<div class="form-row">' + fg('乙方聯絡人', inp('cg_ourc', e(P.ourContact || our.contact || ''))) + fg('乙方 Email', inp('cg_oure', e(P.ourEmail || our.email || ''))) + '</div>'
+    + '</div>'
+    // 寄售
+    + '<div class="cg-cs">'
+    + '<div class="form-row">' + fg('結算折數（例 0.75＝七五折）', inp('cg_disc', v('discount', 0.75), ' type="number" step="0.01"')) + '</div>'
+    + '<div style="font-weight:700;font-size:13px;margin:8px 0 4px;">附件一 價目表酒款（勾選要列的）</div><div id="cg_csList" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;"></div>'
+    + '</div>'
+    + '<div class="fg"><label>備註（存在合約紀錄）</label><textarea class="inp" id="cg_note" rows="2" style="margin:0;font-size:12px;">' + e((old && old.note) || P.note || '') + '</textarea></div>'
+    + '<div class="fe" style="margin-top:10px;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="this.closest(\'.modal-bg\').remove()">取消</button><button class="btn btn-primary btn-sm" id="cg_go">產生 Word 並存檔</button></div>', { locked: true });
+  const q = id => m.querySelector('#' + id), val = id => String((q(id) || {}).value || '').trim(), num = id => { const s = val(id); return s === '' ? '' : Number(s); };
+  const setType = () => { const t = val('cg_type'); m.querySelectorAll('.cg-oem').forEach(x => x.style.display = t === 'oem' ? '' : 'none'); m.querySelectorAll('.cg-cs').forEach(x => x.style.display = t === 'consign' ? '' : 'none'); q('cg_partyLab').textContent = t === 'oem' ? '甲方（委託廠商）' : '乙方（受託銷售人）'; };
+  q('cg_type').onchange = () => { setType(); ctRenderCsList(); };
+  setType();
+
+  // 產品列＋附件二配方
+  const tb = m.querySelector('#cg_prods tbody');
+  const recipeOpts = () => {
+    const by = {}; (recipeList || []).forEach(r => { (by[r.client] = by[r.client] || []).push(r); });
+    const cn = val('cg_name'), key = s => String(s || '').replace(/^(全客製|OEM)[-－_]/i, '').replace(/[\s　]+/g, '').toLowerCase();
+    const hit = c => { const a = key(c), b = key(cn); return !!(a && b && (a === b || a.includes(b) || b.includes(a))); };
+    return '<option value="">— 選酒譜 —</option>' + Object.keys(by).sort((a, b) => (hit(b) ? 1 : 0) - (hit(a) ? 1 : 0)).map(c => '<optgroup label="' + (hit(c) ? '★ ' : '') + e(c) + '">' + by[c].map(r => '<option value="' + e(c + '\u0001' + r.sheet) + '">' + e(r.recipeName || r.sheet) + '</option>').join('') + '</optgroup>').join('');
+  };
+  const rcpRow = (x) => '<tr><td><input class="inp" data-r="name" value="' + e(x.name || '') + '" style="margin:0;min-width:140px;"></td><td><input class="inp" data-r="pct" type="number" step="0.01" value="' + e(x.pct == null ? '' : x.pct) + '" style="margin:0;width:70px;"></td><td><input class="inp" data-r="abv" type="number" step="0.01" value="' + e(x.abv == null ? '' : x.abv) + '" style="margin:0;width:70px;"></td><td><select class="inp" data-r="by" style="margin:0;"><option value="乙"' + (x.by === '甲' ? '' : ' selected') + '>乙方</option><option value="甲"' + (x.by === '甲' ? ' selected' : '') + '>甲方</option></select></td><td><input class="inp" data-r="method" value="' + e(x.method || '') + '" style="margin:0;" placeholder="製作方式／品牌（印在品名下一行）"></td><td><button class="btn btn-ghost btn-sm" data-rx>✕</button></td></tr>';
+  const addProd = (p) => {
+    p = p || {};
+    const tr = document.createElement('tr'); tr.className = 'cg-p';
+    tr.innerHTML = '<td><input class="inp" data-f="name" value="' + e(p.name || '') + '" style="margin:0;min-width:150px;"></td><td><input class="inp" data-f="abv" type="number" step="0.1" value="' + e(p.abv == null ? '' : p.abv) + '" style="margin:0;width:70px;"></td><td><input class="inp" data-f="abvCalc" type="number" step="0.01" value="' + e(p.abvCalc == null ? '' : p.abvCalc) + '" style="margin:0;width:80px;"></td><td><input class="inp" data-f="volume" type="number" value="' + e(p.volume || '') + '" style="margin:0;width:75px;"></td><td><input class="inp" data-f="qty" type="number" value="' + e(p.qty || '') + '" style="margin:0;width:75px;"></td><td><input class="inp" data-f="unitPrice" type="number" value="' + e(p.unitPrice || '') + '" style="margin:0;width:80px;"></td><td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" data-tg>配方 ▾</button> <button class="btn btn-ghost btn-sm" style="color:var(--red);" data-px>✕</button></td>';
+    const dr = document.createElement('tr'); dr.className = 'cg-r'; dr.style.display = 'none';
+    const rc = p.recipe || {};
+    dr.innerHTML = '<td colspan="7" style="background:var(--gold-lt);"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;"><b style="font-size:12px;">附件二 配方</b><select class="inp" data-src style="margin:0;max-width:280px;">' + recipeOpts() + '</select><button class="btn btn-primary btn-sm" data-imp>帶入</button><button class="btn btn-ghost btn-sm" data-add>＋ 加一列</button><span data-msg style="font-size:11px;color:var(--ink3);">空白＝合約上留手寫表格</span></div>'
+      + '<div class="tbl-wrap"><table><thead><tr><th>原料名稱／品牌</th><th>占比 %</th><th>原料酒精度 %</th><th>提供方</th><th>製作方式／備註</th><th></th></tr></thead><tbody data-rows>' + (rc.rows || []).map(rcpRow).join('') + '</tbody></table></div>'
+      + '<div class="form-row" style="margin-top:6px;"><div class="fg" style="flex:2 1 260px"><label>製程摘要／特殊條件</label><input class="inp" data-proc value="' + e(rc.processNote || '') + '" style="margin:0;" placeholder="空白＝留手寫線"></div><div class="fg" style="flex:1 1 120px"><label>計算酒精度 %</label><input class="inp" data-abvc type="number" step="0.01" value="' + e(rc.abvCalc == null ? '' : rc.abvCalc) + '" style="margin:0;"></div></div>'
+      + '<div style="font-size:11px;color:var(--ink3);">實際體積＝單瓶容量 × 占比，自動算。帶入後每一格都可以改。</div></td>';
+    tb.appendChild(tr); tb.appendChild(dr);
+    tr.querySelector('[data-tg]').onclick = () => { dr.style.display = dr.style.display === 'none' ? '' : 'none'; };
+    tr.querySelector('[data-px]').onclick = () => { tr.remove(); dr.remove(); };
+    const rows = dr.querySelector('[data-rows]');
+    const bindX = () => rows.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => b.closest('tr').remove());
+    bindX();
+    dr.querySelector('[data-add]').onclick = () => { rows.insertAdjacentHTML('beforeend', rcpRow({})); bindX(); };
+    dr.querySelector('[data-imp]').onclick = () => lockRun(dr.querySelector('[data-imp]'), async () => {
+      const s = dr.querySelector('[data-src]').value; if (!s) { toast('先選酒譜'); return; }
+      const [client, sheet] = s.split('\u0001');
+      const r = await api({ action: 'getRecipe', client, sheet });
+      if (!r || !r.ok) { toast('讀酒譜失敗：' + ((r && r.error) || '')); return; }
+      rows.innerHTML = (r.ingredients || []).map(x => rcpRow({ name: x.name, pct: Math.round((Number(x.pct) || 0) * 100) / 100, abv: Number(x.abv) || 0, by: '乙', method: x.method || '' })).join('');
+      bindX();
+      dr.querySelector('[data-proc]').value = r.processNote || '';
+      dr.querySelector('[data-abvc]').value = r.abv || '';
+      if (!tr.querySelector('[data-f=abvCalc]').value && r.abv) tr.querySelector('[data-f=abvCalc]').value = r.abv;
+      dr.querySelector('[data-msg]').textContent = '已帶入：' + client + '／' + (r.recipeName || sheet) + '（' + (r.ingredients || []).length + ' 項）';
+    });
+  };
+  const prods0 = (P.products && P.products.length) ? P.products : [{}];
+  if (type === 'oem') prods0.forEach(addProd); else addProd({});
+  q('cg_addp').onclick = () => addProd({});
+
+  // 客戶、報價單、寄售酒款
+  let M = null, QS = [];
+  const ctRenderCsList = () => {
+    if (!M || val('cg_type') !== 'consign') return;
+    const fam = {}; (M.families || []).forEach(f => { fam[f.family_id] = f; });
+    const chosen = (type === 'consign' && P.products) ? P.products.map(x => x.productId) : null;
+    const list = (M.products || []).filter(x => x.active && Number(x.list_price) > 0 && fam[x.family_id] && !fam[x.family_id].owner_customer_id && fam[x.family_id].active)
+      .map(x => ({ id: x.product_id, name: fam[x.family_id].public_name || fam[x.family_id].internal_name, volume: x.volume_ml, abv: x.abv, listPrice: x.list_price }))
+      .sort((a, b) => (Number(a.abv) || 0) - (Number(b.abv) || 0) || String(a.name).localeCompare(String(b.name), 'zh-Hant') || (a.volume || 0) - (b.volume || 0));
+    q('cg_csList').innerHTML = list.length ? list.map(x => '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 2px;"><input type="checkbox" data-cs="' + e(x.id) + '"' + (!chosen || chosen.indexOf(x.id) >= 0 ? ' checked' : '') + '>' + e(x.name) + '　' + e(x.volume) + 'ml　' + e(x.abv) + '%　建議零售價 $' + e(x.listPrice) + '</label>').join('') : '<div style="color:var(--ink3);font-size:12px;">客戶與價目裡沒有公版酒款價目</div>';
+    q('cg_csList')._list = list;
+  };
+  const fillCust = () => {
+    const c = M && M.customers.find(x => x.customer_id === val('cg_cust')); if (!c) return;
+    const set = (id, s) => { if (s != null && s !== '') q(id).value = s; };
+    set('cg_name', c.invoice_title || c.name); set('cg_tax', c.tax_id); set('cg_addr', c.address); set('cg_phone', c.phone); set('cg_contact', c.contact); set('cg_email', c.email); set('cg_inv', c.invoice_title);
+    const cs = (M.consignSettings || []).find(x => x.customer_id === c.customer_id); if (cs && cs.discount) q('cg_disc').value = cs.discount > 1 ? cs.discount / 100 : cs.discount;
+    const qo = QS.filter(x => { const n = String(x.clientName || ''); return !!n && (n.includes(c.name) || String(c.name).includes(n) || (!!c.invoice_title && n.includes(c.invoice_title))); });
+    q('cg_quote').innerHTML = '<option value="">— 不帶報價單 —</option>' + (qo.length ? '<optgroup label="這個客戶的報價單">' + qo.map(x => '<option value="' + e(x.quoteNo) + '">' + e(x.quoteNo) + '｜' + e(x.clientName) + '</option>').join('') + '</optgroup>' : '') + '<optgroup label="全部報價單">' + QS.map(x => '<option value="' + e(x.quoteNo) + '">' + e(x.quoteNo) + '｜' + e(x.clientName) + '</option>').join('') + '</optgroup>';
+  };
+  (async () => {
+    const [mr, qr] = await Promise.all([api({ action: 'getMasters' }, true), api({ action: 'qsGetQuotes', filters: JSON.stringify({}) }, true)]);
+    if (!mr || !mr.ok) { toast('讀客戶失敗'); return; }
+    M = mr; QS = ((qr && qr.quotes) || []).sort((a, b) => String(b.quoteNo).localeCompare(String(a.quoteNo)));
+    const cu = M.customers.filter(c => c.active).sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-Hant'));
+    q('cg_cust').innerHTML = '<option value="">— 選客戶（或直接在下面填）—</option>' + cu.map(c => '<option value="' + e(c.customer_id) + '"' + (old && old.customer_id === c.customer_id ? ' selected' : '') + '>' + e(c.name) + (c.customer_type ? '（' + e(c.customer_type) + '）' : '') + '</option>').join('');
+    q('cg_quote').innerHTML = '<option value="">— 不帶報價單 —</option>' + QS.map(x => '<option value="' + e(x.quoteNo) + '">' + e(x.quoteNo) + '｜' + e(x.clientName) + '</option>').join('');
+    if (P.quoteNo) q('cg_quote').value = P.quoteNo;
+    ctRenderCsList();
+  })();
+  q('cg_cust').onchange = () => { fillCust(); };
+  q('cg_quote').onchange = () => lockRun(q('cg_quote'), async () => {
+    const no2 = val('cg_quote'); if (!no2) return;
+    const r = await api({ action: 'qsGetQuoteById', quoteNo: no2 }); if (!r || !r.ok) { toast('讀報價單失敗'); return; }
+    const qt = r.quote;
+    if (!val('cg_name')) q('cg_name').value = qt.clientName || '';
+    ['cg_tax:clientTaxId', 'cg_addr:clientAddress', 'cg_phone:contactPhone', 'cg_contact:contactName', 'cg_inv:invoiceTitle'].forEach(s => { const [id, k] = s.split(':'); if (!val(id) && qt[k]) q(id).value = qt[k]; });
+    q('cg_qexp').value = String(qt.expiryDate || '').replace(/-/g, '/');
+    q('cg_taxm').value = qt.priceMode === 'exc' ? 'exc' : 'inc';
+    const its = (qt.items || []).filter(it => it.itemType === 'bottle' && String(it.name || '').trim());
+    if (its.length) { tb.innerHTML = ''; its.forEach(it => addProd({ name: it.name, volume: it.volume, qty: it.qty, unitPrice: it.unitPrice })); toast('已帶入 ' + its.length + ' 款'); }
+    else toast('這張報價單沒有酒款品項');
+  });
+
+  const collect = () => {
+    const t = val('cg_type');
+    const p = { type: t, clientName: val('cg_name'), clientRep: val('cg_rep'), clientTaxId: val('cg_tax'), clientAddr: val('cg_addr'), clientPhone: val('cg_phone'), signDate: val('cg_sign'), termStart: val('cg_ts'), termEnd: val('cg_te'), note: val('cg_note') };
+    if (t === 'oem') {
+      Object.assign(p, { clientContact: val('cg_contact'), clientEmail: val('cg_email'), invoiceTitle: val('cg_inv'), quoteNo: val('cg_quote'), quoteExpiry: val('cg_qexp'), taxMode: val('cg_taxm'),
+        formulaOwner: val('cg_owner'), gs1: val('cg_gs1'), gs1Fee: num('cg_gs1fee'), sgs: q('cg_sgs').checked, sgsFee: num('cg_sgsfee'), splitShipFee: num('cg_split'), secrecyPenalty: num('cg_pen'),
+        firstBatchL: num('cg_first'), laterBatchL: num('cg_later'), annualMinMl: num('cg_annual'), clientSupplies: q('cg_sup').checked, supplyItems: val('cg_supi'), supplyDays: num('cg_supd'), ourContact: val('cg_ourc'), ourEmail: val('cg_oure'), products: [] });
+      tb.querySelectorAll('tr.cg-p').forEach(tr => {
+        const g = k => String(tr.querySelector('[data-f=' + k + ']').value || '').trim(), dr = tr.nextElementSibling;
+        const rows = [...dr.querySelectorAll('[data-rows] tr')].map(r2 => { const h = k => String(r2.querySelector('[data-r=' + k + ']').value || '').trim(); return { name: h('name'), pct: h('pct') === '' ? '' : Number(h('pct')), abv: h('abv') === '' ? '' : Number(h('abv')), by: h('by'), method: h('method') }; }).filter(x => x.name);
+        const ac = dr.querySelector('[data-abvc]').value;
+        if (g('name')) p.products.push({ name: g('name'), abv: g('abv') === '' ? '' : Number(g('abv')), abvCalc: g('abvCalc') === '' ? '' : Number(g('abvCalc')), volume: Number(g('volume')) || '', qty: Number(g('qty')) || '', unitPrice: Number(g('unitPrice')) || 0,
+          recipe: { rows, processNote: dr.querySelector('[data-proc]').value.trim(), abvCalc: ac === '' ? '' : Number(ac) } });
+      });
+    } else {
+      p.discount = Number(val('cg_disc')) || 0.75;
+      const list = q('cg_csList')._list || [];
+      p.products = [...m.querySelectorAll('[data-cs]:checked')].map(b => list.find(x => x.id === b.dataset.cs)).filter(Boolean).map(x => ({ productId: x.id, name: x.name, volume: x.volume, abv: x.abv, listPrice: x.listPrice }));
+    }
+    return p;
+  };
+  q('cg_go').onclick = () => lockRun(q('cg_go'), async () => {
+    const p = collect();
+    if (!p.clientName) { toast('請填' + (p.type === 'oem' ? '甲方' : '乙方') + '名稱'); return; }
+    if (!p.products.length) { toast(p.type === 'oem' ? '至少要有一款產品' : '至少勾一款價目表酒款'); return; }
+    if (p.type === 'consign' && !(p.discount > 0 && p.discount <= 1)) { toast('結算折數要在 0～1 之間'); return; }
+    try { localStorage.setItem(CT_LS, JSON.stringify({ contact: p.ourContact || '', email: p.ourEmail || '' })); } catch (_e) { /* 無痕模式 */ }
+    const tr = await api({ action: 'ctTplGet', type: p.type });
+    if (!tr || !tr.ok) { toast((tr && tr.error) || '讀範本失敗'); return; }
+    await ctLoadLibs();
+    let out;
+    try { out = ctgRender(window.PizZip, window.docxtemplater, ctB64ToBytes(tr.template.data), p.type, p); }
+    catch (err) { const d = err && err.properties && err.properties.errors ? err.properties.errors.map(x => x.properties && x.properties.explanation).join('；') : ''; toast('套範本失敗：' + (d || (err && err.message) || err)); return; }
+    const cs = old ? Object.assign({}, old) : { status: 'draft', created_by: (curUser && curUser.username) || '' };
+    Object.assign(cs, { type: p.type, client: p.clientName, customer_id: val('cg_cust') || (old && old.customer_id) || '', quote_no: p.quoteNo || (old && old.quote_no) || '', sign_date: p.signDate, term_start: p.termStart, term_end: p.termEnd, params_json: JSON.stringify(p), note: p.note || '' });
+    const sr = await api({ action: 'ctSave', contract: JSON.stringify(cs), operator: (curUser && curUser.username) || '' });
+    if (!sr || !sr.ok) { toast('存合約紀錄失敗：' + ((sr && sr.error) || '')); return; }
+    const fname = ctSafeName(p.clientName + '_' + sr.contract_no + '_' + (p.type === 'oem' ? '代工合約' : '寄售合約') + '_凱文南坡萬實業社') + '.docx';
+    const fr = await api({ action: 'ctFileAdd', contract_no: sr.contract_no, kind: 'generated', filename: fname, mime: CT_DOCX_MIME, data: ctBytesToB64(out.bytes) });
+    if (!fr || !fr.ok) toast('Word 已產生，但存檔失敗：' + ((fr && fr.error) || '') + '（先下載保留）');
+    ctDownload(out.bytes, fname, CT_DOCX_MIME);
+    m.remove(); toast('已產生 ' + sr.contract_no + '，Word 已下載並存在合約檔案'); await ctLoad();
+  });
+}
+
 function renderMasterPage(mc) {
   if (!curUser || curUser.role !== 'admin') { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin 可見</div></div>'; return; }
   mc.innerHTML = '<div class="card" style="margin-bottom:10px;">'
