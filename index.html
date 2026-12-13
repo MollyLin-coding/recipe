@@ -671,6 +671,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab"        data-tab="me"        onclick="switchTab('me')">       <span class="ni">👤</span><span>我的</span></div><!-- v4.23 打卡：內部同仁 -->
     <div class="nav-tab"        data-tab="hr"        onclick="switchTab('hr')" style="display:none;"><span class="ni">🧑‍💼</span><span>人事</span></div><!-- v4.23 只認帳號（主公） -->
     <div class="nav-tab"        data-tab="inventory" onclick="switchTab('inventory')"><span class="ni">🧪</span><span>原料/資材庫</span></div>
+    <div class="nav-tab label-tab" data-tab="label" onclick="switchTab('label')" style="display:none;"><span class="ni">🏷</span><span>酒標製作需求</span></div><!-- v4.73 admin／PM／倉管／美編 -->
     <div class="nav-tab rd-tab" data-tab="rd"      onclick="switchTab('rd')">       <span class="ni">🔬</span><span>研發試算</span></div><!-- v4.32 admin＋PM（Molly 12/10）；PM 只看得到自己的記錄（後端 ROLE_MATRIX／getRdRecords 為準） -->
     <div class="nav-tab gift-tab" data-tab="gift"    onclick="switchTab('gift')">     <span class="ni">🎁</span><span>禮盒組出貨</span></div><!-- v4.67 admin／PM／倉管 -->
     <div class="nav-tab"        data-tab="stock"     onclick="switchTab('stock')">    <span class="ni">🗄️</span><span>成品庫存</span></div>
@@ -717,7 +718,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.72';
+const APP_VERSION='v4.73';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1038,7 +1039,8 @@ async function _bootApp(username, role) {
   document.querySelectorAll('.qt-tab').forEach(el => el.style.display = canQuote() ? '' : 'none');   // v4.35 報價單：admin＋PM
   document.querySelectorAll('.gift-tab').forEach(el => el.style.display = canGift() ? '' : 'none');   // v4.67 禮盒組出貨：admin／PM／倉管
   // 角色分頁分流：倉管=run card+庫存；財務(Lulu)=只看訂單/run card(含金流總覽)；FB觀看(上海Jason)=只看酒譜；其餘角色維持原本可見範圍
-  const ROLE_TABS = { '倉管': ['batch', 'po', 'recipe', 'stock', 'inventory', 'gift', 'meeting', 'event', 'me'], '財務': ['batch', 'po', 'event', 'me'], 'FB觀看': ['recipe'] };   // v4.04 倉管／財務 +po   // v3.58 倉管 +meeting（只看工務型，後端強制） // v3.3 主公指示：小李(倉管)加開 酒譜/run card
+  document.querySelectorAll('.label-tab').forEach(el => el.style.display = canLabel() ? '' : 'none');   // v4.73 酒標製作需求：admin／PM／倉管／美編
+  const ROLE_TABS = { '倉管': ['batch', 'po', 'recipe', 'stock', 'inventory', 'label', 'gift', 'meeting', 'event', 'me'], '財務': ['batch', 'po', 'event', 'me'], 'FB觀看': ['recipe'], '美編': ['label'] };   // v4.73 倉管 +label；美編只有 label   // v4.04 倉管／財務 +po   // v3.58 倉管 +meeting（只看工務型，後端強制） // v3.3 主公指示：小李(倉管)加開 酒譜/run card
   const allowed = ROLE_TABS[role];
   // v3.19 F5 還原到原分頁：_restoreTab 只在 _sessRestore 路徑有值；新登入維持預設分頁
   let _rt = window._restoreTab || null; window._restoreTab = null;
@@ -1058,8 +1060,9 @@ async function _bootApp(username, role) {
     const _evTab = document.querySelector('#navbar .nav-tab[data-tab="event"]'); if (_evTab) _evTab.style.display = '';   // v4.17 外勤活動開放全員（倉管／財務走 ROLE_TABS；FB觀看不含）
     const _hrTab = document.querySelector('#navbar .nav-tab[data-tab="hr"]'); if (_hrTab) _hrTab.style.display = _hrIsAdmin() ? '' : 'none';   // v4.23 人事頁只認帳號
     document.querySelectorAll('#navbar .gift-tab').forEach(el => el.style.display = canGift() ? '' : 'none');   // v4.67
-    const _tabsOK = ['today','gift','me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense','quote','master','customers','contract','users','hr'];   // v4.50 +today；v4.52 +quote/master/contract/users/hr（F5 不再掉回訂單；switchTab 本身有角色擋）   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
-    switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'master', 'customers', 'contract', 'users'].includes(_rt) || role === 'admin') && (_rt !== 'rd' || canRd()) && (_rt !== 'quote' || canQuote()) && (_rt !== 'gift' || canGift()) && (_rt !== 'hr' || _hrIsAdmin())) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
+    document.querySelectorAll('#navbar .label-tab').forEach(el => el.style.display = canLabel() ? '' : 'none');   // v4.73
+    const _tabsOK = ['today','gift','label','me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense','quote','master','customers','contract','users','hr'];   // v4.50 +today；v4.52 +quote/master/contract/users/hr（F5 不再掉回訂單；switchTab 本身有角色擋）   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
+    switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'master', 'customers', 'contract', 'users'].includes(_rt) || role === 'admin') && (_rt !== 'rd' || canRd()) && (_rt !== 'quote' || canQuote()) && (_rt !== 'gift' || canGift()) && (_rt !== 'label' || canLabel()) && (_rt !== 'hr' || _hrIsAdmin())) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
   }
   // v4.50 階段 4a：新版導覽；admin／PM 沒有 F5 還原頁時預設進「今日待辦」（倉管／FB觀看預設頁照舊）
   navApplyMode(); renderNav();
@@ -1229,6 +1232,7 @@ function wmAttach(box){
 }
 function canRd() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM')); }   // v4.32 研發試算開放 PM（Vic／阿軒）；記錄的看全部／刪除仍只限 admin
 function switchTab(tab) {
+  if (curUser && curUser.role === '美編' && tab !== 'label') tab = 'label';   // v4.73 美編只有酒標製作需求一頁（後端另有白名單）
   // v3.65 研發試算僅 admin（Kevin／Molly）：非 admin 從任何入口（按鈕／F5 還原／殘留狀態）都擋下，留在原分頁
   if (tab === 'users' && !(curUser && curUser.role === 'admin')) { toast('🔒 帳號管理僅 admin 可用'); return; }   // v4.03
   if (tab === 'master' && !(curUser && curUser.role === 'admin')) { toast('🔒 客戶與價目僅 admin 可用'); return; }   // v4.30
@@ -1241,6 +1245,7 @@ function switchTab(tab) {
   if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
   if (tab === 'gift' && !canGift()) { toast('🔒 禮盒組出貨僅 admin／PM／倉管可用'); return; }   // v4.67
+  if (tab === 'label' && !canLabel()) { toast('🔒 酒標製作需求僅 admin／PM／倉管／美編可用'); return; }   // v4.73
   if (tab === 'today' && !_todayVisible()) { toast('🔒 今日待辦僅 admin／PM／倉管可用'); return; }   // v4.50
   // v3.39 業績模型有未儲存變更 → 離開前確認（留在原分頁）
   if (tab !== curTab && curTab === 'perf' && _perfDirty && !switchTab._ok) { askConfirm({ title: '離開業績模型？', note: '📈 有未儲存的變更，離開會捨棄。', ok: '捨棄並離開', cancel: '留在這頁' }).then(ok => { if (ok) { switchTab._ok = true; try { switchTab(tab); } finally { switchTab._ok = false; } } }); return; }
@@ -1249,7 +1254,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, customers:renderCustomersPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, verify:renderVerifyPage, csledger:renderCsLedgerPage, contract:renderContractPage, today:renderTodayPage, gift:renderGiftPage })[tab]?.(mc);   // v4.50 +today
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, label:renderLabelPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, customers:renderCustomersPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, verify:renderVerifyPage, csledger:renderCsLedgerPage, contract:renderContractPage, today:renderTodayPage, gift:renderGiftPage })[tab]?.(mc);   // v4.50 +today
   if (tab === 'me' && typeof navModeCard === 'function') navModeCard(mc);   // v4.50 新舊版導覽切換
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
@@ -4850,7 +4855,7 @@ function showOrderModal(edit) {
       ...(_isConsignForm() ? _blankFinanceFields() : collectFinanceFields()), ...collectDeliveryFields()   // v3.28 寄售單金流一律空白
     });
     if (res.ok && _omQ) { const rq = await api({ action: 'orderQuoteSet', orderNo: res.orderNo, quoteNo: _omQ }, true); if (!rq || !rq.ok) reqWarn('訂單已建立，但報價單號沒有寫入', _escf((rq && rq.error) || '未知錯誤') + '<br>訂單 ' + _escf(res.orderNo) + ' 已經建好，請到訂單詳情補填報價單號。'); }
-    if (res.ok) { if (!isEdit) orderDraftClear(); toast(isEdit ? ('訂單已更新 ' + edit.orderNo) : ('已建立訂單 ' + res.orderNo)); modal.remove(); loadOrderMgmt(); if (isFinanceUser()) loadFinanceSummary(); }
+    if (res.ok) { if (!isEdit) orderDraftClear(); toast(isEdit ? ('訂單已更新 ' + edit.orderNo) : ('已建立訂單 ' + res.orderNo)); modal.remove(); loadOrderMgmt(); if (isFinanceUser()) loadFinanceSummary(); lrOrderCheck(isEdit ? edit.orderNo : res.orderNo); }   // v4.73 建單／改單後比對酒標庫存
     else if (res.error !== 'SESSION_EXPIRED') {
       // v3.77 B2（主公 10/26 核可）：失敗改紅色阻斷視窗（原本只閃 2.2 秒 toast、又被遮罩蓋住＝看不到原因）；表單保留。逾時走 forceLogin，不另開視窗。
       reqWarn(isEdit ? '訂單更新失敗' : '建單失敗', escHtml(res._offline ? ('連線失敗：' + (res.error || '')) : (res.error || '未知錯誤')) + '<br>表單內容已保留，修正後可再按一次「儲存並關閉」。');
@@ -5103,6 +5108,7 @@ const NAV_ITEMS = [
   { grp: '庫存' },
   { tab: 'stock', icon: '🗄️', label: '成品庫存・客戶寄倉' },
   { tab: 'inventory', icon: '🧪', label: '原料／資材庫' },
+  { tab: 'label', icon: '🏷', label: '酒標製作需求' },   // v4.73 自有品牌與客戶前後標的製作需求單（admin／PM／倉管／美編）
   { tab: 'gift', icon: '🎁', label: '禮盒組出貨' },   // v4.67 禮盒組件庫存＋禮盒組驗收單（admin／PM／倉管）
   { grp: '銷售' },
   { tab: 'quote', icon: '🧾', label: '報價單' },
@@ -7034,7 +7040,7 @@ async function msShowLog(id) {
 // v4.03 帳號管理（僅 admin）：新增帳號、改角色／經銷商、重設密碼、刪除帳號。
 //   後端 userList／userSave／userDelete（新後端 v21）。密碼只送出、不讀回；改角色或密碼後該帳號要重新登入。
 // ════════════════════════════════════════════════
-const USER_ROLES = ['admin', 'PM', 'user', '倉管', '財務', 'FB觀看', '經銷商'];
+const USER_ROLES = ['admin', 'PM', 'user', '倉管', '財務', 'FB觀看', '經銷商', '美編'];   // v4.73 +美編（只看得到酒標製作需求頁）
 let _usersCache = [];
 function _uEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 function _uRoleOpts(cur) { return USER_ROLES.map(function (r) { return '<option value="' + r + '"' + (r === cur ? ' selected' : '') + '>' + r + '</option>'; }).join(''); }
@@ -9752,6 +9758,329 @@ async function expFixedSave(btn) {
 // ・記一筆支出：沿用廠務支出頁的「新增支出」表單（非 admin 不能選零用金補款）。
 // ・可見：admin／PM／倉管／財務；PM／倉管在後端只拿得到物料類支出（見後端 v22）。
 // ════════════════════════════════════════════════
+// ════════════════════════════════════════════════
+// v4.73（主公 2026-12-13）：🏷 酒標製作需求單＋美編角色（小芬）——後端 factory-api v67 的 lr* 動作
+//   PM／倉管：勾選酒標 → 填需求單 → 分享／下載需求單圖給小芬；到貨按「到貨入庫」寫進資材庫存。
+//   美編：只有這一頁；看全部客戶酒標庫存與水位、全部需求單；改進度、規格、含稅總價／單價；上傳酒標 AI 檔／JPG、印刷廠報價單。
+//   每次修改後端都寫一筆歷史修改紀錄。檔案本體在 Storage 私有桶，上傳、下載都用短效網址。
+// ════════════════════════════════════════════════
+const LR_FRONT_ROLES = ['admin', 'PM', '倉管', '美編'];
+function canLabel() { return !!(curUser && LR_FRONT_ROLES.includes(curUser.role)); }
+const LR_OPEN = ['已提出', '製作中', '已送印'];
+const LR_PILL = { '已提出': ['#fbeaea', 'var(--red)'], '製作中': ['#e6eefa', 'var(--blue)'], '已送印': ['var(--gold-lt)', 'var(--gold-dk)'], '已到貨': ['#e3f3e6', 'var(--green)'], '已取消': ['#eee', '#777'] };
+const LR_KIND_ICON = { ai: '🎨', jpg: '🖼', quote: '🧾' };
+let _lr = { d: null, sel: {}, cli: {}, logOpen: {}, kw: '', sent: '', sentHow: '', showAll: false };
+const lrCliName = item => { const c = _matClientOf(item); return (typeof CLIENT_LABELS !== 'undefined' && CLIENT_LABELS[c]) || c; };
+const lrShort = item => { const n = String(item || ''), k = n.indexOf('－'); return k > 0 ? n.slice(k + 1) : n; };
+const lrNum = v => { const n = Number(v); return (v === '' || v == null || !isFinite(n)) ? '' : n.toLocaleString('en-US', { maximumFractionDigits: 4 }); };
+const lrSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const lrReq = id => ((_lr.d && _lr.d.reqs) || []).find(r => r.id === id);
+const lrOpenOf = item => ((_lr.d && _lr.d.reqs) || []).find(r => LR_OPEN.includes(r.status) && r.lines.some(l => l.item === item));
+function renderLabelPage(mc) {
+  if (!canLabel()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">此分頁僅 admin／PM／倉管／美編可用</div></div>'; return; }
+  if (!_lr.d) { mc.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div>'; lrLoad(); return; }
+  lrR();
+}
+async function lrLoad() {
+  const r = await api({ action: 'lrBoard' }, true);
+  if (!r || !r.ok) { const mc = document.getElementById('mainContent'); if (curTab === 'label' && mc) mc.innerHTML = `<div class="card"><div style="color:var(--red);padding:12px;font-size:13px;">讀取失敗：${_escf((r && r.error) || '')}　<button class="btn btn-ghost btn-sm" onclick="lrLoad()">↻ 重試</button></div></div>`; return; }
+  _lr.d = r; if (curTab === 'label') lrR();
+}
+function lrPill(st) { const c = LR_PILL[st] || LR_PILL['已取消']; return `<span style="background:${c[0]};color:${c[1]};border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:700;white-space:nowrap;">${_escf(st)}</span>`; }
+function lrFileChips(files, canDel) {
+  const e = _escf, d = _lr.d;
+  return files.map(f => `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;padding:3px 0;"><span>${LR_KIND_ICON[f.kind] || '📎'} ${e((d.fileKinds.find(k => k.kind === f.kind) || {}).label || f.kind)}</span><a href="javascript:void(0)" onclick="lrDl('${e(f.id)}')" style="color:var(--blue);word-break:break-all;">${e(f.filename)}</a><span style="color:var(--ink3);">${lrSize(f.size)}・${e(f.by)} ${e(String(f.at).slice(5, 16))}${f.item && canDel !== 'item' ? '・' + e(lrShort(f.item)) : ''}</span>${(d.isAdmin || f.by === d.me) && d.canUpload ? `<button class="del-btn" style="font-size:12px;" title="刪除" onclick="lrFileDel('${e(f.id)}')">🗑</button>` : ''}</div>`).join('');
+}
+function lrReqHtml(r) {
+  const e = _escf, d = _lr.d, open = LR_OPEN.includes(r.status);
+  const files = d.files.filter(f => f.reqId === r.id || (f.item && r.lines.some(l => l.item === f.item)));
+  const lines = r.lines.map(l => {
+    const spec = [l.size && '尺寸 ' + l.size, l.effect && '特殊效果 ' + l.effect, l.carrier && '載體 ' + l.carrier, l.total !== '' && l.total != null && '含稅總價 $' + lrNum(l.total) + (l.unit ? '（單價 $' + lrNum(l.unit) + '）' : '')].filter(Boolean).join('｜');
+    return `<div style="padding:5px 0;border-bottom:1px dashed var(--border);"><div style="display:flex;justify-content:space-between;gap:8px;"><span><b>${e(lrCliName(l.item))}</b>｜${e(lrShort(l.item))}</span><b style="white-space:nowrap;">${lrNum(l.qty)} 張</b></div>
+      <div style="font-size:12px;color:var(--ink3);">${spec ? e(spec) : '規格與報價尚未填'}${l.recvQty !== '' && l.recvQty != null ? '｜實收 ' + lrNum(l.recvQty) + ' 張' : ''}｜填單時庫存 ${lrNum(l.stockAt) || 0}</div></div>`;
+  }).join('');
+  const prog = (open && d.canProgress) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;"><select class="inp" id="lrSt_${e(r.id)}" style="margin:0;width:auto;padding:5px 26px 5px 8px;font-size:13px;">${LR_OPEN.map(s => `<option${s === r.status ? ' selected' : ''}>${s}</option>`).join('')}</select><span style="font-size:12px;color:var(--ink3);">預計到貨</span><input class="inp" type="date" id="lrEta_${e(r.id)}" value="${e(r.etaDate)}" style="margin:0;width:auto;padding:5px 8px;font-size:13px;"><button class="btn btn-primary btn-sm" onclick="lrSetSt('${e(r.id)}',this)">更新進度</button></div>` : '';
+  const btns = [
+    r.status !== '已取消' ? `<button class="btn btn-ghost btn-sm" onclick="lrEdit('${e(r.id)}')">✏️ 編輯規格與報價</button>` : '',
+    d.canUpload && r.status !== '已取消' ? `<button class="btn btn-ghost btn-sm" onclick="lrUp('${e(r.id)}','')">⬆ 上傳檔案</button>` : '',
+    d.canAsk && ['製作中', '已送印'].includes(r.status) ? `<button class="btn btn-success btn-sm" onclick="lrArriveModal('${e(r.id)}')">📦 到貨入庫</button>` : '',
+    `<button class="btn btn-ghost btn-sm" onclick="lrShare('${e(r.id)}')">📤 分享需求單圖</button>`,
+    `<button class="btn btn-ghost btn-sm" onclick="lrDownload('${e(r.id)}')">⬇️ 下載圖</button>`,
+    open && (d.isAdmin || (r.requester === d.me && r.status === '已提出')) ? `<button class="btn btn-ghost btn-sm" style="color:var(--red);" onclick="lrCancel('${e(r.id)}')">取消這張單</button>` : ''
+  ].filter(Boolean).join('');
+  const logOpen = !!_lr.logOpen[r.id];
+  return `<div style="border:1px solid ${r.id === _lr.sent ? 'var(--gold-dk)' : 'var(--border)'};border-radius:8px;padding:10px;margin-bottom:8px;${open ? '' : 'opacity:.8;'}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700;"><span>${r.rush ? '🔥 ' : ''}${e(r.id)}</span>${lrPill(r.status)}</div>
+    <div style="font-size:12px;color:var(--ink3);">需求人 ${e(r.requester)}・填單 ${e(r.reqDate)}・希望到貨 ${e(r.dueDate)}${r.etaDate ? '・預計到貨 ' + e(r.etaDate) : ''}</div>
+    <div style="margin-top:4px;">${lines}</div>
+    <div style="font-size:13px;margin-top:5px;">版本：${r.versionKind === 'edit' ? '需要改稿｜' + e(r.versionNote) : '照現行版加印'}${r.memo ? '<br>📝 ' + e(r.memo) : ''}</div>
+    ${files.length ? `<div style="margin-top:5px;">${lrFileChips(files)}</div>` : ''}
+    ${prog}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${btns}</div>
+    <div style="margin-top:6px;"><a href="javascript:void(0)" style="font-size:12px;color:var(--ink3);" onclick="_lr.logOpen['${e(r.id)}']=!_lr.logOpen['${e(r.id)}'];lrR()">${logOpen ? '▾' : '▸'} 歷史修改紀錄（${r.log.length}）</a>
+    ${logOpen ? `<div style="font-size:12px;line-height:1.7;margin-top:3px;border-left:3px solid var(--border);padding-left:8px;">${r.log.slice().reverse().map(g => `<div><span style="color:var(--ink3);">${e(String(g.at).slice(0, 16))}</span> <b>${e(g.by)}</b>｜${e(g.act)}${g.detail ? '｜' + e(g.detail) : ''}</div>`).join('')}</div>` : ''}</div>
+  </div>`;
+}
+function lrR() {
+  const mc = document.getElementById('mainContent'); if (!mc || curTab !== 'label' || !_lr.d) return;
+  const e = _escf, d = _lr.d, keepKw = document.activeElement && document.activeElement.id === 'lrKw';
+  const openReqs = d.reqs.filter(r => LR_OPEN.includes(r.status)), doneReqs = d.reqs.filter(r => !LR_OPEN.includes(r.status));
+  const sent = _lr.sent && lrReq(_lr.sent);
+  const sentCard = sent ? `<div class="card" style="border:2px solid var(--gold-dk);"><div class="sec-hd"><div class="card-title" style="margin:0;">✅ ${_lr.sentHow === 'share' ? '需求單已用外部APP分享給美編' : (_lr.sentHow === 'dl' ? '需求單圖已下載到手機' : '需求單已進系統')}（${e(sent.id)}）</div><button class="btn btn-ghost btn-sm" onclick="_lr.sent='';lrR()">✕</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-success" onclick="lrShare('${e(sent.id)}')">以 LINE 分享方式傳給美編</button><button class="btn btn-ghost" onclick="lrDownload('${e(sent.id)}')">直接生成需求單圖面</button></div>
+    <div style="font-size:12px;color:var(--ink3);margin-top:6px;">手機會跳出分享選單，選 LINE 後挑對象；iPhone 下載會跳出圖片，長按存到照片。美編登入也看得到這張單。</div></div>` : '';
+  const { order, byCli } = _matGroupLabels(d.labels);
+  const own = order.filter(k => /^南坡萬/.test(byCli[k].name)), rest = order.filter(k => !/^南坡萬/.test(byCli[k].name));
+  const q = _matCliKey(_lr.kw);
+  let rows = '';
+  own.concat(rest).forEach(k => {
+    const g = byCli[k], nm = (typeof CLIENT_LABELS !== 'undefined' && CLIENT_LABELS[g.name]) || g.name;
+    if (q && k.indexOf(q) < 0 && _matCliKey(nm).indexOf(q) < 0) return;
+    const isOpen = q ? true : (_lr.cli[k] != null ? _lr.cli[k] : own.includes(k));
+    const warn = g.rows.some(x => x.safety > 0 && x.stock < x.safety), nSel = g.rows.filter(x => _lr.sel[x.item]).length;
+    rows += `<tr style="cursor:pointer;background:var(--bg2,#f6f1ea);" onclick="_lr.cli['${e(k)}']=${isOpen ? 'false' : 'true'};lrR()"><td colspan="4" style="font-weight:700;font-size:14px;border-left:4px solid var(--gold-dk);">${isOpen ? '▾' : '▸'} ${e(nm)} <span style="font-weight:400;font-size:12px;color:var(--ink3);">（${g.rows.length} 項${nSel ? '，已勾 ' + nSel : ''}）</span>${warn ? ' <span style="color:var(--red);font-size:12px;">⚠低於水位</span>' : ''}</td></tr>`;
+    if (isOpen) g.rows.forEach(x => {
+      const i = d.labels.indexOf(x), low = x.safety > 0 && x.stock < x.safety, o = lrOpenOf(x.item), nf = d.files.filter(f => f.item === x.item).length;
+      rows += `<tr${low ? ' style="background:#fbeaea;"' : ''}><td style="width:30px;">${d.canAsk ? `<input type="checkbox" style="width:18px;height:18px;" ${_lr.sel[x.item] ? 'checked' : ''} ${o ? 'disabled' : ''} onchange="lrPick(${i},this.checked)">` : ''}</td>
+        <td>${e(lrShort(x.item))}${low ? ' <span style="color:var(--red);font-size:11px;">⚠低於水位</span>' : ''}${o ? `<div style="font-size:11px;color:var(--gold-dk);">已有需求單 ${e(o.id)}（${e(o.status)}）</div>` : ''}
+          <div><a href="javascript:void(0)" style="font-size:12px;color:var(--blue);" onclick="lrItemFiles(${i})">📎 酒標檔案（${nf}）</a></div></td>
+        <td class="tr" style="font-weight:600;font-size:16px;${x.stock <= 0 ? 'color:var(--ink3);' : (low ? 'color:var(--red);' : '')}">${x.stock}</td><td class="tr">${x.safety || 0}</td></tr>`;
+    });
+  });
+  const nPick = Object.keys(_lr.sel).filter(k => _lr.sel[k]).length;
+  mc.innerHTML = `
+  <div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">🏷 酒標製作需求</div><button class="btn btn-ghost btn-sm" onclick="lrLoad()" title="重新讀取">↻</button></div>
+    <div style="font-size:12.5px;color:var(--ink3);line-height:1.7;">${d.canAsk ? '前標、後標快用完時：在下方「酒標庫存」勾選品項 → 按「填酒標製作需求單」→ 送出後把需求單圖傳給美編。酒標到貨後回到需求單按「到貨入庫」。' : '這裡看得到所有酒標的庫存與安全水位，以及同仁提出的製作需求。接單、送印後請更新進度；尺寸、特殊效果、載體、含稅總價與單價可在「編輯規格與報價」填；酒標 AI 檔、JPG 與印刷廠報價單用「上傳檔案」。'}</div></div>
+  ${sentCard}
+  <div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">📋 需求單 <span style="font-size:12px;font-weight:400;color:var(--ink3);">進行中 ${openReqs.length} 張／共 ${d.reqs.length} 張</span></div></div>
+    ${openReqs.map(lrReqHtml).join('') || '<div style="color:var(--ink3);font-size:13px;padding:6px 0;">目前沒有進行中的需求單</div>'}
+    ${doneReqs.length ? `<a href="javascript:void(0)" style="font-size:12.5px;color:var(--ink3);" onclick="_lr.showAll=!_lr.showAll;lrR()">${_lr.showAll ? '▾' : '▸'} 已到貨／已取消（${doneReqs.length}）</a>${_lr.showAll ? '<div style="margin-top:6px;">' + doneReqs.map(lrReqHtml).join('') + '</div>' : ''}` : ''}</div>
+  <div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">🗄 酒標庫存（前標／後標）</div>${d.canAsk ? `<button class="btn btn-primary btn-sm" onclick="lrForm()">＋ 填酒標製作需求單${nPick ? '（已勾 ' + nPick + '）' : ''}</button>` : ''}</div>
+    <input class="inp" id="lrKw" placeholder="🔍 依客戶名稱搜尋…" value="${e(_lr.kw)}" oninput="_lr.kw=this.value;lrR()" style="margin:0 0 8px;padding:7px 10px;font-size:13px;">
+    <div class="tbl-wrap"><table><thead><tr><th></th><th>酒標品名</th><th class="tr">現有庫存(張)</th><th class="tr">安全水位</th></tr></thead><tbody>${rows || '<tr><td colspan="4" style="color:var(--ink3);font-size:13px;text-align:center;">找不到符合的客戶</td></tr>'}</tbody></table></div>
+    <div style="font-size:11px;color:var(--ink3);margin-top:6px;">數字與「原料／資材庫」的資材庫存是同一份；入庫、出庫、安全水位在原頁面做。${d.canAsk ? '清單上沒有的新酒標，可在需求單裡按「加一項不在清單的酒標」。' : ''}</div></div>`;
+  if (keepKw) { const k = document.getElementById('lrKw'); if (k) { k.focus(); try { k.setSelectionRange(k.value.length, k.value.length); } catch (_e) {} } }
+}
+function lrPick(i, on) { const x = _lr.d.labels[i]; if (!x) return; if (on) _lr.sel[x.item] = true; else delete _lr.sel[x.item]; lrR(); }
+function lrLineInputs(l, i, withPrice) {
+  const e = _escf, car = (_lr.d.carriers || []);
+  return `<div class="lr-line" data-item="${e(l.item)}" style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:8px;">
+    <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><b style="font-size:14px;">${e(lrCliName(l.item))}｜${e(lrShort(l.item))}</b>${l._new ? `<button class="del-btn" style="font-size:13px;" onclick="this.closest('.lr-line').remove()">🗑</button>` : ''}</div>
+    ${l.stock != null ? `<div style="font-size:11px;color:var(--ink3);">目前庫存 ${l.stock}／安全水位 ${l.safety || 0}</div>` : ''}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+      <div class="fg"><label>貼紙印製張數（必填）</label><input class="inp" data-f="qty" type="number" min="1" step="1" inputmode="numeric" value="${e(l.qty || '')}" oninput="lrCalcUnit(this)"></div>
+      <div class="fg"><label>貼紙尺寸</label><input class="inp" data-f="size" value="${e(l.size || '')}" placeholder="例：60×90 mm"></div>
+      <div class="fg"><label>貼紙特殊效果</label><input class="inp" data-f="effect" value="${e(l.effect || '')}" placeholder="例：燙銀、局部上光"></div>
+      <div class="fg"><label>貼紙載體規格</label><select class="inp" data-f="carrier"><option value="">未定</option>${car.map(c => `<option${c === l.carrier ? ' selected' : ''}>${e(c)}</option>`).join('')}</select></div>
+      ${withPrice ? `<div class="fg"><label>含稅總價</label><input class="inp" data-f="total" type="number" min="0" step="any" inputmode="decimal" value="${e(l.total == null ? '' : l.total)}" oninput="lrCalcUnit(this)"></div>
+      <div class="fg"><label>單價（含稅／張）</label><input class="inp" data-f="unit" type="number" min="0" step="any" inputmode="decimal" value="${e(l.unit == null ? '' : l.unit)}" placeholder="填總價會自動算"></div>` : ''}
+    </div></div>`;
+}
+function lrCalcUnit(el) { const box = el.closest('.lr-line'); if (!box) return; const q = Number(box.querySelector('[data-f="qty"]').value), t = box.querySelector('[data-f="total"]'), u = box.querySelector('[data-f="unit"]'); if (!t || !u) return; if (t.value !== '' && q > 0) u.value = Math.round(Number(t.value) / q * 10000) / 10000; }
+function lrCollect(root) { return Array.from(root.querySelectorAll('.lr-line')).map(b => { const o = { item: b.dataset.item }; b.querySelectorAll('[data-f]').forEach(x => { o[x.dataset.f] = x.value.trim(); }); return o; }); }
+function lrForm() {
+  const d = _lr.d, e = _escf, picked = d.labels.filter(x => _lr.sel[x.item]);
+  const due = new Date(Date.now() + 21 * 86400000), dueS = due.getFullYear() + '-' + ('0' + (due.getMonth() + 1)).slice(-2) + '-' + ('0' + due.getDate()).slice(-2);
+  const m = makeModal(`<div class="modal-title">🏷 新增酒標製作需求單</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">需求人：<b>${e(curUser.username)}</b>　填單日：<b>${_localDate()}</b></div>
+    <div id="lrfLines">${picked.map((x, i) => lrLineInputs({ item: x.item, stock: x.stock, safety: x.safety }, i, false)).join('')}</div>
+    <div style="border:1px dashed var(--border);border-radius:8px;padding:8px;margin-bottom:10px;"><div style="font-size:12px;color:var(--ink3);margin-bottom:4px;">加一項不在清單的酒標（新客戶或新酒款）</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr auto auto;gap:6px;align-items:center;"><input class="inp" id="lrfNc" placeholder="客戶" style="margin:0;padding:7px 8px;font-size:13px;"><input class="inp" id="lrfNp" placeholder="酒款" style="margin:0;padding:7px 8px;font-size:13px;"><select class="inp" id="lrfNk" style="margin:0;padding:7px 24px 7px 8px;font-size:13px;width:auto;"><option>前標</option><option>後標</option></select><button class="btn btn-ghost btn-sm" onclick="lrFormAdd()">＋ 加</button></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><div class="fg"><label>希望到貨日（必填）</label><input class="inp" type="date" id="lrfDue" value="${dueS}"></div>
+      <div class="fg"><label>版本</label><select class="inp" id="lrfVk" onchange="document.getElementById('lrfVnBox').style.display=this.value==='edit'?'':'none'"><option value="same">照現行版加印（不改稿）</option><option value="edit">需要改稿／新設計</option></select></div></div>
+    <div class="fg" id="lrfVnBox" style="display:none;margin-top:6px;"><label>改稿說明（必填）</label><textarea class="inp" id="lrfVn" rows="2" placeholder="例：後標酒精度 12% 改 13%、加回收標誌"></textarea></div>
+    <div class="fg" style="margin-top:6px;"><label>備註</label><textarea class="inp" id="lrfMemo" rows="2" placeholder="例：誠品 1 月檔期要用"></textarea></div>
+    <label style="display:flex;gap:6px;align-items:center;margin:10px 0;font-size:14px;"><input type="checkbox" id="lrfRush" style="width:18px;height:18px;"> 急件</label>
+    <div class="fe"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="lrfSub">送出需求單</button></div>`, { locked: true });
+  const b = m.querySelector('#lrfSub');
+  b.onclick = () => lockRun(b, async () => {
+    const lines = lrCollect(m);
+    if (!lines.length) { toast('請至少有一項酒標（先在庫存表勾選，或用「加一項」）'); return; }
+    if (lines.some(l => !(Number(l.qty) > 0))) { toast('每一項都要填印製張數'); return; }
+    const vk = m.querySelector('#lrfVk').value, vn = m.querySelector('#lrfVn').value.trim(), due = m.querySelector('#lrfDue').value;
+    if (!due) { toast('請填希望到貨日'); return; }
+    if (vk === 'edit' && !vn) { toast('需要改稿請寫改稿說明'); return; }
+    const r = await api({ action: 'lrCreate', lines: JSON.stringify(lines), dueDate: due, versionKind: vk, versionNote: vn, memo: m.querySelector('#lrfMemo').value.trim(), rush: m.querySelector('#lrfRush').checked ? '1' : '' });
+    if (!r || !r.ok) { toast('送出失敗：' + ((r && r.error) || ''), 5000); return; }
+    m.remove(); _lr.sel = {}; _lr.sent = r.id; _lr.sentHow = ''; await lrLoad();
+    const mc = document.getElementById('mainContent'); if (mc) mc.scrollTop = 0;
+    toast('需求單 ' + r.id + ' 已進系統');
+  });
+}
+function lrFormAdd() {
+  const c = document.getElementById('lrfNc').value.trim().replace(/－/g, '-'), p = document.getElementById('lrfNp').value.trim().replace(/－/g, '-'), k = document.getElementById('lrfNk').value;
+  if (!c || !p) { toast('請填客戶與酒款'); return; }
+  const item = c + '－' + p + '－' + k, box = document.getElementById('lrfLines');
+  if (Array.from(box.querySelectorAll('.lr-line')).some(b => b.dataset.item === item)) { toast('這一項已經在單上了'); return; }
+  box.insertAdjacentHTML('beforeend', lrLineInputs({ item, _new: true }, 0, false));
+  document.getElementById('lrfNp').value = '';
+}
+function lrEdit(id) {
+  const r = lrReq(id); if (!r) return; const e = _escf;
+  const m = makeModal(`<div class="modal-title">✏️ 編輯規格與報價（${e(r.id)}）</div>
+    ${r.lines.map((l, i) => lrLineInputs(l, i, true)).join('')}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><div class="fg"><label>希望到貨日</label><input class="inp" type="date" id="lreDue" value="${e(r.dueDate)}"></div><div class="fg"><label>預計到貨日</label><input class="inp" type="date" id="lreEta" value="${e(r.etaDate)}"></div></div>
+    <div class="fg" style="margin-top:6px;"><label>備註</label><textarea class="inp" id="lreMemo" rows="2">${e(r.memo)}</textarea></div>
+    <div style="font-size:11px;color:var(--ink3);margin:8px 0;">每次儲存都會記進「歷史修改紀錄」（誰、何時、哪一欄從什麼改成什麼）。</div>
+    <div class="fe"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="lreSub">儲存</button></div>`, { locked: true });
+  const b = m.querySelector('#lreSub');
+  b.onclick = () => lockRun(b, async () => {
+    const lines = lrCollect(m);
+    if (lines.some(l => !(Number(l.qty) > 0))) { toast('印製張數要是正整數'); return; }
+    const res = await api({ action: 'lrUpdate', id, lines: JSON.stringify(lines), dueDate: m.querySelector('#lreDue').value, etaDate: m.querySelector('#lreEta').value, memo: m.querySelector('#lreMemo').value.trim() });
+    if (!res || !res.ok) { toast('儲存失敗：' + ((res && res.error) || ''), 5000); return; }
+    m.remove(); toast(res.changed ? '已儲存，並記入修改紀錄' : '沒有變更'); lrLoad();
+  });
+}
+async function lrSetSt(id, btn) {
+  await lockRun(btn, async () => {
+    const r = await api({ action: 'lrSetStatus', id, to: document.getElementById('lrSt_' + id).value, etaDate: document.getElementById('lrEta_' + id).value });
+    if (!r || !r.ok) { toast('更新失敗：' + ((r && r.error) || ''), 5000); return; }
+    toast(r.changed ? '已更新進度' : '沒有變更'); lrLoad();
+  });
+}
+async function lrCancel(id) {
+  if (!(await askConfirm({ title: '取消需求單 ' + id + '？', note: '取消後不能再修改；要重新叫印請另開一張。', ok: '取消這張單', cancel: '先不要' }))) return;
+  const r = await api({ action: 'lrSetStatus', id, to: '已取消' });
+  if (!r || !r.ok) { toast('取消失敗：' + ((r && r.error) || ''), 5000); return; }
+  toast('已取消'); lrLoad();
+}
+function lrArriveModal(id) {
+  const r = lrReq(id); if (!r) return; const e = _escf;
+  const m = makeModal(`<div class="modal-title">📦 到貨入庫（${e(r.id)}）</div>
+    <div style="font-size:12.5px;color:var(--ink3);margin-bottom:8px;">實收張數會直接加進資材庫存（操作人記你的帳號），這張單改為「已到貨」。沒收到的品項填 0。</div>
+    ${r.lines.map((l, i) => `<div style="display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);"><div><b>${e(lrCliName(l.item))}</b>｜${e(lrShort(l.item))}<div style="font-size:11px;color:var(--ink3);">需求 ${lrNum(l.qty)} 張</div></div><input class="inp lr-recv" data-item="${e(l.item)}" type="number" min="0" step="1" inputmode="numeric" value="${e(l.qty)}" style="margin:0;text-align:right;"></div>`).join('')}
+    <div class="fe" style="margin-top:12px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-success btn-sm" id="lraSub">確認入庫</button></div>`, { locked: true });
+  const b = m.querySelector('#lraSub');
+  b.onclick = () => lockRun(b, async () => {
+    const recv = {}; let bad = false;
+    m.querySelectorAll('.lr-recv').forEach(x => { const n = Number(x.value); if (x.value === '' || !(n >= 0) || Math.floor(n) !== n) bad = true; recv[x.dataset.item] = n; });
+    if (bad) { toast('實收張數要是 0 或正整數'); return; }
+    const res = await api({ action: 'lrArrive', id, recv: JSON.stringify(recv) });
+    if (!res || !res.ok) { toast('入庫失敗：' + ((res && res.error) || ''), 5000); return; }
+    m.remove(); toast('已入庫 ' + res.stocked + ' 項'); lrLoad();
+  });
+}
+// ── v4.73 建單／改單後比對酒標庫存（主公 12/13）：不足或用完會低於安全水位 → 跳提醒（不擋建單）──
+async function lrOrderCheck(orderNo) {
+  if (!curUser || !(curUser.role === 'admin' || curUser.role === 'PM') || !orderNo) return;
+  const r = await api({ action: 'lrOrderCheck', orderNo }, true);
+  if (!r || !r.ok || !r.warns || !r.warns.length) return;
+  const e = _escf;
+  const rows = r.warns.map(w => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><b style="font-size:14px;">${e(lrShort(w.item))}</b><b style="color:var(--red);white-space:nowrap;">${w.left < 0 ? '缺 ' + lrNum(-w.left) + ' 張' : '用完剩 ' + lrNum(w.left) + ' 張'}</b></div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;">本單需要 ${lrNum(w.qty)}｜現有庫存 ${lrNum(w.stock) || 0}${w.others ? '｜其他未出貨訂單要用 ' + lrNum(w.others) : ''}｜安全水位 ${lrNum(w.safety) || 0}</div>
+    ${w.counted ? '' : '<div style="font-size:12px;color:var(--ink3);">帳上還沒有這張酒標的庫存紀錄（尚未盤點）</div>'}${w.reqId ? `<div style="font-size:12px;color:var(--gold-dk);">已有需求單 ${e(w.reqId)}（${e(w.reqStatus)}）</div>` : ''}</div>`).join('');
+  const m = makeModal(`<div class="modal-title" style="color:var(--red);">🏷 酒標庫存提醒（訂單 ${e(r.orderNo)}）</div>
+    <div style="font-size:13px;line-height:1.7;margin-bottom:8px;">訂單已儲存。這張單要用的酒標有 ${r.warns.length} 項<b>不夠，或用完後會低於安全水位</b>：</div>
+    <div>${rows}</div>
+    <div class="fe" style="margin-top:12px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">知道了</button><button class="btn btn-primary btn-sm" id="lrocGo">去填酒標製作需求單</button></div>`, { locked: true });
+  m.querySelector('#lrocGo').onclick = () => { m.remove(); r.warns.forEach(w => { if (!w.reqId) _lr.sel[w.item] = true; }); _lr.d = null; switchTab('label'); };
+}
+// ── 檔案 ──
+function lrUp(reqId, item) {
+  const d = _lr.d, e = _escf, r = reqId ? lrReq(reqId) : null;
+  const kinds = d.fileKinds.filter(k => reqId || k.kind !== 'quote');
+  const items = r ? r.lines.map(l => l.item) : [item];
+  const m = makeModal(`<div class="modal-title">⬆ 上傳檔案${r ? '（' + e(r.id) + '）' : ''}</div>
+    <div class="fg"><label>檔案類別</label><select class="inp" id="lruKind" onchange="lrUpSync()">${kinds.map(k => `<option value="${e(k.kind)}">${LR_KIND_ICON[k.kind] || ''} ${e(k.label)}（${e(k.ext.join('、'))}）</option>`).join('')}</select></div>
+    <div class="fg" id="lruItemBox" style="margin-top:6px;"><label>是哪一張酒標</label><select class="inp" id="lruItem">${items.map(x => `<option value="${e(x)}">${e(lrCliName(x))}｜${e(lrShort(x))}</option>`).join('')}</select></div>
+    <div class="fg" style="margin-top:6px;"><label>選檔案（單檔上限 50MB，可一次選多個）</label><input type="file" id="lruFile" multiple style="font-size:14px;"></div>
+    <div id="lruMsg" style="font-size:12.5px;color:var(--ink3);margin:8px 0;min-height:18px;"></div>
+    <div class="fe"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">關閉</button><button class="btn btn-primary btn-sm" id="lruSub">開始上傳</button></div>`, { locked: true });
+  window.lrUpSync = () => { const k = m.querySelector('#lruKind').value, cfg = d.fileKinds.find(x => x.kind === k); m.querySelector('#lruItemBox').style.display = k === 'quote' ? 'none' : ''; m.querySelector('#lruFile').accept = cfg.ext.map(x => '.' + x).join(','); };
+  lrUpSync();
+  const b = m.querySelector('#lruSub'), msg = m.querySelector('#lruMsg');
+  b.onclick = () => lockRun(b, async () => {
+    const kind = m.querySelector('#lruKind').value, files = Array.from(m.querySelector('#lruFile').files || []);
+    if (!files.length) { toast('請先選檔案'); return; }
+    let okN = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i], tag = (files.length > 1 ? '（' + (i + 1) + '/' + files.length + '）' : '') + f.name;
+      msg.textContent = '準備上傳' + tag + '…';
+      const s = await api({ action: 'lrFileSign', kind, filename: f.name, size: f.size, mime: f.type || '', reqId: reqId || '', item: kind === 'quote' ? '' : m.querySelector('#lruItem').value }, true);
+      if (!s || !s.ok) { msg.innerHTML = `<span style="color:var(--red);">${_escf(tag)}：${_escf((s && s.error) || '失敗')}</span>`; return; }
+      const up = await new Promise(res => { const x = new XMLHttpRequest(); x.open('PUT', s.uploadUrl); x.setRequestHeader('Content-Type', f.type || 'application/octet-stream'); x.upload.onprogress = ev => { if (ev.lengthComputable) msg.textContent = '上傳中' + tag + ' ' + Math.round(ev.loaded / ev.total * 100) + '%'; }; x.onload = () => res(x.status >= 200 && x.status < 300); x.onerror = () => res(false); x.send(f); });
+      if (!up) { msg.innerHTML = `<span style="color:var(--red);">${_escf(tag)}：上傳中斷，請檢查網路後再試</span>`; return; }
+      const dn = await api({ action: 'lrFileDone', id: s.id }, true);
+      if (!dn || !dn.ok) { msg.innerHTML = `<span style="color:var(--red);">${_escf(tag)}：${_escf((dn && dn.error) || '失敗')}</span>`; return; }
+      okN++;
+    }
+    m.remove(); toast('已上傳 ' + okN + ' 個檔案'); await lrLoad(); if (!reqId && item) lrItemFiles(_lr.d.labels.findIndex(x => x.item === item));
+  });
+}
+async function lrDl(id) {
+  const r = await api({ action: 'lrFileUrl', id }, true);
+  if (!r || !r.ok) { toast('下載失敗：' + ((r && r.error) || ''), 5000); return; }
+  const a = document.createElement('a'); a.href = r.url; a.download = r.filename || ''; a.rel = 'noopener'; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 3000);
+}
+async function lrFileDel(id) {
+  if (!(await askConfirm({ title: '刪除這個檔案？', note: '刪除後清單上就看不到，會記進修改紀錄。', ok: '刪除', cancel: '先不要' }))) return;
+  const r = await api({ action: 'lrFileDelete', id });
+  if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || ''), 5000); return; }
+  document.querySelectorAll('.modal-bg').forEach(x => x.remove()); toast('已刪除'); lrLoad();
+}
+function lrItemFiles(i) {
+  const d = _lr.d, x = d.labels[i]; if (!x) return; const e = _escf, files = d.files.filter(f => f.item === x.item);
+  makeModal(`<div class="sec-hd"><div class="card-title" style="margin:0;">📎 ${e(lrCliName(x.item))}｜${e(lrShort(x.item))}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
+    ${files.length ? lrFileChips(files, 'item') : '<div style="color:var(--ink3);font-size:13px;padding:6px 0;">還沒有上傳檔案</div>'}
+    ${d.canUpload ? `<div class="fe" style="margin-top:10px;"><button class="btn btn-primary btn-sm" onclick="this.closest('.modal-bg').remove();lrUp('',_lr.d.labels[${i}].item)">⬆ 上傳酒標 AI 檔／JPG</button></div>` : ''}`);
+}
+// ── 需求單圖（比照叫料圖 poDraw）──
+function lrDraw(r) {
+  const W = 1080, rowH = 132, top = 420, extra = (r.versionKind === 'edit' ? 60 : 0) + (r.memo ? 60 : 0);
+  const H = top + r.lines.length * rowH + 300 + extra;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), F = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+  const fit = (txt, size, weight, maxW) => { let s = size; x.font = weight + ' ' + s + 'px ' + F; while (x.measureText(txt).width > maxW && s > 20) { s -= 2; x.font = weight + ' ' + s + 'px ' + F; } };
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#7a5420'; x.fillRect(0, 0, W, 150);
+  x.fillStyle = '#fff'; fit(PO_CO.name + '　酒標製作需求單', 52, 600, W - 100); x.fillText(PO_CO.name + '　酒標製作需求單', 50, 96);
+  x.fillStyle = '#1e1710'; x.font = '600 46px ' + F; x.fillText((r.rush ? '【急件】' : '') + '單號 ' + r.id, 50, 228);
+  x.fillStyle = '#6b5e4e'; x.font = '34px ' + F;
+  x.fillText('需求人 ' + r.requester + '　　填單日 ' + String(r.reqDate).replace(/-/g, '/'), 50, 286);
+  x.fillText('希望到貨日：' + String(r.dueDate).replace(/-/g, '/'), 50, 338);
+  x.fillStyle = '#f5ead8'; x.fillRect(50, 368, W - 100, 50);
+  x.fillStyle = '#7a5420'; x.font = '600 30px ' + F; x.fillText('酒標', 70, 403); x.textAlign = 'right'; x.fillText('印製張數', W - 70, 403); x.textAlign = 'left';
+  r.lines.forEach((l, i) => {
+    const y = top + i * rowH, q = Number(l.qty).toLocaleString('en-US') + ' 張';
+    x.textAlign = 'right'; x.fillStyle = '#1e1710'; x.font = '600 44px ' + F; x.fillText(q, W - 70, y + 56); const qw = x.measureText(q).width; x.textAlign = 'left';
+    const nm = (i + 1) + '. ' + lrCliName(l.item) + '｜' + lrShort(l.item);
+    fit(nm, 38, 600, W - 160 - qw); x.fillText(nm, 70, y + 56);
+    const sp = [l.size && '尺寸 ' + l.size, l.effect && '效果 ' + l.effect, l.carrier && '載體 ' + l.carrier].filter(Boolean).join('｜') || '尺寸／效果／載體：未填';
+    x.fillStyle = '#6b5e4e'; fit(sp, 30, 400, W - 140); x.fillText(sp, 70, y + 104);
+    x.fillStyle = '#e8ddd0'; x.fillRect(50, y + rowH - 2, W - 100, 2);
+  });
+  let y = top + r.lines.length * rowH + 64; x.fillStyle = '#1e1710';
+  const vt = '版本：' + (r.versionKind === 'edit' ? '需要改稿／新設計' : '照現行版加印（不改稿）'); x.font = '600 36px ' + F; x.fillText(vt, 50, y); y += 60;
+  if (r.versionKind === 'edit') { fit('改稿說明：' + r.versionNote, 34, 400, W - 100); x.fillText('改稿說明：' + r.versionNote, 50, y); y += 60; }
+  if (r.memo) { fit('備註：' + r.memo, 34, 400, W - 100); x.fillText('備註：' + r.memo, 50, y); y += 60; }
+  x.fillStyle = '#7d6e5d'; x.font = '28px ' + F; x.fillText('共 ' + r.lines.length + ' 項｜本單由南坡萬廠務系統產生，進度請在系統「酒標製作需求」頁更新', 50, y + 30);
+  return c;
+}
+function lrImgModal(r, c, tip) {
+  makeModal(`<div class="sec-hd"><div class="card-title" style="margin:0;">🏷 需求單圖 ${_escf(r.id)}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
+    <div style="font-size:13px;background:var(--gold-lt);border-radius:8px;padding:8px 10px;line-height:1.6;">${tip}</div><img src="${c.toDataURL('image/png')}" alt="酒標製作需求單" style="width:100%;border:1px solid var(--border);border-radius:8px;display:block;margin-top:8px;">`);
+}
+function lrMarkSent(r, how) { if (_lr.sent === r.id) { _lr.sentHow = how; lrR(); } }
+async function lrShare(id) {
+  const r = lrReq(id); if (!r) return; const c = lrDraw(r);
+  try {
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    const file = blob && new File([blob], 'LR_' + r.id + '.png', { type: 'image/png' });
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: '酒標製作需求單 ' + r.id }); lrMarkSent(r, 'share'); return; }
+  } catch (err) { if (err && err.name === 'AbortError') return; }
+  lrImgModal(r, c, '這台裝置不支援直接分享。手機：長按圖片可存檔或分享；電腦：右鍵另存後拖進 LINE。');
+}
+async function lrDownload(id) {
+  const r = lrReq(id); if (!r) return; const c = lrDraw(r);
+  if (PO_IOS) { lrImgModal(r, c, '<b>長按圖片 →「儲存到照片」</b>，就會存進相簿。'); lrMarkSent(r, 'dl'); return; }
+  try {
+    const blob = await new Promise(res => c.toBlob(res, 'image/png')); if (!blob) throw new Error('no blob');
+    const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'LR_' + r.id + '.png'; a.style.display = 'none'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 60000); toast('⬇️ 已下載需求單圖'); lrMarkSent(r, 'dl');
+  } catch (err) { lrImgModal(r, c, '下載沒有成功：請長按圖片存到手機，或在電腦上右鍵另存。'); }
+}
+
 const PO_ROLES = ['admin', '財務', 'PM', '倉管'];
 const PO_CATS = ['食材', '酒材', '資材', '設備', '廠務', '雜支'];
 const PO_UNITS = ['瓶', '包', '罐', '桶', '箱', '盒', '袋', '個', '支', 'kg', 'g', 'L', 'ml', 'pcs'];
