@@ -4855,7 +4855,7 @@ function showOrderModal(edit) {
       ...(_isConsignForm() ? _blankFinanceFields() : collectFinanceFields()), ...collectDeliveryFields()   // v3.28 寄售單金流一律空白
     });
     if (res.ok && _omQ) { const rq = await api({ action: 'orderQuoteSet', orderNo: res.orderNo, quoteNo: _omQ }, true); if (!rq || !rq.ok) reqWarn('訂單已建立，但報價單號沒有寫入', _escf((rq && rq.error) || '未知錯誤') + '<br>訂單 ' + _escf(res.orderNo) + ' 已經建好，請到訂單詳情補填報價單號。'); }
-    if (res.ok) { if (!isEdit) orderDraftClear(); toast(isEdit ? ('訂單已更新 ' + edit.orderNo) : ('已建立訂單 ' + res.orderNo)); modal.remove(); loadOrderMgmt(); if (isFinanceUser()) loadFinanceSummary(); }
+    if (res.ok) { if (!isEdit) orderDraftClear(); toast(isEdit ? ('訂單已更新 ' + edit.orderNo) : ('已建立訂單 ' + res.orderNo)); modal.remove(); loadOrderMgmt(); if (isFinanceUser()) loadFinanceSummary(); lrOrderCheck(isEdit ? edit.orderNo : res.orderNo); }   // v4.73 建單／改單後比對酒標庫存
     else if (res.error !== 'SESSION_EXPIRED') {
       // v3.77 B2（主公 10/26 核可）：失敗改紅色阻斷視窗（原本只閃 2.2 秒 toast、又被遮罩蓋住＝看不到原因）；表單保留。逾時走 forceLogin，不另開視窗。
       reqWarn(isEdit ? '訂單更新失敗' : '建單失敗', escHtml(res._offline ? ('連線失敗：' + (res.error || '')) : (res.error || '未知錯誤')) + '<br>表單內容已保留，修正後可再按一次「儲存並關閉」。');
@@ -9960,6 +9960,21 @@ function lrArriveModal(id) {
     if (!res || !res.ok) { toast('入庫失敗：' + ((res && res.error) || ''), 5000); return; }
     m.remove(); toast('已入庫 ' + res.stocked + ' 項'); lrLoad();
   });
+}
+// ── v4.73 建單／改單後比對酒標庫存（主公 12/13）：不足或用完會低於安全水位 → 跳提醒（不擋建單）──
+async function lrOrderCheck(orderNo) {
+  if (!curUser || !(curUser.role === 'admin' || curUser.role === 'PM') || !orderNo) return;
+  const r = await api({ action: 'lrOrderCheck', orderNo }, true);
+  if (!r || !r.ok || !r.warns || !r.warns.length) return;
+  const e = _escf;
+  const rows = r.warns.map(w => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><b style="font-size:14px;">${e(lrShort(w.item))}</b><b style="color:var(--red);white-space:nowrap;">${w.left < 0 ? '缺 ' + lrNum(-w.left) + ' 張' : '用完剩 ' + lrNum(w.left) + ' 張'}</b></div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;">本單需要 ${lrNum(w.qty)}｜現有庫存 ${lrNum(w.stock) || 0}${w.others ? '｜其他未出貨訂單要用 ' + lrNum(w.others) : ''}｜安全水位 ${lrNum(w.safety) || 0}</div>
+    ${w.counted ? '' : '<div style="font-size:12px;color:var(--ink3);">帳上還沒有這張酒標的庫存紀錄（尚未盤點）</div>'}${w.reqId ? `<div style="font-size:12px;color:var(--gold-dk);">已有需求單 ${e(w.reqId)}（${e(w.reqStatus)}）</div>` : ''}</div>`).join('');
+  const m = makeModal(`<div class="modal-title" style="color:var(--red);">🏷 酒標庫存提醒（訂單 ${e(r.orderNo)}）</div>
+    <div style="font-size:13px;line-height:1.7;margin-bottom:8px;">訂單已儲存。這張單要用的酒標有 ${r.warns.length} 項<b>不夠，或用完後會低於安全水位</b>：</div>
+    <div>${rows}</div>
+    <div class="fe" style="margin-top:12px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">知道了</button><button class="btn btn-primary btn-sm" id="lrocGo">去填酒標製作需求單</button></div>`, { locked: true });
+  m.querySelector('#lrocGo').onclick = () => { m.remove(); r.warns.forEach(w => { if (!w.reqId) _lr.sel[w.item] = true; }); _lr.d = null; switchTab('label'); };
 }
 // ── 檔案 ──
 function lrUp(reqId, item) {
