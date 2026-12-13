@@ -622,6 +622,7 @@ tbody tr:hover td{background:#faf3e8;}
         <button type="button" class="login-user-btn" onclick="selectLoginUser(this)">Molly</button>
         <button type="button" class="login-user-btn" onclick="selectLoginUser(this)">小李</button>
         <button type="button" class="login-user-btn" onclick="selectLoginUser(this)">Vic</button>
+        <button type="button" class="login-user-btn" onclick="selectLoginUser(this)">小芬</button><!-- v4.74 主公 2026-12-13：美編小芬的登入按鈕（帳號由主公在帳號管理建立） -->
         <button type="button" class="login-user-btn" onclick="selectLoginUser(this)" style="display:none;">小捲</button><!-- 2026-07-21 主公指示隱藏（帳號資料未刪，要復原拿掉 display:none 即可） -->
         <button type="button" class="login-user-btn" onclick="selectLoginUser(this)" style="display:none;">上海Jason</button><!-- v3.3 主公指示隱藏（帳號資料未刪，要復原拿掉 display:none 即可） -->
       </div>
@@ -718,7 +719,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.73-preview';
+const APP_VERSION='v4.74-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
