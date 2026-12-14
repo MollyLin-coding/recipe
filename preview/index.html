@@ -181,6 +181,11 @@ tbody tr:hover td{background:#faf3e8;}
 /* v4.80 訂單列表同頁分兩區＋下一步（Molly 12/14） */
 .ord-sec{display:flex;justify-content:space-between;align-items:center;margin:12px 0 2px;padding:6px 10px;border-radius:8px;background:var(--gold-lt);color:var(--gold-dk);font-weight:700;font-size:13px;}
 .ord-sec span{font-weight:400;font-size:12px;color:var(--ink3);}
+.ord-chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px;}
+.ord-chip{flex:1 1 0;min-width:96px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--ink2);font-weight:700;font-size:13px;cursor:pointer;}
+.ord-chip b{margin-left:4px;font-size:12px;color:var(--ink3);}
+.ord-chip.on{background:var(--gold-dk);border-color:var(--gold-dk);color:#fff;}
+.ord-chip.on b{color:#fff;}
 .oc-nx{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:var(--gold-dk);white-space:nowrap;}
 .bg-brown{background:#f0e8da;color:#6b4e1e;}
 
@@ -3971,6 +3976,8 @@ function ocToggle(el, no) {
   card.classList.toggle('open', on); if (on) window._ocOpen.add(no); else window._ocOpen.delete(no);
   const t = el.querySelector('.oc-tg'); if (t) t.textContent = on ? '▾' : '▸';
 }
+let _ordSec = 'oem';   // v4.80 訂單分區切換鈕（Molly 12/14）：oem／own／ship
+function setOrdSec(k) { _ordSec = k; if (window._mgmtOrders) renderMonthOrders(window._mgmtOrders); }
 function renderMonthOrders(orders) {
   renderUnboundRc(); // v3.8.4 訂單列表重繪時一併更新獨立卡區
   const area = document.getElementById('monthOrderArea'); if (!area) return;
@@ -4045,10 +4052,12 @@ function renderMonthOrders(orders) {
   const _isOwnSec = o => o.orderType === TYPE_NO_FINANCE || o.client === STOCK_CLIENT;
   const _oemL = ordSortDone(normal.filter(o => !_isShipSec(o) && !_isOwnSec(o))), _ownL = ordSortDone(normal.filter(o => !_isShipSec(o) && _isOwnSec(o))), _shipL = ordSortDone(normal.filter(_isShipSec));
   const _none = t => `<div style="text-align:center;color:var(--ink3);padding:10px;font-size:12px;">${_orderScopeAll ? '（' + t + '尚無）' : ym.replace('-', ' 年 ') + ' 月' + t + '尚無'}</div>`;
+  // 一排切換鈕，點哪區只顯示那區（Molly 12/14）
+  const _secs = [['oem', '🏭 代工', _oemL, '代工單'], ['own', '🍶 自有投產', _ownL, '投產單'], ['ship', '📦 出貨', _shipL, '出貨單']];
+  const _cur = _secs.find(s => s[0] === _ordSec) || _secs[0];
   let html = hd
-    + `<div class="ord-sec">🏭 代工生產（OEM・換前標）<span>${_oemL.length} 張</span></div>` + (_oemL.length ? _oemL.map(cardOf).join('') : _none('代工單'))
-    + `<div class="ord-sec">🍶 自有品牌投產（做好入成品庫存）<span>${_ownL.length} 張</span></div>` + (_ownL.length ? _ownL.map(cardOf).join('') : _none('投產單'))
-    + `<div class="ord-sec">📦 出貨（寄售・公版出貨）<span>${_shipL.length} 張</span></div>` + (_shipL.length ? _shipL.map(cardOf).join('') : _none('出貨單'));
+    + `<div class="ord-chips">${_secs.map(s => `<button type="button" class="ord-chip${s === _cur ? ' on' : ''}" onclick="setOrdSec('${s[0]}')">${s[1]}<b>${s[2].length}</b></button>`).join('')}</div>`
+    + (_cur[2].length ? _cur[2].map(cardOf).join('') : _none(_cur[3]));
   if (samples.length) {
     const bottles = samples.reduce((s, o) => s + (o.items || []).reduce((a, it) => a + (+it.qty || 0), 0), 0);
     html += `<div id="sampleBlock" style="margin-top:14px;background:#14532d;border:1px solid #0f3d21;border-radius:10px;padding:10px 10px 12px;">
