@@ -4040,12 +4040,14 @@ function renderMonthOrders(orders) {
   if (q) { area.innerHTML = hd + list.map(cardOf).join(''); return; }
   const samples = list.filter(o => o.orderType === TYPE_SAMPLE);
   const normal = list.filter(o => o.orderType !== TYPE_SAMPLE);
-  // v4.80（Molly 12/14）同一頁分兩區：生產（代工、投產單＝要製作）／出貨（寄售、公版出貨＝直接從庫存出）；各區未完成在上、已完成沉底
+  // v4.80（Molly 12/14）同一頁分三區：代工生產／自有品牌投產（做好入成品庫存）／出貨（寄售、公版出貨＝直接從庫存出）；各區未完成在上、已完成沉底
   const _isShipSec = o => _isOwnStockOutType(o.orderType) || o.orderType === TYPE_CONSIGN_SETTLE;
-  const _prodL = ordSortDone(normal.filter(o => !_isShipSec(o))), _shipL = ordSortDone(normal.filter(_isShipSec));
+  const _isOwnSec = o => o.orderType === TYPE_NO_FINANCE || o.client === STOCK_CLIENT;
+  const _oemL = ordSortDone(normal.filter(o => !_isShipSec(o) && !_isOwnSec(o))), _ownL = ordSortDone(normal.filter(o => !_isShipSec(o) && _isOwnSec(o))), _shipL = ordSortDone(normal.filter(_isShipSec));
   const _none = t => `<div style="text-align:center;color:var(--ink3);padding:10px;font-size:12px;">${_orderScopeAll ? '（' + t + '尚無）' : ym.replace('-', ' 年 ') + ' 月' + t + '尚無'}</div>`;
   let html = hd
-    + `<div class="ord-sec">🏭 生產（代工・投產單）<span>${_prodL.length} 張</span></div>` + (_prodL.length ? _prodL.map(cardOf).join('') : _none('生產單'))
+    + `<div class="ord-sec">🏭 代工生產（OEM・換前標）<span>${_oemL.length} 張</span></div>` + (_oemL.length ? _oemL.map(cardOf).join('') : _none('代工單'))
+    + `<div class="ord-sec">🍶 自有品牌投產（做好入成品庫存）<span>${_ownL.length} 張</span></div>` + (_ownL.length ? _ownL.map(cardOf).join('') : _none('投產單'))
     + `<div class="ord-sec">📦 出貨（寄售・公版出貨）<span>${_shipL.length} 張</span></div>` + (_shipL.length ? _shipL.map(cardOf).join('') : _none('出貨單'));
   if (samples.length) {
     const bottles = samples.reduce((s, o) => s + (o.items || []).reduce((a, it) => a + (+it.qty || 0), 0), 0);
