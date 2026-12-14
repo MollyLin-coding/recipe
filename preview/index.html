@@ -736,7 +736,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.77-preview';
+const APP_VERSION='v4.78-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -5615,10 +5615,16 @@ ${pages}
 const LBL_DAYS = 30;
 const LBL_STEPS = [['0', '0.不需製作（客戶自備或尚有前批庫存等）'], ['1', '1.尚未進入製作程序'], ['2', '2.圖面設計或校稿中'], ['3', '3.已定稿'], ['4', '4.已發包送印'], ['5', '5.已到貨並已清點入庫']];   // v4.76 主公 12/14：前標、後標各一條，代碼 0〜5
 const lblName = c => (LBL_STEPS.find(x => x[0] === String(c)) || LBL_STEPS[1])[1];
-function lblFront(o) { return LBL_STEPS.some(x => x[0] === String(o.labelFront)) ? String(o.labelFront) : '1'; }
-function lblBack(o) { return LBL_STEPS.some(x => x[0] === String(o.labelBack)) ? String(o.labelBack) : (/^換前標-/.test(String(o.client || '').trim()) ? '0' : '1'); }   // 換前標客戶的後標預設不需製作
+const lblOk = c => LBL_STEPS.some(x => x[0] === String(c));
 function lblApplies(o) { return !!o && o.orderType === TYPE_OEM; }
-function lblPending(o) { return [lblFront(o) === '1' ? '前標' : '', lblBack(o) === '1' ? '後標' : ''].filter(Boolean); }   // 還停在「1.尚未進入製作程序」的是哪幾張
+// v4.78 主公 12/14：酒標狀態改成逐酒款。後端沒帶 labelItems（舊快取）時，用訂單層的預設鋪到每一款。
+function lblItems(o) {
+  if (Array.isArray(o.labelItems)) return o.labelItems;
+  const f = lblOk(o.labelFront) ? String(o.labelFront) : '1', b = lblOk(o.labelBack) ? String(o.labelBack) : (/^換前標-/.test(String(o.client || '').trim()) ? '0' : '1');
+  return (o.items || []).filter(it => it && it.product).map(it => ({ product: it.product, qty: it.qty, volume: it.volume || '', f, fe: o.labelFrontEta || '', b, be: o.labelBackEta || '', fIn: null, bIn: null }));
+}
+function lblPendCount(o) { const its = lblItems(o); return { f: its.filter(x => x.f === '1').length, b: its.filter(x => x.b === '1').length, n: its.length }; }
+function lblPending(o) { const c = lblPendCount(o); return [c.f ? '前標' : '', c.b ? '後標' : ''].filter(Boolean); }   // 還有酒款停在「1.尚未進入製作程序」的是哪一種標
 function lblClosed(o) { return !lblPending(o).length; }
 function lblStartDate(d) { return new Date(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') - LBL_DAYS * 86400000).toISOString().slice(0, 10); }
 function lblAlert(o) {
@@ -5628,21 +5634,22 @@ function lblAlert(o) {
   return days > LBL_DAYS ? null : { days, start: lblStartDate(d), ship: d, which: lblPending(o).join('、') };
 }
 function lblDaysTxt(a) { return a.days < 0 ? '已過出貨日 ' + (-a.days) + ' 天' : (a.days === 0 ? '今天出貨' : '距出貨 ' + a.days + ' 天'); }
-function lblSideTxt(o) { return '前標 ' + lblName(lblFront(o)).split('（')[0] + '／後標 ' + lblName(lblBack(o)).split('（')[0]; }
+function lblSideTxt(o) { const c = lblPendCount(o); return '尚未製作：' + [c.f ? '前標 ' + c.f + ' 款' : '', c.b ? '後標 ' + c.b + ' 款' : ''].filter(Boolean).join('、') + '（共 ' + c.n + ' 款）'; }
 function lblBadge(o) { const a = lblAlert(o); return a ? ` <span style="background:#fbeaea;color:var(--red);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap;">🏷 ${a.which}尚未製作・${lblDaysTxt(a)}</span>` : ''; }
-function lblSideRow(name, code, eta, warn) {
+function lblInTxt(x) { return x ? '（' + _escf(String(x.date || '').slice(5)) + ' 入庫 ' + Number(x.qty || 0).toLocaleString('en-US') + ' 張' + (x.by ? '・' + _escf(x.by) : '') + '）' : ''; }
+function lblSideRow(name, code, eta, inRec, warn) {
   const done = code === '5' || code === '0';
-  return `<div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:13px;padding:2px 0;"><b style="width:36px;">${name}</b><span style="font-weight:700;color:${warn && code === '1' ? 'var(--red)' : (done ? 'var(--green)' : 'var(--gold-dk)')};">${_escf(lblName(code))}</span>${eta ? `<span style="font-size:12px;color:var(--ink3);">預計完工 ${_escf(eta)}</span>` : ''}</div>`;
+  return `<div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;"><span style="width:30px;color:var(--ink3);">${name}</span><span style="font-weight:700;color:${warn && code === '1' ? 'var(--red)' : (done ? 'var(--green)' : 'var(--gold-dk)')};">${_escf(lblName(code).split('（')[0])}</span>${code === '4' && eta ? `<span style="color:var(--ink3);">預計完工 ${_escf(eta)}</span>` : ''}${inRec ? `<span style="color:var(--ink3);">${lblInTxt(inRec)}</span>` : ''}</div>`;
 }
-function lblDetailHtml(o) {   // v4.76 訂單頁只能看；要改到「酒標製作需求」頁
+function lblDetailHtml(o) {   // v4.76 訂單頁只能看；要改到「酒標製作需求」頁。v4.78 逐酒款顯示
   if (!lblApplies(o)) return '';
-  const e = _escf, a = lblAlert(o);
+  const e = _escf, a = lblAlert(o), its = lblItems(o);
   const when = o.deliveryDate ? '提醒日 ' + lblStartDate(o.deliveryDate) + '（表訂出貨日 ' + String(o.deliveryDate).slice(0, 10) + ' 前 ' + LBL_DAYS + ' 天）' : '表訂出貨日還沒填，算不出提醒日';
   return `<div style="margin:4px 0 8px;padding:8px 10px;border:1px solid ${a ? 'var(--red)' : 'var(--border)'};border-radius:8px;background:${a ? '#fdf3f3' : 'var(--bg)'};">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="font-size:13px;font-weight:700;">🏷 酒標狀態 <span style="font-weight:400;font-size:11px;color:var(--ink3);">（這裡只能看）</span>${a ? `<span style="color:var(--red);">・${e(a.which)}尚未製作（${lblDaysTxt(a)}）</span>` : ''}</div>
     ${o.labelBy ? `<span style="font-size:11px;color:var(--ink3);">${e(o.labelBy)} ${e(String(o.labelAt).slice(0, 16))}</span>` : ''}</div>
-    ${lblSideRow('前標', lblFront(o), o.labelFrontEta, !!a)}${lblSideRow('後標', lblBack(o), o.labelBackEta, !!a)}
-    <div style="font-size:11px;color:var(--ink3);margin-top:2px;">${when}</div>
+    ${its.map(x => `<div style="padding:4px 0;border-top:1px dashed var(--border);margin-top:4px;"><div style="font-size:13px;font-weight:600;">${e(x.product)}${x.volume ? ' <span style="font-weight:400;color:var(--ink3);font-size:12px;">' + e(x.volume) + ' ×' + Number(x.qty || 0).toLocaleString('en-US') + '</span>' : ''}</div>${lblSideRow('前標', x.f, x.fe, x.fIn, !!a)}${lblSideRow('後標', x.b, x.be, x.bIn, !!a)}</div>`).join('')}
+    <div style="font-size:11px;color:var(--ink3);margin-top:4px;">${when}</div>
     ${o.labelNote ? `<div style="font-size:12px;margin-top:3px;">📝 ${e(o.labelNote)}</div>` : ''}
     ${(typeof canLabel === 'function' && canLabel()) ? `<div style="margin-top:6px;"><button class="btn btn-ghost btn-sm" onclick="lblGoEdit('${e(o.orderNo)}')">✏️ 到「酒標製作需求」頁更新酒標狀態</button></div>` : ''}
   </div>`;
@@ -9818,7 +9825,7 @@ function lrReqHtml(r) {
   const btns = [
     r.status !== '已取消' ? `<button class="btn btn-ghost btn-sm" onclick="lrEdit('${e(r.id)}')">✏️ 編輯規格與報價</button>` : '',
     d.canUpload && r.status !== '已取消' ? `<button class="btn btn-ghost btn-sm" onclick="lrUp('${e(r.id)}','')">⬆ 上傳檔案</button>` : '',
-    d.canAsk && ['製作中', '已送印'].includes(r.status) ? `<button class="btn btn-success btn-sm" onclick="lrArriveModal('${e(r.id)}')">📦 到貨入庫</button>` : '',
+    (d.canArrive || d.canAsk) && ['製作中', '已送印'].includes(r.status) ? `<button class="btn btn-success btn-sm" onclick="lrArriveModal('${e(r.id)}')">📦 到貨入庫</button>` : '',
     `<button class="btn btn-ghost btn-sm" onclick="lrShare('${e(r.id)}')">📤 分享需求單圖</button>`,
     `<button class="btn btn-ghost btn-sm" onclick="lrDownload('${e(r.id)}')">⬇️ 下載圖</button>`,
     open && (d.isAdmin || (r.requester === d.me && r.status === '已提出')) ? `<button class="btn btn-ghost btn-sm" style="color:var(--red);" onclick="lrCancel('${e(r.id)}')">取消這張單</button>` : ''
@@ -9994,39 +10001,58 @@ async function lrOrderCheck(orderNo) {
     <div class="fe" style="margin-top:12px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">知道了</button><button class="btn btn-primary btn-sm" id="lrocGo">去填酒標製作需求單</button></div>`, { locked: true });
   m.querySelector('#lrocGo').onclick = () => { m.remove(); r.warns.forEach(w => { if (!w.reqId) _lr.sel[w.item] = true; }); _lr.d = null; switchTab('label'); };
 }
-// ── v4.76 訂單酒標狀態（前標／後標）：改在這一頁編輯，訂單頁只能看（主公 12/14）──
+// ── v4.76 訂單酒標狀態：改在這一頁編輯，訂單頁只能看；v4.78 逐酒款、到貨填入庫日期與數量直接進酒標庫存（主公 12/14）──
+function lrOrdSide(o, i, j, k, name, x) {
+  const e = _escf, code = x[k], inRec = x[k + 'In'], id = k.toUpperCase() + '_' + i + '_' + j;
+  if (inRec) return `<div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;margin-top:5px;font-size:13px;"><b style="width:36px;">${name}</b><span style="color:var(--green);font-weight:700;">✓ 5.已到貨並已清點入庫</span><span style="font-size:12px;color:var(--ink3);">${lblInTxt(inRec)}</span></div>`;
+  const opts = LBL_STEPS.map(s => `<option value="${s[0]}"${s[0] === code ? ' selected' : ''}>${e(s[1])}</option>`).join('');
+  return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:5px;"><b style="width:36px;font-size:13px;">${name}</b><select class="inp" id="lro${id}" onchange="lrOrdSync('${id}')" style="margin:0;flex:1 1 200px;padding:6px 26px 6px 8px;font-size:13px;${code === '1' && lblAlert(o) ? 'border-color:var(--red);' : ''}">${opts}</select>
+    <span id="lro${id}_eBox" style="display:${code === '4' ? 'inline-flex' : 'none'};gap:4px;align-items:center;font-size:12px;color:var(--ink3);">預計完工日<input class="inp" type="date" id="lro${id}_e" value="${e(x[k + 'e'] || '')}" style="margin:0;width:auto;padding:5px 8px;font-size:13px;"></span>
+    <span id="lro${id}_iBox" style="display:${code === '5' ? 'inline-flex' : 'none'};gap:4px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--ink3);">入庫日期<input class="inp" type="date" id="lro${id}_d" value="${_localDate()}" style="margin:0;width:auto;padding:5px 8px;font-size:13px;">入庫數量<input class="inp" type="number" min="0" step="1" inputmode="numeric" id="lro${id}_q" placeholder="張" style="margin:0;width:92px;padding:5px 8px;font-size:13px;text-align:right;"></span></div>`;
+}
 function lrOrdersHtml() {
   const e = _escf, d = _lr.d, q = String(_lr.okw || '').toLowerCase().replace(/\s+/g, '');
-  const list = (d.orders || []).map((o, i) => ({ o, i, a: lblAlert(o) })).filter(x => !q || (x.o.orderNo + clientLabel(x.o.client) + x.o.client + 'lot' + x.o.lot).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0)
+  const list = (d.orders || []).map((o, i) => ({ o, i, a: lblAlert(o) })).filter(x => !q || (x.o.orderNo + clientLabel(x.o.client) + x.o.client + 'lot' + x.o.lot + lblItems(x.o).map(t => t.product).join('')).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0)
     .sort((x, y) => (x.o.deliveryDate || '9999').localeCompare(y.o.deliveryDate || '9999'));
-  const opts = c => LBL_STEPS.map(s => `<option value="${s[0]}"${s[0] === c ? ' selected' : ''}>${e(s[1])}</option>`).join('');
-  const side = (o, i, k, name, code, eta) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;"><b style="width:36px;font-size:13px;">${name}</b><select class="inp" id="lro${k}_${i}" onchange="lrOrdEta(${i},'${k}')" style="margin:0;flex:1 1 220px;padding:6px 26px 6px 8px;font-size:13px;${code === '1' && lblAlert(o) ? 'border-color:var(--red);' : ''}">${opts(code)}</select>
-      <span id="lro${k}eBox_${i}" style="display:${code === '4' || code === '5' ? 'inline-flex' : 'none'};gap:4px;align-items:center;font-size:12px;color:var(--ink3);">預計完工日<input class="inp" type="date" id="lro${k}e_${i}" value="${e(eta || '')}" style="margin:0;width:auto;padding:5px 8px;font-size:13px;"></span></div>`;
-  const rows = list.map(({ o, i, a }) => `<div id="lro_${e(o.orderNo)}" style="border:1px solid ${a ? 'var(--red)' : (_lr.focusOrder === o.orderNo ? 'var(--gold-dk)' : 'var(--border)')};border-radius:8px;padding:10px;margin-bottom:8px;background:${a ? '#fdf3f3' : 'transparent'};">
+  const rows = list.map(({ o, i, a }) => { const its = lblItems(o); return `<div id="lro_${e(o.orderNo)}" style="border:1px solid ${a ? 'var(--red)' : (_lr.focusOrder === o.orderNo ? 'var(--gold-dk)' : 'var(--border)')};border-radius:8px;padding:10px;margin-bottom:8px;background:${a ? '#fdf3f3' : 'transparent'};">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;"><span style="font-weight:700;">${e(clientLabel(o.client))} <span style="font-weight:400;font-size:12px;color:var(--ink3);">${e(o.orderNo)}${o.lot ? '・Lot ' + e(o.lot) : ''}</span></span>${a ? `<span style="background:#fbeaea;color:var(--red);border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:700;white-space:nowrap;">⚠ ${e(a.which)}尚未製作・${lblDaysTxt(a)}</span>` : ''}</div>
-      <div style="font-size:12px;color:var(--ink3);line-height:1.6;">表訂出貨 ${e(o.deliveryDate || '未填')}${o.pm ? '・PM ' + e(o.pm) : ''}・${e(o.status)}<br>${o.items.map(it => e(it.product) + (it.volume ? ' ' + e(it.volume) : '') + ' ×' + lrNum(it.qty)).join('、')}</div>
-      ${side(o, i, 'F', '前標', lblFront(o), o.labelFrontEta)}${side(o, i, 'B', '後標', lblBack(o), o.labelBackEta)}
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;"><input class="inp" id="lroN_${i}" value="${e(o.labelNote || '')}" placeholder="備註（例：客戶 12/17 給 .ai 檔）" style="margin:0;flex:1 1 200px;padding:6px 8px;font-size:13px;"><button class="btn btn-primary btn-sm" onclick="lrOrdSave(${i},this)">更新酒標狀態</button></div>
-      ${o.labelBy ? `<div style="font-size:11px;color:var(--ink3);margin-top:3px;">上次更新 ${e(o.labelBy)} ${e(String(o.labelAt).slice(0, 16))}</div>` : ''}</div>`).join('');
+      <div style="font-size:12px;color:var(--ink3);line-height:1.6;">表訂出貨 ${e(o.deliveryDate || '未填')}${o.pm ? '・PM ' + e(o.pm) : ''}・${e(o.status)}</div>
+      ${its.map((x, j) => `<div style="border-top:1px dashed var(--border);margin-top:8px;padding-top:6px;"><div style="font-size:13.5px;font-weight:700;">${j + 1}. ${e(x.product)} <span style="font-weight:400;font-size:12px;color:var(--ink3);">${x.volume ? e(x.volume) + ' ' : ''}×${lrNum(x.qty)} 瓶</span></div>${lrOrdSide(o, i, j, 'f', '前標', x)}${lrOrdSide(o, i, j, 'b', '後標', x)}</div>`).join('') || '<div style="font-size:12px;color:var(--ink3);margin-top:6px;">這張單還沒有酒款明細</div>'}
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;"><input class="inp" id="lroN_${i}" value="${e(o.labelNote || '')}" placeholder="備註（例：客戶 12/17 給 .ai 檔）" style="margin:0;flex:1 1 200px;padding:6px 8px;font-size:13px;"><button class="btn btn-primary btn-sm" onclick="lrOrdSave(${i},this)">更新酒標狀態</button></div>
+      ${o.labelBy ? `<div style="font-size:11px;color:var(--ink3);margin-top:3px;">上次更新 ${e(o.labelBy)} ${e(String(o.labelAt).slice(0, 16))}</div>` : ''}</div>`; }).join('');
   const nA = (d.orders || []).filter(o => lblAlert(o)).length;
   return `<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">📦 訂單酒標狀態 <span style="font-size:12px;font-weight:400;color:var(--ink3);">未出貨的代工訂單 ${(d.orders || []).length} 張${nA ? `／<span style="color:var(--red);font-weight:700;">${nA} 張要注意</span>` : ''}</span></div></div>
-    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:6px;">前標、後標各自更新進度，存檔後訂單頁會同步顯示。表訂出貨日前 ${LBL_DAYS} 天還停在「1.尚未進入製作程序」會標紅提醒。選「4.已發包送印」時請填預計完工日。</div>
-    <input class="inp" id="lrOkw" placeholder="🔍 依客戶、訂單編號或 Lot 搜尋…" value="${e(_lr.okw || '')}" oninput="_lr.okw=this.value;lrR()" style="margin:0 0 8px;padding:7px 10px;font-size:13px;">
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:6px;">每張訂單依酒款分別更新前標、後標，存檔後訂單頁同步顯示。表訂出貨日前 ${LBL_DAYS} 天還有酒款停在「1.尚未進入製作程序」會標紅。選「4.已發包送印」填預計完工日；選「5.已到貨並已清點入庫」填入庫日期與數量，按「更新酒標狀態」後直接加進下方的酒標庫存（入庫後該張標就鎖定，不能重複入庫）。</div>
+    <input class="inp" id="lrOkw" placeholder="🔍 依客戶、訂單編號、Lot 或酒款搜尋…" value="${e(_lr.okw || '')}" oninput="_lr.okw=this.value;lrR()" style="margin:0 0 8px;padding:7px 10px;font-size:13px;">
     ${rows || '<div style="color:var(--ink3);font-size:13px;padding:6px 0;">沒有符合的訂單</div>'}</div>`;
 }
-function lrOrdEta(i, k) { const v = document.getElementById('lro' + k + '_' + i).value, b = document.getElementById('lro' + k + 'eBox_' + i); if (b) b.style.display = (v === '4' || v === '5') ? 'inline-flex' : 'none'; }
+function lrOrdSync(id) { const v = document.getElementById('lro' + id).value, a = document.getElementById('lro' + id + '_eBox'), b = document.getElementById('lro' + id + '_iBox'); if (a) a.style.display = v === '4' ? 'inline-flex' : 'none'; if (b) b.style.display = v === '5' ? 'inline-flex' : 'none'; }
 async function lrOrdSave(i, btn) {
   const o = _lr.d.orders[i]; if (!o) return;
-  const g = id => (document.getElementById(id) || {}).value || '';
-  const f = g('lroF_' + i), b = g('lroB_' + i), fe = g('lroFe_' + i), be = g('lroBe_' + i);
-  if (f === '4' && !fe) { toast('前標選「已發包送印」，請填預計完工日'); return; }
-  if (b === '4' && !be) { toast('後標選「已發包送印」，請填預計完工日'); return; }
+  const g = id => { const el = document.getElementById(id); return el ? el.value : null; }, its = lblItems(o), out = []; let nIn = 0;
+  for (let j = 0; j < its.length; j++) {
+    const x = its[j], it = { product: x.product };
+    for (const sd of [['f', '前標'], ['b', '後標']]) {
+      const k = sd[0], id = 'lro' + k.toUpperCase() + '_' + i + '_' + j, c = g(id);
+      if (c == null) continue;   // 已入庫鎖定的那一張沒有下拉
+      it[k] = c;
+      if (c === '4') { const d = g(id + '_e'); if (!d) { toast(x.product + ' ' + sd[1] + '：選「已發包送印」請填預計完工日', 4000); return; } it[k + 'e'] = d; }
+      if (c === '5' && x[k] === '5' && String(g(id + '_q') || '').trim() === '') continue;   // 之前就標成 5、沒有入庫紀錄的：不填數量就維持原狀
+      if (c === '5') { const d = g(id + '_d'), q = String(g(id + '_q') || '').trim(); if (!d) { toast(x.product + ' ' + sd[1] + '：請選入庫日期', 4000); return; } if (q === '' || !/^\d+$/.test(q)) { toast(x.product + ' ' + sd[1] + '：請填入庫數量（已另外清點過、不要再加庫存就填 0）', 5000); return; } it[k + 'InDate'] = d; it[k + 'InQty'] = q; nIn++; }
+    }
+    out.push(it);
+  }
+  if (nIn && !(await askConfirm({ title: '確認酒標入庫？', note: '這次有 ' + nIn + ' 張標要入庫，數量會直接加進酒標庫存，入庫後該張標的狀態就鎖定、不能重複入庫。', ok: '確認入庫', cancel: '再檢查一下', danger: false }))) return;
   await lockRun(btn, async () => {
-    const r = await api({ action: 'lrOrderLabelSave', orderNo: o.orderNo, front: f, back: b, frontEta: fe, backEta: be, note: g('lroN_' + i).trim() });
-    if (!r || !r.ok) { toast('更新失敗：' + ((r && r.error) || ''), 5000); return; }
-    toast(r.changed ? '已更新 ' + o.orderNo + ' 的酒標狀態' : '沒有變更');
-    const m = (window._mgmtOrders || []).find(x => x.orderNo === o.orderNo); if (m) { m.labelFront = f; m.labelBack = b; m.labelFrontEta = (f === '4' || f === '5') ? fe : ''; m.labelBackEta = (b === '4' || b === '5') ? be : ''; m.labelNote = g('lroN_' + i).trim(); }
+    const r = await api({ action: 'lrOrderLabelSave', orderNo: o.orderNo, items: JSON.stringify(out), note: (g('lroN_' + i) || '').trim() });
+    if (!r || !r.ok) { toast('更新失敗：' + ((r && r.error) || ''), 6000); return; }
     _lr.focusOrder = o.orderNo; await lrLoad();
+    const m = (window._mgmtOrders || []).find(x => x.orderNo === o.orderNo), n = (_lr.d.orders || []).find(x => x.orderNo === o.orderNo); if (m && n) { m.labelItems = n.labelItems; m.labelNote = n.labelNote; m.labelBy = n.labelBy; m.labelAt = n.labelAt; }
+    if (r.stock && r.stock.length) makeModal(`<div class="modal-title">📦 酒標已入庫（訂單 ${_escf(o.orderNo)}）</div>
+      ${r.stock.map(s => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--border);"><span style="font-size:13.5px;"><b>${_escf(lrCliName(s.item))}</b>｜${_escf(lrShort(s.item))}</span><span style="white-space:nowrap;font-size:14px;">${lrNum(s.before) || 0} → <b style="color:var(--green);font-size:16px;">${lrNum(s.after)}</b> <span style="font-size:12px;color:var(--ink3);">（+${lrNum(s.qty)}）</span></span></div>`).join('')}
+      <div style="font-size:12px;color:var(--ink3);margin-top:8px;">下方「酒標庫存」的數字已更新，資材庫的異動歷史也有這幾筆入庫。</div>
+      <div class="fe" style="margin-top:10px;"><button class="btn btn-primary btn-sm" onclick="this.closest('.modal-bg').remove()">知道了</button></div>`);
+    else toast(r.changed ? '已更新 ' + o.orderNo + ' 的酒標狀態' : '沒有變更');
     if (typeof showShipDateAlerts === 'function' && curUser.role !== '美編') showShipDateAlerts();
   });
 }
