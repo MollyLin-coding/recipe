@@ -719,7 +719,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.74-preview';
+const APP_VERSION='v4.75-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3404,6 +3404,7 @@ const TYPE_CLIENTS = {
     ['OEM-Babyface', 'OEM-Babyface'], ['OEM-Lane72', 'OEM-Lane72'], ['OEM-好野吧', 'OEM-好野吧'],
     ['OEM-酒肉朋友', 'OEM-酒肉朋友'],
     ['OEM-昭和浪漫冰室', 'OEM-昭和浪漫冰室'], ['OEM-日富一日', 'OEM-日富一日'],
+    ['OEM-島羽', 'OEM-島羽'],   // v4.75 主公 2026-12-14：島羽全客製代工（酒譜書前綴 WI_；客戶主檔類型是寄售，不會由主檔自動帶出，故硬編）
     ['OEM-紅骨頭', 'OEM-紅骨頭']   // v4.10 客供料 15 款（酒譜與 Run Card 後端鎖 Kevin／Vic，其他帳號酒款清單為空）
     // v4.57（Molly 12/12）：Feeling Bar 已停用→封存，新建單不再列出（舊單照常顯示）
   ],
