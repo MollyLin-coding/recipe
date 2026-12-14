@@ -114,7 +114,7 @@ body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;
   .oc.open .oc-items{white-space:normal !important;}
   .ord-tools{width:100%;justify-content:flex-start !important;}
   .ord-tools #ordSearch{flex:1 1 100%;width:auto !important;font-size:14px !important;padding:7px 10px !important;}
-  .ord-tools #ordMonPrev:disabled,.ord-tools #ordMonNext:disabled,.ord-tools #ordMonthPick:disabled{display:none;}
+  .ord-tools #ordMonthPick_prev:disabled,.ord-tools #ordMonthPick_next:disabled,.ord-tools #ordMonthPick:disabled{display:none;}
   .ord-hint{display:none;}
   .stg-g table th,.stg-g table td{padding:6px 5px;font-size:12px;}
   .stg-g .stg-d{display:none;}
@@ -177,6 +177,11 @@ tbody tr:hover td{background:#faf3e8;}
 .badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;font-weight:500;}
 .bg-green{background:#e4f4eb;color:#1e6b3e;}.bg-red{background:#fde8e8;color:#9b2222;}
 .bg-yellow{background:#fef3d8;color:#8b5c00;}.bg-blue{background:#e4edf8;color:#1d4e96;}
+.bg-gray{background:#eeece6;color:#6b675c;}
+/* v4.80 訂單列表同頁分兩區＋下一步（Molly 12/14） */
+.ord-sec{display:flex;justify-content:space-between;align-items:center;margin:12px 0 2px;padding:6px 10px;border-radius:8px;background:var(--gold-lt);color:var(--gold-dk);font-weight:700;font-size:13px;}
+.ord-sec span{font-weight:400;font-size:12px;color:var(--ink3);}
+.oc-nx{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:var(--gold-dk);white-space:nowrap;}
 .bg-brown{background:#f0e8da;color:#6b4e1e;}
 
 /* loading / toast */
@@ -277,6 +282,10 @@ tbody tr:hover td{background:#faf3e8;}
 @media(min-width:600px){.modal-box{border-radius:var(--r);max-width:640px;max-height:88vh;}}
 @media(min-width:1100px){.modal-box{max-width:1080px;}} /* v3.4 桌機建單視野加大(主公指示) */
 .modal-title{font-family:'Noto Serif TC',serif;font-size:16px;font-weight:600;margin-bottom:14px;color:var(--gold-dk);}
+/* 全站月份切換統一：◀ 月份 ▶（Molly 12/14） */
+.mnav{display:inline-flex;align-items:center;gap:4px;}
+.mnav .mnav-b{min-width:34px;padding:5px 9px;line-height:1;}
+.mnav input[type=month]{margin:0;width:auto;font-size:13px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);}
 /* v4.70 頁內確認卡（取代瀏覽器 confirm） */
 .modal-bg.ac-bg{z-index:19990;}
 .modal-box.ac-box{max-width:440px;}
@@ -690,6 +699,7 @@ tbody tr:hover td{background:#faf3e8;}
 </div>
 <div id="loadOverlay"><div class="spinner"></div></div>
 <div id="toast"></div>
+<script src="ui_enhance.js?v=20261214a"></script>   <!-- v4.80 客戶下拉可打字搜尋、數字欄手機數字鍵盤（Molly 12/14） -->
 
 <script>
 // v4.77（主公 2026-12-14）：注音／中文輸入法選字期間，輸入欄的 oninput 先不觸發——原本每打一個注音符號就重畫畫面，組字被打斷、字打不出來
@@ -736,7 +746,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.79-preview';
+const APP_VERSION='v4.80-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -939,6 +949,7 @@ function calcTax(abv, vol) {
 }
 function fm(v){ return 'NT$' + (Math.round((+v||0)*100)/100).toLocaleString('zh-TW',{minimumFractionDigits:0,maximumFractionDigits:2}); }
 function nt(v, d=0){ return Number(v||0).toFixed(d); }
+function ntm(v, d=0){ return Number(v||0).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d }); }   // v4.80 金額顯示千分位（nt 仍給輸入欄用，不加逗號）
 function fm0(v){ return 'NT$' + Math.round(+v||0).toLocaleString('zh-TW'); }
 // 原料完整顯示名稱：品牌 品名 類別（彙整價格表把三者分欄存，選入酒譜後須組回完整名稱，
 // 與酒譜頁原有原料的單一完整名稱顯示格式一致；空欄自動略過）。Bug：研發試算選入材料只顯示「品牌｜品名」，名稱不完整。
@@ -2219,7 +2230,7 @@ function rdShowDetail(id) {
     }
     if (g.type === 'free') {
       const u = g.unit === '自訂' ? (g.customUnit || '自訂') : (g.unit || '');
-      return `<div style="padding:5px 0;border-bottom:1px dashed var(--border);"><b>${rcEsc(pubIngName(g))}</b> <span style="font-size:11px;color:var(--gold-dk);">自由材料</span> <span style="font-size:12px;">用量 ${rcEsc(g.qty || 0)}${rcEsc(u)}｜進貨 NT$${nt(g.packPrice)}/${rcEsc(g.packSize || 0)}${rcEsc(u)}${(+g.ratio > 0) ? '｜占比 ' + nt(g.ratio, 1) + '%' : ''}${(+g.abv > 0) ? '｜ABV ' + g.abv + '%' : ''}</span>${rdNoteHtml(g)}</div>`;
+      return `<div style="padding:5px 0;border-bottom:1px dashed var(--border);"><b>${rcEsc(pubIngName(g))}</b> <span style="font-size:11px;color:var(--gold-dk);">自由材料</span> <span style="font-size:12px;">用量 ${rcEsc(g.qty || 0)}${rcEsc(u)}｜進貨 NT$${ntm(g.packPrice)}/${rcEsc(g.packSize || 0)}${rcEsc(u)}${(+g.ratio > 0) ? '｜占比 ' + nt(g.ratio, 1) + '%' : ''}${(+g.abv > 0) ? '｜ABV ' + g.abv + '%' : ''}</span>${rdNoteHtml(g)}</div>`;
     }
     return `<div style="padding:5px 0;border-bottom:1px dashed var(--border);"><b>${rcEsc(pubIngName(g))}</b> <span style="font-size:12px;">占比 ${nt(g.ratio, 1)}%｜用量 ${nt(g.volume)}ml${(+g.abv > 0) ? '｜ABV ' + g.abv + '%' : ''}${g.hasLoss ? '｜÷0.8耗損' : ''}</span>${rdNoteHtml(g)}</div>`;
   }).join('') || '<div style="color:var(--ink3);font-size:12px;">（無原料明細）</div>';
@@ -2231,7 +2242,7 @@ function rdShowDetail(id) {
     <div style="max-height:230px;overflow-y:auto;margin-bottom:10px;">${ingRows}</div>
     <div class="card-title" style="font-size:13px;">試算結果</div>
     <div class="recipe-meta" style="margin-bottom:10px;">
-      ${resRow('酒精濃度', nt(rs.abv, 1), '%')}${resRow('酒稅', 'NT$' + nt(rs.tax, 2))}${resRow('食材成本', 'NT$' + nt(rs.totalCost, 2))}${resRow('食材報價', 'NT$' + nt(rs.quote, 2))}${resRow('資材成本', 'NT$' + nt(rs.matCost, 2))}${resRow('總成本', 'NT$' + nt(rs.totalAll, 2))}
+      ${resRow('酒精濃度', nt(rs.abv, 1), '%')}${resRow('酒稅', 'NT$' + ntm(rs.tax, 2))}${resRow('食材成本', 'NT$' + ntm(rs.totalCost, 2))}${resRow('食材報價', 'NT$' + ntm(rs.quote, 2))}${resRow('資材成本', 'NT$' + ntm(rs.matCost, 2))}${resRow('總成本', 'NT$' + ntm(rs.totalAll, 2))}
     </div>
     <div class="fe" style="gap:6px;flex-wrap:wrap;">
       ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:#c0392b;" onclick="rdDelFromDetail('${rcEsc(r.id)}',this)">🗑 刪除</button>` : ''}
@@ -2262,7 +2273,7 @@ function rdPrintHtml(r, ings, rs) {
       const u = g.unit === '自訂' ? (g.customUnit || '') : (g.unit || '');
       return `<tr>
         <td class="c">${i + 1}</td>
-        <td><b>${e(nm)}</b> <span class="tag">自由材料</span><div class="sub">進貨 NT$${nt(g.packPrice)} / ${e(g.packSize || 0)}${e(u)}</div></td>
+        <td><b>${e(nm)}</b> <span class="tag">自由材料</span><div class="sub">進貨 NT$${ntm(g.packPrice)} / ${e(g.packSize || 0)}${e(u)}</div></td>
         <td class="c">${(+g.ratio > 0) ? nt(g.ratio, 1) + '%' : '—'}</td>
         <td class="r">${nt(g.qty)} ${e(u)}</td><td class="c">${(+g.abv > 0) ? nt(g.abv, 1) + '%' : '—'}</td>
         <td class="c big">☐</td><td class="wr"></td><td class="wr">${e(g.note || '')}</td></tr>`;
@@ -2325,11 +2336,11 @@ function rdPrintHtml(r, ings, rs) {
   <div class="sec">系統試算結果（實作後如有調整，請記於下方）</div>
   <div class="meta">
     ${resCell('酒精濃度', (rs.abv != null ? nt(rs.abv, 1) + '%' : '—'))}
-    ${resCell('酒稅', (rs.tax != null ? 'NT$' + nt(rs.tax, 2) : '—'))}
-    ${resCell('食材成本', (rs.totalCost != null ? 'NT$' + nt(rs.totalCost, 2) : '—'))}
-    ${resCell('食材報價', (rs.quote != null ? 'NT$' + nt(rs.quote, 2) : '—'))}
-    ${resCell('資材成本', (rs.matCost != null ? 'NT$' + nt(rs.matCost, 2) : '—'))}
-    ${resCell('總成本', (rs.totalAll != null ? 'NT$' + nt(rs.totalAll, 2) : '—'))}
+    ${resCell('酒稅', (rs.tax != null ? 'NT$' + ntm(rs.tax, 2) : '—'))}
+    ${resCell('食材成本', (rs.totalCost != null ? 'NT$' + ntm(rs.totalCost, 2) : '—'))}
+    ${resCell('食材報價', (rs.quote != null ? 'NT$' + ntm(rs.quote, 2) : '—'))}
+    ${resCell('資材成本', (rs.matCost != null ? 'NT$' + ntm(rs.matCost, 2) : '—'))}
+    ${resCell('總成本', (rs.totalAll != null ? 'NT$' + ntm(rs.totalAll, 2) : '—'))}
     ${resCell('實測 ABV', line)}
     ${resCell('實際總量', line + ' ml')}
   </div>
@@ -3169,14 +3180,12 @@ async function renderRuncardPage(mc) {
   const isAdmin = curUser && curUser.role === 'admin';
   mc.innerHTML = `
     ${isAdmin ? cfSegHtml() : ''}
-    ${isAdmin ? '<div id="cfCard" style="display:none;">' + (isFinanceUser() ? '<div style="display:flex;justify-content:flex-end;margin-bottom:6px;"><input type="month" id="cfMonthPick" value="' + _orderMonth + '" onchange="_orderMonth=this.value;loadFinanceSummary()" style="font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);"></div><div id="financeSummaryCard"></div>' : '') + '<div class="card" style="margin-bottom:10px;"><div class="card-title" style="margin:0 0 8px;">💰 金流進度（原報價系統訂單追蹤）</div><div id="cfArea"></div></div></div>' : ''}
+    ${isAdmin ? '<div id="cfCard" style="display:none;">' + (isFinanceUser() ? '<div style="display:flex;justify-content:flex-end;margin-bottom:6px;">' + monthNav('cfMonthPick', _orderMonth, '_orderMonth=this.value;loadFinanceSummary()') + '</div><div id="financeSummaryCard"></div>' : '') + '<div class="card" style="margin-bottom:10px;"><div class="card-title" style="margin:0 0 8px;">💰 金流進度（原報價系統訂單追蹤）</div><div id="cfArea"></div></div></div>' : ''}
     <div class="card" id="ordListCard" style="margin-bottom:10px;">
       <div class="sec-hd"><div class="card-title" style="margin:0">📦 訂單列表</div>
         <div class="ord-tools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
           <input type="search" id="ordSearch" placeholder="🔍 搜客戶／酒款" value="${rcEsc(_orderSearch || '')}" oninput="setOrderSearch(this.value)" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);width:132px;">
-          <button class="btn btn-ghost btn-sm" id="ordMonPrev" onclick="shiftOrderMonth(-1)" title="上個月">◀</button>
-          <input type="month" id="ordMonthPick" value="${_orderMonth}" onchange="setOrderMonth(this.value)" style="font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);">
-          <button class="btn btn-ghost btn-sm" id="ordMonNext" onclick="shiftOrderMonth(1)" title="下個月">▶</button>
+          ${monthNav('ordMonthPick', _orderMonth, 'setOrderMonth(this.value)')}
           <button class="btn btn-ghost btn-sm" id="ordScopeBtn" onclick="toggleOrderScope()">${_orderScope === 'open' ? '進行中 ▸ 看單月' : (_orderScope === 'month' ? '單月 ▸ 顯示全部' : '全部 ▸ 看進行中')}</button>
           <button class="btn btn-ghost btn-sm" onclick="loadOrderMgmt()">↻</button>
           ${(isAdmin || isPM()) ? '<button class="btn btn-primary btn-sm" onclick="showOrderModal()">＋ 建單</button>' : ''}
@@ -3356,6 +3365,19 @@ const EXTRA_CLIENT_RECIPES = {
 // v3.10：全客製-酒肉朋友 已轉正式客戶（後端 CLIENTS 供真酒譜「梨香蜜桃紅烏龍調酒」），自 EXTRA 清單移除
 const EXTRA_CLIENTS = Object.keys(EXTRA_CLIENT_RECIPES);
 function clientLabel(key) { return CLIENT_LABELS[key] || key; }
+// 全站月份切換統一（Molly 12/14）：monthNav 產生「◀ 月份 ▶」；monthNavShift 改值後觸發該欄原本的 onchange，各頁載入邏輯不變
+function monthNav(id, val, onchange) {
+  const v = String(val || '').replace(/"/g, '');
+  return `<span class="mnav"><button type="button" class="btn btn-ghost btn-sm mnav-b" id="${id}_prev" onclick="monthNavShift('${id}',-1)" title="上個月">◀</button><input type="month" id="${id}" value="${v}" onchange="${onchange}"><button type="button" class="btn btn-ghost btn-sm mnav-b" id="${id}_next" onclick="monthNavShift('${id}',1)" title="下個月">▶</button></span>`;
+}
+function monthNavShift(id, d) {
+  const el = document.getElementById(id); if (!el) return;
+  let y, m; const mm = String(el.value || '').match(/^(\d{4})-(\d{2})$/);
+  if (mm) { y = +mm[1]; m = +mm[2]; } else { const n = new Date(); y = n.getFullYear(); m = n.getMonth() + 1; }
+  const dt = new Date(y, m - 1 + d, 1);
+  el.value = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0');
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
 // v4.70 頁內確認卡（Molly 12/12：取代瀏覽器 confirm()，在頁面內寫清楚要動的是哪一筆）
 // askConfirm({ title, rows:[[欄名,值]], items:[文字], note, ok, cancel, danger, alt }) → Promise<true|false|'alt'>；Esc／點外面＝取消，預設焦點在「取消」
 // v4.71 alt：第三顆按鈕（例：「另存」vs「覆蓋」），按了回 'alt'；取消永遠是「什麼都不做」
@@ -3413,6 +3435,95 @@ function _isShipType(t) { return t === TYPE_SHIP || t === TYPE_SHIP_OLD || t ===
 function _isOwnStockOutType(t) { return _isShipType(t) || t === TYPE_SAMPLE; } // 出貨/樣品：皆出自有成品庫存（比對庫存、帶自有全酒款、不佔玻璃瓶）
 function _isProdDone(o) { return !!o && o.orderType === TYPE_NO_FINANCE && o.status === '已完成'; }   // v4.27 已完成投產的自有品牌投產單
 const PROD_DONE_LABEL = '此單已完成投產';
+// v4.80 全站訂單狀態顏色統一（Molly 12/14）：完成＝綠、逾期未完成＝紅、製作中＝黃、待製作＝灰
+function ordIsDone(o) { return !!o && (o.status === '已完成' || o.status === '已出貨' || _isProdDone(o)); }
+function ordStCls(o) {
+  if (ordIsDone(o)) return 'bg-green';
+  const d = String((o && o.deliveryDate) || '').slice(0, 10);
+  if (d && d < _localDate()) return 'bg-red';
+  return (o && o.status === '待製作') ? 'bg-gray' : 'bg-yellow';
+}
+// v4.80 排序（Molly 12/14「依出貨日＞是否已完成」）：未完成在上、出貨日近→遠（逾期最上）；已完成沉底、新→舊
+function ordSortDone(list) {
+  const d = o => String(o.deliveryDate || '').slice(0, 10);
+  return list.slice().sort((a, b) => {
+    const da = ordIsDone(a), db = ordIsDone(b);
+    if (da !== db) return da ? 1 : -1;
+    const x = d(a), y = d(b);
+    if (!da) { if (!x && y) return 1; if (x && !y) return -1; return x.localeCompare(y); }
+    return y.localeCompare(x);
+  });
+}
+// v4.80 卡片「下一步」：生產單看 Run Card；出貨單＝登記出貨；投產單完工後＝登記入庫
+function ordNextStep(o) {
+  if (!o || ordIsDone(o) || o.orderType === TYPE_CONSIGN_SETTLE) return '';
+  if (_isOwnStockOutType(o.orderType)) return '登記出貨';
+  const idx = window._rcIdx; if (!idx) return '';
+  const st = (o.items || []).map(it => idx.get(o.orderNo + '||' + (it.product || '')));
+  if (st.some(s => !s)) return '建 Run Card';
+  if (st.some(s => !s.done)) return '生產中';
+  return o.orderType === TYPE_NO_FINANCE ? '登記入庫' : '登記出貨';
+}
+// v4.80 今日待辦直達動作（Molly 12/14）：列上的按鈕直接開出貨／金流視窗
+function tdBtn(label, js) { return `<button class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;margin-top:4px;" onclick="event.stopPropagation();${js}">${label}</button>`; }
+async function tdAct(kind, no) {
+  let list = window._mgmtOrders || [];
+  if (!list.some(x => x.orderNo === no)) {
+    const full = curUser && (curUser.role === 'admin' || isFinanceUser() || isPM());
+    const r = await apiBusy(full ? { action: 'getOrders' } : { action: 'getOrders', view: 'bartender' }, '讀取訂單…');
+    if (!r || !r.ok) { toast('讀取訂單失敗：' + ((r && r.error) || '')); return; }
+    window._mgmtOrders = list = r.orders || [];
+  }
+  const idx = list.findIndex(x => x.orderNo === no); if (idx < 0) { toast('找不到訂單 ' + no); return; }
+  if (kind === 'ship') showShipModal(idx); else if (kind === 'cash') showFinanceModal(idx);
+}
+// v4.80 公版酒投產單＝做好直接入成品庫存（Molly 12/14）：Run Card 完工自動入庫，訂單上也能手動分批「登記入庫」
+function _prodInDate(d) { const t = Date.parse(String(d || '')); if (isNaN(t)) return String(d || '').slice(0, 10); const x = new Date(t); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); }
+function _prodInMine(r, o) { return r && r.type === '入庫' && (String(r.orderNo || '') === o.orderNo || String(r.note || '').indexOf(o.orderNo) >= 0); }
+async function loadProdIn(orderNo) {
+  const area = document.getElementById('prodInArea'); if (!area) return;
+  const o = (window._mgmtOrders || []).find(x => x.orderNo === orderNo); if (!o) { area.textContent = '找不到訂單'; return; }
+  const items = [...new Set((o.items || []).map(it => it.product).filter(Boolean))];
+  const res = await Promise.all(items.map(it => api({ action: 'getStockLedger', client: STOCK_CLIENT, item: it }, true).catch(() => null)));
+  const rows = []; res.forEach(r => (r && r.ok ? (r.list || []) : []).forEach(x => { if (_prodInMine(x, o)) rows.push(x); }));
+  const got = {}; rows.forEach(r => { got[r.item] = (got[r.item] || 0) + (+r.qty || 0); });
+  const sum = (o.items || []).map(it => `<div>${rcEsc(it.product || '')}：計畫 ${+it.qty || 0} 瓶・已入庫 <b style="color:${(got[it.product] || 0) >= (+it.qty || 0) ? 'var(--green)' : 'var(--gold-dk)'};">${got[it.product] || 0}</b> 瓶</div>`).join('');
+  rows.sort((a, b) => _prodInDate(b.date).localeCompare(_prodInDate(a.date)));
+  area.innerHTML = `<div style="font-size:12px;line-height:1.8;margin-bottom:6px;">${sum}</div>`
+    + (rows.length ? '<div class="tbl-wrap"><table><thead><tr><th>日期</th><th>酒款</th><th class="tr">入庫</th><th>來源</th><th>操作人</th></tr></thead><tbody>'
+      + rows.map(r => `<tr><td style="white-space:nowrap;">${_prodInDate(r.date)}</td><td>${rcEsc(r.item || '')}</td><td class="tr">+${r.qty}</td><td style="font-size:11px;">${/完工自動入庫/.test(String(r.note || '')) ? 'Run Card 完工' : '手動登記'}${r.lot ? '・Lot ' + rcEsc(r.lot) : ''}</td><td>${rcEsc(r.operator || '')}</td></tr>`).join('') + '</tbody></table></div>'
+      : '<div style="font-size:12px;color:var(--ink3);">還沒有入庫紀錄（Run Card 完工會自動入庫；也可以按下方「📥 登記入庫」手動分批入）</div>');
+}
+async function prodInModal(orderNo) {
+  const o = (window._mgmtOrders || []).find(x => x.orderNo === orderNo); if (!o) { toast('找不到訂單'); return; }
+  const ov = await apiBusy({ action: 'getStockOverview', client: STOCK_CLIENT }, '讀取成品庫存…');
+  if (!ov || !ov.ok) { toast('讀取成品庫存失敗：' + ((ov && ov.error) || '')); return; }
+  const names = (ov.list || []).map(x => x.item);
+  const best = p => names.includes(p) ? p : (names.find(n => n.indexOf(p) === 0 || p.indexOf(n) === 0) || '');
+  const optsFor = p => { const b = best(p); return (b ? '' : '<option value="">— 請選對應的庫存酒款 —</option>') + names.map(n => `<option value="${rcEsc(n)}"${n === b ? ' selected' : ''}>${rcEsc(n)}</option>`).join(''); };
+  document.querySelectorAll('.modal-bg').forEach(m => m.remove());
+  const m = makeModal(`<div class="modal-title">📥 登記入庫｜${rcEsc(clientLabel(o.client))} ${o.lot ? 'Lot ' + rcEsc(o.lot) : ''} ${o.orderNo}</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">公版酒投產單做好直接入成品庫存。Run Card 完工已經會自動入庫，這裡只登記<b>沒走 Run Card</b>或<b>分批</b>的量；同款近 14 天有自動入庫會再提醒一次。</div>
+    <div class="form-row"><div class="fg" style="flex:1 1 140px;"><label>入庫日期</label><input class="inp" id="pi_d" type="date" value="${_localDate()}"></div>
+    <div class="fg" style="flex:1 1 120px;"><label>Lot</label><input class="inp" id="pi_lot" value="${rcEsc(o.lot || '')}"></div></div>
+    ${(o.items || []).map((it, i) => `<div class="form-row" style="align-items:flex-end;"><div class="fg" style="flex:2 1 180px;"><label>${rcEsc(it.product || '')}（計畫 ${+it.qty || 0} 瓶）</label><select class="inp" id="pi_it${i}">${optsFor(it.product || '')}</select></div>
+      <div class="fg" style="flex:1 1 90px;"><label>本次入庫瓶數</label><input class="inp" id="pi_q${i}" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div></div>`).join('')}
+    <div class="fe" style="margin-top:10px;gap:6px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="pi_ok">📥 確定入庫</button></div>`, { locked: true });
+  m.querySelector('#pi_ok').onclick = () => lockRun(m.querySelector('#pi_ok'), async () => {
+    const date = m.querySelector('#pi_d').value || _localDate(), lot = m.querySelector('#pi_lot').value || '';
+    const jobs = (o.items || []).map((it, i) => ({ item: m.querySelector('#pi_it' + i).value, qty: Math.floor(+m.querySelector('#pi_q' + i).value || 0), prod: it.product })).filter(j => j.qty > 0);
+    if (!jobs.length) { toast('請至少填一款入庫瓶數'); return; }
+    if (jobs.some(j => !j.item)) { toast('有酒款沒選對應的庫存酒款'); return; }
+    const done = [];
+    for (const j of jobs) {
+      if (!(await stockInDupGuard(j.item, j.qty))) continue;
+      const r = await api({ action: 'stockIn', client: STOCK_CLIENT, item: j.item, qty: j.qty, lot, date, orderNo: o.orderNo, note: '訂單 ' + o.orderNo + ' 手動登記入庫', operator: (curUser && curUser.username) || '' });
+      if (!r || !r.ok) { toast('「' + j.item + '」入庫失敗：' + ((r && r.error) || ''), 5000); break; }
+      done.push(j.item + ' +' + j.qty + '（現有 ' + r.stock + '）');
+    }
+    if (done.length) { m.remove(); toast('已入庫：' + done.join('、'), 4000); showOrderDetail(o.orderNo); setTimeout(() => odOpenTab('ship'), 60); }
+  });
+}
 function _isNoFinanceType(t) { return t === TYPE_NO_FINANCE || t === TYPE_SAMPLE; } // 無金流型：投產單＋樣品
 // 各類型的客戶名稱選單：[資料鍵(存訂單B欄), 顯示文字]；未列類型＝沿用完整客戶清單（樣品未列＝全客戶＋可自行輸入新試飲對象）
 const TYPE_CLIENTS = {
@@ -3817,7 +3928,7 @@ function _syncOrderScopeUI() {
   if (b) b.textContent = _orderScope === 'open' ? '進行中 ▸ 看單月' : (_orderScope === 'month' ? '單月 ▸ 顯示全部' : '全部 ▸ 看進行中');
   const pick = document.getElementById('ordMonthPick');
   if (pick) { pick.value = _orderMonth; pick.disabled = _orderScopeAll; pick.style.opacity = _orderScopeAll ? '.4' : '1'; }
-  ['ordMonPrev', 'ordMonNext'].forEach(id => { const el = document.getElementById(id); if (el) { el.disabled = _orderScopeAll; el.style.opacity = _orderScopeAll ? '.4' : '1'; } });
+  ['ordMonthPick_prev', 'ordMonthPick_next'].forEach(id => { const el = document.getElementById(id); if (el) { el.disabled = _orderScopeAll; el.style.opacity = _orderScopeAll ? '.4' : '1'; } });
 }
 function toggleOrderScope() {
   _orderScope = _orderScope === 'open' ? 'month' : (_orderScope === 'month' ? 'all' : 'open'); _orderScopeAll = _orderScope !== 'month';
@@ -3908,7 +4019,7 @@ function renderMonthOrders(orders) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="flex:1;min-width:0;">
         <div class="oc-hd" style="font-weight:600;font-size:13px;">${clientLabel(o.client)} <span class="oc-m2" style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${lblBadge(o)}${o.orderCreator ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">建單:${o.orderCreator}</span>` : ''}${o.pm ? ` <span class="oc-m2" style="font-weight:400;font-size:11px;color:var(--ink3);">PM:${o.pm}</span>` : ''}</div>
-        <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span class="oc-tg">${_ocOpen ? '▾' : '▸'}</span><span class="oc-st">${_sumTxt}</span></div>
+        <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span class="oc-tg">${_ocOpen ? '▾' : '▸'}</span><span class="oc-st">${_sumTxt}</span>${ordNextStep(o) ? `<span class="oc-nx">→ ${ordNextStep(o)}</span>` : ''}</div>
         <div class="oc-more">
         <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
         ${shipLine}
@@ -3918,7 +4029,7 @@ function renderMonthOrders(orders) {
       </div>
       <div class="oc-r" style="text-align:right;flex:0 0 auto;">
         <div style="font-size:12px;font-weight:600;">${o.deliveryDate || '—'}</div>
-        <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span>
+        <span class="badge ${ordStCls(o)}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span>
       </div>
       </div>
       ${rcBtns ? `<div class="oc-more oc-rc" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);" onclick="event.stopPropagation()">${rcBtns}</div>` : ''}
@@ -3929,8 +4040,13 @@ function renderMonthOrders(orders) {
   if (q) { area.innerHTML = hd + list.map(cardOf).join(''); return; }
   const samples = list.filter(o => o.orderType === TYPE_SAMPLE);
   const normal = list.filter(o => o.orderType !== TYPE_SAMPLE);
-  let html = hd + normal.map(cardOf).join('');
-  if (!normal.length) html += `<div style="text-align:center;color:var(--ink3);padding:12px;font-size:13px;">${_orderScopeAll ? '（一般訂單尚無）' : `${ym.replace('-', ' 年 ')} 月一般訂單尚無`}</div>`;
+  // v4.80（Molly 12/14）同一頁分兩區：生產（代工、投產單＝要製作）／出貨（寄售、公版出貨＝直接從庫存出）；各區未完成在上、已完成沉底
+  const _isShipSec = o => _isOwnStockOutType(o.orderType) || o.orderType === TYPE_CONSIGN_SETTLE;
+  const _prodL = ordSortDone(normal.filter(o => !_isShipSec(o))), _shipL = ordSortDone(normal.filter(_isShipSec));
+  const _none = t => `<div style="text-align:center;color:var(--ink3);padding:10px;font-size:12px;">${_orderScopeAll ? '（' + t + '尚無）' : ym.replace('-', ' 年 ') + ' 月' + t + '尚無'}</div>`;
+  let html = hd
+    + `<div class="ord-sec">🏭 生產（代工・投產單）<span>${_prodL.length} 張</span></div>` + (_prodL.length ? _prodL.map(cardOf).join('') : _none('生產單'))
+    + `<div class="ord-sec">📦 出貨（寄售・公版出貨）<span>${_shipL.length} 張</span></div>` + (_shipL.length ? _shipL.map(cardOf).join('') : _none('出貨單'));
   if (samples.length) {
     const bottles = samples.reduce((s, o) => s + (o.items || []).reduce((a, it) => a + (+it.qty || 0), 0), 0);
     html += `<div id="sampleBlock" style="margin-top:14px;background:#14532d;border:1px solid #0f3d21;border-radius:10px;padding:10px 10px 12px;">
@@ -4375,7 +4491,7 @@ function showOrderDetail(orderNo) {
     ${row('發票/驗收單', (o.invoiceSent ? '✅ 已隨貨寄出' : '—') + (o.invoiceLast5 ? '｜發票後五碼 ' + o.invoiceLast5 : ''))}`;
   makeModal(`
     <div class="modal-title">📦 ${o.orderNo}${_isProdDone(o) ? ` <span style="color:var(--green);font-size:14px;">✅ ${PROD_DONE_LABEL}</span>` : ''}</div>
-    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">${clientLabel(o.client)}${o.orderType ? (' · ' + o.orderType) : ''} <span class="badge ${(o.status === '已完成' || o.status === '已出貨') ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span></div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">${clientLabel(o.client)}${o.orderType ? (' · ' + o.orderType) : ''} <span class="badge ${ordStCls(o)}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span></div>
     ${canSeeMoney ? cfTimelineHtml(o) : ''}
     ${row('表訂出貨日', o.deliveryDate || '—')}
     ${row('實際出貨日', o.shipDateConfirmed ? (o.actualDeliveryDate || '—') : (o.actualDeliveryDate || '—') + '（待確認）')}
@@ -4385,7 +4501,7 @@ function showOrderDetail(orderNo) {
     <div class="od-tabs">
       <button class="od-tab on" data-p="items" onclick="odTab(this)">🍶 品項・生產</button>
       ${moneyHtml ? '<button class="od-tab" data-p="money" onclick="odTab(this)">💰 金流・發票</button>' : ''}
-      ${(dlvHtml || !(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o))) ? '<button class="od-tab" data-p="ship" onclick="odTab(this)">🚚 出貨・配送</button>' : ''}
+      ${o.orderType === TYPE_NO_FINANCE ? '<button class="od-tab" data-p="ship" onclick="odTab(this)">📥 入庫</button>' : (dlvHtml || !(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o))) ? '<button class="od-tab" data-p="ship" onclick="odTab(this)">🚚 出貨・配送</button>' : ''}
       <button class="od-tab" data-p="log" onclick="odTab(this,'${o.orderNo}')">📜 修改紀錄</button>
     </div>
     <div class="od-pane on" data-p="items">
@@ -4396,7 +4512,7 @@ function showOrderDetail(orderNo) {
     <div class="od-pane" data-p="money">${moneyHtml}</div>
     <div class="od-pane" data-p="ship">
     ${dlvHtml}
-    ${(o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o)) ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（分批出貨）</div>
+    ${o.orderType === TYPE_NO_FINANCE ? `<div style="margin:4px 0 4px;font-size:13px;font-weight:600;color:var(--gold-dk);">📥 入成品庫存（投產單不出貨，做好直接入庫）</div><div id="prodInArea" style="font-size:12px;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div>` : (o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o)) ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（分批出貨）</div>
     <div id="shipRecArea" style="font-size:11px;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div>`}
     </div>
     <div class="od-pane" data-p="log">
@@ -4406,14 +4522,15 @@ function showOrderDetail(orderNo) {
     <div class="fe" style="margin-top:10px;gap:6px;flex-wrap:wrap;">
       ${(isAdmin || isPM()) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();editOrder(${idx})">✏️ 編輯訂單</button>` : ''}
       ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:#c0392b;border:1px solid #e74c3c;" onclick="deleteOrderFromDetail('${o.orderNo}')">🗑 刪除訂單</button>` : ''}
-      ${isAdmin ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showDeliveryModal('${o.orderNo}')">🚚 編輯配送</button>` : ''}
-      ${(isAdmin && !isConsignOrder(o)) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showFinanceModal(${idx})">💰 金流</button>` : ''}
-      ${((canAct || isPM()) && o.orderType !== TYPE_CONSIGN_SETTLE && !_isProdDone(o)) ? `<button class="btn btn-sm" style="background:var(--green);color:#fff;border:1px solid var(--green);font-weight:700;" onclick="this.closest('.modal-bg').remove();showShipModal(${idx})">🚚 實際出貨紀錄（可分批出貨）</button>` : ''}   <!-- v3.76 PM 也可登記出貨（後端 addShipment 同步開放；刪除仍 admin） -->
+      ${(isAdmin && o.orderType !== TYPE_NO_FINANCE) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showDeliveryModal('${o.orderNo}')">🚚 編輯配送</button>` : ''}
+      ${(isAdmin && !isConsignOrder(o) && o.orderType !== TYPE_NO_FINANCE) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();showFinanceModal(${idx})">💰 金流</button>` : ''}
+      ${(o.orderType === TYPE_NO_FINANCE && (canAct || isPM())) ? `<button class="btn btn-sm" style="background:var(--green);color:#fff;border:1px solid var(--green);font-weight:700;" onclick="prodInModal('${o.orderNo}')">📥 登記入庫</button>` : ''}
+      ${((canAct || isPM()) && o.orderType !== TYPE_CONSIGN_SETTLE && o.orderType !== TYPE_NO_FINANCE && !_isProdDone(o)) ? `<button class="btn btn-sm" style="background:var(--green);color:#fff;border:1px solid var(--green);font-weight:700;" onclick="this.closest('.modal-bg').remove();showShipModal(${idx})">🚚 實際出貨紀錄（可分批出貨）</button>` : ''}   <!-- v3.76 PM 也可登記出貨（後端 addShipment 同步開放；刪除仍 admin） -->
       <span class="od-stg" data-c="${rcEsc(o.client)}"></span>   <!-- v4.69 出貨一個入口：這位客戶有寄倉餘量就出現「從寄倉提領」 -->
       ${isConsignOrder(o) ? `<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove();switchTab('consign')">🤝 經銷商寄售統計</button>` : ''}
       <button class="btn btn-primary btn-sm" onclick="this.closest('.modal-bg').remove()">關閉</button>
     </div>`);
-  if (o.orderType !== TYPE_CONSIGN_SETTLE) loadShipments(o.orderNo);
+  if (o.orderType === TYPE_NO_FINANCE) loadProdIn(o.orderNo); else if (o.orderType !== TYPE_CONSIGN_SETTLE) loadShipments(o.orderNo);
 }
 // v4.66 訂單明細分頁（上面進度條，下面 品項／金流／出貨／修改紀錄）；切到修改紀錄時才讀
 function odTab(btn, orderNo) {
@@ -5236,10 +5353,10 @@ function renderTodayPage(mc) {
   if (!t) { mc.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入今日待辦…</div></div>'; if (typeof showShipDateAlerts === 'function') showShipDateAlerts(); return; }
   const e = rcEsc, lotTxt = x => x.lot ? ('Lot ' + e(String(x.lot).replace(/^Lot\s*/i, ''))) : '';
   const go = no => `onclick="showOrderDetailByNo('${e(no)}')"`;
-  const row = (l1, l2, r1, r2, no) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);cursor:pointer;" ${go(no)}><div><div style="font-weight:600;">${l1}</div><div style="font-size:11.5px;color:var(--ink3);">${l2}</div></div><div style="text-align:right;white-space:nowrap;">${r1}${r2 ? `<div style="font-size:11px;">${r2}</div>` : ''}</div></div>`;
+  const row = (l1, l2, r1, r2, no, act) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);cursor:pointer;" ${go(no)}><div><div style="font-weight:600;">${l1}</div><div style="font-size:11.5px;color:var(--ink3);">${l2}</div></div><div style="text-align:right;white-space:nowrap;">${r1}${r2 ? `<div style="font-size:11px;">${r2}</div>` : ''}${act ? `<div>${act}</div>` : ''}</div></div>`;   // v4.80 act＝直達動作鈕
   const red = '<span style="color:var(--red);font-weight:700;">', endr = '</span>';
   const card = (title, n, rows, empty) => `<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">${title}</div><span style="background:var(--gold-lt);color:var(--gold-dk);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;">${n}</span></div>${rows.length ? rows.join('') : `<div style="color:var(--ink3);font-size:13px;padding:8px 0;">${empty}</div>`}</div>`;
-  const shipRows = t.ship.map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂 ${e(x.due)}・未出 ${x.left} 瓶`, x.late > 0 ? `${red}逾期 ${x.late} 天${endr}` : '今天', '', x.orderNo));
+  const shipRows = t.ship.map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂 ${e(x.due)}・未出 ${x.left} 瓶`, x.late > 0 ? `${red}逾期 ${x.late} 天${endr}` : '今天', '', x.orderNo, tdBtn('🚚 登記出貨', `tdAct('ship','${e(x.orderNo)}')`)));
   const today = _localDate();
   const sum = (k, v, urgent) => `<div class="card" style="padding:10px 14px;"><div style="color:var(--ink3);font-size:11px;">${k}</div><div style="font-size:20px;font-weight:700;">${v}${urgent ? ` <span style="font-size:11px;color:var(--red);">急 ${urgent}</span>` : ''}</div></div>`;
   const u = a => a.filter(x => x.urgent).length;
@@ -5247,15 +5364,15 @@ function renderTodayPage(mc) {
   html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;">${sum('要出貨', t.ship.length)}${(t.lbl || []).length ? sum('酒標尚未製作', t.lbl.length) : ''}${t.isAdmin ? sum('該催尾款', t.fd.length, u(t.fd)) + sum('已出貨未開發票', t.ni.length, u(t.ni)) : ''}</div>`;
   html += card('🚚 今天／逾期要出貨', t.ship.length, shipRows, '沒有逾期未出貨的訂單');
   if (curUser && (curUser.role === 'admin' || curUser.role === 'PM' || curUser.role === '倉管')) {   // v4.67 前標發包製作（v4.67b +倉管）
-    const lr = (t.lbl || []).map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂出貨 ${e(x.ship)}・提醒日 ${e(x.start)}・${e(x.st)}${x.pm ? '・PM ' + e(x.pm) : ''}`, `${red}${lblDaysTxt(x)}${endr}`, '', x.orderNo));
+    const lr = (t.lbl || []).map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂出貨 ${e(x.ship)}・提醒日 ${e(x.start)}・${e(x.st)}${x.pm ? '・PM ' + e(x.pm) : ''}`, `${red}${lblDaysTxt(x)}${endr}`, '', x.orderNo, tdBtn('🏷 更新酒標', `lblGoEdit('${e(x.orderNo)}')`)));
     html += card('🏷 前標發包製作（客製貼標，出貨前 30 天）', lr.length, lr, '沒有要發包的酒標') + `<div style="font-size:11px;color:var(--ink3);margin:-4px 0 10px;">代工訂單（OEM／換前標）出貨日前 30 天起出現；PM／倉管在訂單明細把酒標狀態改成「已送印／已到貨／不需製作」就不再提醒。</div>`;
   }
   if (t.isAdmin) {
     if (!t.dgOk) html += `<div class="card" style="color:var(--red);font-size:13px;">尾款／發票讀取失敗，請重新整理</div>`;
     else {
       const money = v => '$' + Number(v || 0).toLocaleString();
-      const fdRows = t.fd.map(x => row(`${e(x.client)} ${lotTxt(x)}`, `${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}${x.planDate ? '・預計 ' + e(x.planDate) : '・預計未填'}${x.note ? `<div>📝 ${e(x.note)}</div>` : ''}`, `<b>${money(x.amount)}</b>`, x.urgent ? `${red}急${endr}` : '', x.orderNo));
-      const niRows = t.ni.map(x => row(`${e(x.client)} ${lotTxt(x)}`, `${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}${x.shipDate ? '・出貨 ' + e(x.shipDate) : ''}${x.note ? `<div>📝 ${e(x.note)}</div>` : ''}`, x.daysSince != null ? `${x.urgent ? red : ''}${x.daysSince} 天${x.urgent ? endr : ''}` : '', '', x.orderNo));
+      const fdRows = t.fd.map(x => row(`${e(x.client)} ${lotTxt(x)}`, `${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}${x.planDate ? '・預計 ' + e(x.planDate) : '・預計未填'}${x.note ? `<div>📝 ${e(x.note)}</div>` : ''}`, `<b>${money(x.amount)}</b>`, x.urgent ? `${red}急${endr}` : '', x.orderNo, tdBtn('💰 記收款', `tdAct('cash','${e(x.orderNo)}')`)));
+      const niRows = t.ni.map(x => row(`${e(x.client)} ${lotTxt(x)}`, `${e(x.orderNo)}${x.quoteNo ? '・' + e(x.quoteNo) : ''}${x.shipDate ? '・出貨 ' + e(x.shipDate) : ''}${x.note ? `<div>📝 ${e(x.note)}</div>` : ''}`, x.daysSince != null ? `${x.urgent ? red : ''}${x.daysSince} 天${x.urgent ? endr : ''}` : '', '', x.orderNo, tdBtn('🧾 登發票', `tdAct('cash','${e(x.orderNo)}')`)));
       html += card('💰 該催的尾款', t.fd.length, fdRows, '沒有待收尾款') + card('🧾 已出貨未開發票', t.ni.length, niRows, '沒有未開發票');
       html += `<div style="font-size:11px;color:var(--ink3);">尾款：預計日 7 天內、已過或沒填＝急。發票：出貨超過 7 天＝急。點一列開訂單。</div>`;
     }
@@ -6296,6 +6413,7 @@ async function qtLoad() {
 }
 let _qtKind = '';   // v4.51：''＝全部、'order'＝正式訂單、'qo'＝純報價（Molly 12/12：要分得出哪些真的成單；跟報價系統 12/2 那版一樣）
 function qtSetKind(k) { _qtKind = k || ''; qtRender(); }
+let _qtSort = 'def';   // v4.80 報價單排序：def＝報價日新→舊（依月份分段）／client／total
 function qtRender() {
   const area = document.getElementById('qtArea'); if (!area || !_qt) return;
   const kw = String(_qtKw || '').trim().toLowerCase();
@@ -6310,7 +6428,16 @@ function qtRender() {
   ).map(q => { const o = ordOf(q.no); q._lot = o && o.lot ? String(o.lot) : q.lots; return q; })
     .filter(q => hit([q.no, q.client, q.type, q.who, q._lot || ''].join(' ')))
     .filter(q => !_qtType || q.qt === _qtType);
-  all.sort((x, y) => String(y.no).localeCompare(String(x.no)));
+  // v4.80（Molly 12/14）：還要處理的（報價中、還沒轉訂單）在上，已轉訂單其次，純報價／寄售月結最後；各段內照選的排序
+  const qSec = q => (q.qo || q.qt === 'consign') ? 2 : (ordOf(q.no) ? 1 : 0);
+  const qCmp = { def: (x, y) => String(y.date || '').localeCompare(String(x.date || '')) || String(y.no).localeCompare(String(x.no)),
+    client: (x, y) => String(x.client || '').localeCompare(String(y.client || ''), 'zh-Hant') || String(y.no).localeCompare(String(x.no)),
+    total: (x, y) => (Number(y.total) || 0) - (Number(x.total) || 0) };
+  all.forEach(q => { q._sec = qSec(q); });
+  all.sort((x, y) => (x._sec - y._sec) || (qCmp[_qtSort] || qCmp.def)(x, y));
+  const qtSortSel = '<select class="inp" style="margin:0;width:auto;font-size:12px;padding:4px 8px;" onchange="_qtSort=this.value;qtRender()">'
+    + [['def', '報價日 新→舊'], ['client', '客戶 A→Z'], ['total', '金額 高→低']].map(o => '<option value="' + o[0] + '"' + (_qtSort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  const QSEC_LABEL = ['⏳ 報價中（還沒轉訂單）', '✅ 已轉訂單', '📄 純報價・寄售月結'];
   const nOrder = all.filter(q => !q.qo).length, nQo = all.length - nOrder;
   const list = _qtKind === 'order' ? all.filter(q => !q.qo) : _qtKind === 'qo' ? all.filter(q => q.qo) : all;
   const chip = (k, label, n) => '<span class="chip' + (_qtKind === k ? ' on' : '') + '" onclick="qtSetKind(\'' + k + '\')" style="cursor:pointer;display:inline-block;border:1px solid var(--border);border-radius:999px;padding:3px 11px;font-size:12px;margin-right:6px;' + (_qtKind === k ? 'background:var(--gold-dk);color:#fff;border-color:var(--gold-dk);' : 'background:var(--card);') + '">' + label + ' ' + n + '</span>';
@@ -6320,16 +6447,18 @@ function qtRender() {
   const isAdmin = curUser && curUser.role === 'admin';
   // 依報價月份分段（報價日沒填就用單號前 6 碼），同報價系統
   const ymOf = q => { const d = String(q.date || ''); const m = d.match(/^(\d{4})-(\d{2})/); if (m) return m[1] + '-' + m[2]; const n = String(q.no || '').match(/^(\d{4})(\d{2})/); return n ? (n[1] + '-' + n[2]) : ''; };
-  const grp = {}; list.forEach(q => { const k = ymOf(q); (grp[k] = grp[k] || { n: 0, sum: 0 }); grp[k].n++; grp[k].sum += Number(q.total) || 0; });
-  let lastYm = null;
+  const grp = {}; list.forEach(q => { const k = q._sec + '|' + ymOf(q); (grp[k] = grp[k] || { n: 0, sum: 0 }); grp[k].n++; grp[k].sum += Number(q.total) || 0; });
+  const secN = [0, 0, 0]; list.forEach(q => { secN[q._sec]++; });
+  let lastYm = null, lastSec = null;
   const row = (q) => {
     const o = ordOf(q.no), e = _uEsc, no = e(q.no), kd = q.custom ? ',kind:\'custom\'' : '';
     const lot = o && o.lot ? 'Lot ' + e(String(o.lot)) : (q.lots ? e(q.lots) : '');
-    const ord = o ? '<div style="font-size:12px;"><a href="javascript:void(0)" onclick="event.stopPropagation();showOrderDetailByNo(\'' + e(o.orderNo) + '\')">' + e(o.orderNo) + '</a> <span style="color:var(--ink3);">' + e(o.status || '') + '</span></div>' : ((q.qo || q.qt === 'consign') ? '' : ((!q.custom && isAdmin && ['bottle', 'ownbrand', 'ownlabel'].indexOf(q.qt) >= 0) ? '<button class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;" onclick="event.stopPropagation();qtToOrder(\'' + no + '\',this)">轉訂單</button>' : '<span style="font-size:11px;color:var(--ink3);">未轉訂單</span>'));
+    const ord = o ? '<div style="font-size:12px;"><a href="javascript:void(0)" onclick="event.stopPropagation();showOrderDetailByNo(\'' + e(o.orderNo) + '\')">' + e(o.orderNo) + '</a> <span class="badge ' + ordStCls(o) + '" style="font-size:10px;">' + e(o.status || '') + '</span></div>' : ((q.qo || q.qt === 'consign') ? '' : ((!q.custom && isAdmin && ['bottle', 'ownbrand', 'ownlabel'].indexOf(q.qt) >= 0) ? '<button class="btn btn-ghost btn-sm" style="padding:3px 9px;font-size:12px;" onclick="event.stopPropagation();qtToOrder(\'' + no + '\',this)">轉訂單</button>' : '<span style="font-size:11px;color:var(--ink3);">未轉訂單</span>'));
     let head = '';
     const ym = ymOf(q);
-    if (ym !== lastYm) { lastYm = ym; const g = grp[ym] || { n: 0, sum: 0 };
-      head = '<tr class="mc-head"><td colspan="7" style="background:var(--gold-lt);font-size:12px;padding:6px 10px;"><b>' + (ym ? ym.replace(/^(\d{4})-0?(\d+)$/, '$1 年 $2 月') : '未填日期') + '</b><span style="color:var(--ink3);margin-left:10px;">' + g.n + ' 張・合計 NT$' + _qN(g.sum) + '</span></td></tr>'; }
+    if (q._sec !== lastSec) { lastSec = q._sec; lastYm = null; head += '<tr class="mc-head"><td colspan="7" style="background:var(--gold-dk);color:#fff;font-size:12.5px;padding:7px 10px;font-weight:700;">' + QSEC_LABEL[q._sec] + '<span style="font-weight:400;margin-left:10px;opacity:.85;">' + secN[q._sec] + ' 張</span></td></tr>'; }
+    if (_qtSort === 'def' && ym !== lastYm) { lastYm = ym; const g = grp[q._sec + '|' + ym] || { n: 0, sum: 0 };
+      head += '<tr class="mc-head"><td colspan="7" style="background:var(--gold-lt);font-size:12px;padding:6px 10px;"><b>' + (ym ? ym.replace(/^(\d{4})-0?(\d+)$/, '$1 年 $2 月') : '未填日期') + '</b><span style="color:var(--ink3);margin-left:10px;">' + g.n + ' 張・合計 NT$' + _qN(g.sum) + '</span></td></tr>'; }
     const cli = String(q.client || '').trim() ? e(q.client) : '<span style="color:#c0392b;">⚠ 未填客戶名稱</span>';
     const btn = (label, js, primary) => '<button class="btn ' + (primary ? 'btn-primary' : 'btn-ghost') + ' btn-sm" style="padding:3px 9px;font-size:12px;" onclick="event.stopPropagation();' + js + '">' + label + '</button>';
     const ops = btn('開啟', 'qtOpenForm({no:\'' + no + '\'' + kd + '})', true) + ' ' + btn('預覽', 'qtOpenForm({no:\'' + no + '\'' + kd + ',pv:true})')
@@ -6340,7 +6469,7 @@ function qtRender() {
       + '<td data-l="類型" style="font-size:12px;">' + e(q.type) + (q.qo ? ' <span style="font-size:10px;background:#eee;color:#666;border-radius:4px;padding:1px 5px;">純報價</span>' : '') + '</td><td data-l="報價日" style="font-size:12px;white-space:nowrap;">' + e(q.date || '') + '</td>'
       + '<td data-l="總計" style="text-align:right;white-space:nowrap;">' + _qN(q.total) + '</td><td data-l="廠務訂單">' + ord + '</td><td class="mc-ops" style="white-space:nowrap;" onclick="event.stopPropagation()">' + ops + '</td></tr>';
   };
-  area.innerHTML = '<div class="card"><div class="sec-hd" style="flex-wrap:wrap;gap:6px;"><div class="card-title" style="margin:0;">報價單（' + list.length + '）</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + typeSel + chip('', '全部', all.length) + chip('order', '正式訂單', nOrder) + chip('qo', '純報價', nQo) + '</div></div>'
+  area.innerHTML = '<div class="card"><div class="sec-hd" style="flex-wrap:wrap;gap:6px;"><div class="card-title" style="margin:0;">報價單（' + list.length + '）</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + typeSel + qtSortSel + chip('', '全部', all.length) + chip('order', '正式訂單', nOrder) + chip('qo', '純報價', nQo) + '</div></div>'
     + '<div class="tbl-wrap"><table class="mcard"><thead><tr><th>Lot ／ 客戶</th><th>單號 · 建立者</th><th>類型</th><th>報價日</th><th style="text-align:right;">總計</th><th>廠務訂單</th><th>操作</th></tr></thead><tbody>'
     + (list.length ? list.map(row).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--ink3);">沒有資料</td></tr>') + '</tbody></table></div>'
     + '<div style="font-size:11px;color:var(--ink3);margin-top:6px;">正式訂單＝不是純報價的單（含已轉、未轉廠務訂單）；Lot 看已連結的廠務訂單，沒連結就看報價單品項批次。點一列＝預覽報價單；「開啟」直接進編輯。</div></div>';
@@ -8889,9 +9018,7 @@ function renderConsignPage(mc) {
     <div class="sec-hd">
       <div class="card-title" style="margin:0;">🤝 經銷商寄售統計</div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <button class="btn btn-ghost btn-sm" onclick="consignShiftMonth(-1)">◀</button>
-        <input type="month" class="inp" id="consignMonth" value="${consignPeriod}" style="margin:0;width:auto;padding:6px 10px;font-size:13px;" onchange="consignPeriod=this.value;loadConsignOverview()">
-        <button class="btn btn-ghost btn-sm" onclick="consignShiftMonth(1)">▶</button>
+        ${monthNav('consignMonth', consignPeriod, 'consignPeriod=this.value;loadConsignOverview()')}
         <button class="btn btn-ghost btn-sm" onclick="loadConsignOverview()">↻</button>
         <button class="btn btn-ghost btn-sm" onclick="showConsignPrices()">🏷 牌價表</button>
         <button class="btn btn-ghost btn-sm" onclick="showConsignRestockHistory()">📜 叫貨紀錄</button>
@@ -9595,9 +9722,7 @@ function renderExpensePage(mc) {
     <div class="sec-hd">
       <div class="card-title" style="margin:0;">💸 廠務支出</div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <button class="btn btn-ghost btn-sm" onclick="expShiftMonth(-1)">◀</button>
-        <input type="month" class="inp" id="expMonthInp" value="${expMonth}" style="margin:0;width:auto;padding:6px 10px;font-size:13px;" onchange="expMonth=this.value;expLoad()">
-        <button class="btn btn-ghost btn-sm" onclick="expShiftMonth(1)">▶</button>
+        ${monthNav('expMonthInp', expMonth, 'expMonth=this.value;expLoad()')}
         <button class="btn btn-ghost btn-sm" onclick="expLoad()" title="重新讀取">↻</button>
         <button class="btn btn-ghost btn-sm" onclick="expShowFixedModal()">⚙ 固定成本</button>
         <button class="btn btn-primary btn-sm" onclick="expShowModal(null)">＋ 新增支出</button>
@@ -10928,7 +11053,7 @@ function _hrDaysTable(days) {
       <td style="${d.late ? 'color:#b3261e;font-weight:600;' : ''}">${d.late ? d.late + ' 分' : ''}</td><td style="${d.early ? 'color:#b3261e;font-weight:600;' : ''}">${d.early ? d.early + ' 分' : ''}</td>
       <td>${_hrBadge(d.verify)}</td><td style="font-size:12px;color:var(--ink3);">${_escf([d.company, d.leave ? '請假：' + d.leave : '', d.otHours ? '加班 ' + d.otHours + ' 小時' : '', d.flags.join('、')].filter(Boolean).join('｜'))}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function _hrMonthInput(id, val, fn) { return `<input class="inp" type="month" id="${id}" value="${_escf(val)}" onchange="${fn}" style="width:auto;margin:0;padding:6px 8px;font-size:13px;">`; }
+function _hrMonthInput(id, val, fn) { return monthNav(id, _escf(val), fn); }   // 全站月份切換統一（Molly 12/14）
 async function hrMeLoad(month) {
   const res = await api({ action: 'hrMe', month: month || (_hrMe && _hrMe.month) || '' });
   if (!res.ok) { toast('讀取出勤資料失敗：' + (res.error || '')); return; }
