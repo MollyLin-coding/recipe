@@ -772,7 +772,7 @@ body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',san
           <div class="ch"><i class="ti ti-calendar-dollar"></i><span>月結單</span><span class="ch-opt">帳期為自然月；金額＝當月銷售數量 × 折後單價（含稅）</span></div>
           <div class="cb">
             <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
-              <div class="fl"><label>結算月份</label><input class="fi" type="month" id="cs-month" style="width:180px" onchange="csClearMonthly()"></div>
+              <div class="fl"><label>結算月份</label><span style="display:inline-flex;align-items:center;gap:4px;"><button type="button" class="btn" style="padding:6px 10px;" title="上個月" onclick="(function(d){var e=document.getElementById('cs-month');var m=(e.value||'').match(/^(\d{4})-(\d{2})$/);var n=new Date();var t=m?new Date(+m[1],+m[2]-1+d,1):new Date(n.getFullYear(),n.getMonth()+d,1);e.value=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');e.dispatchEvent(new Event('change',{bubbles:true}));})(-1)">◀</button><input class="fi" type="month" id="cs-month" style="width:180px" onchange="csClearMonthly()"><button type="button" class="btn" style="padding:6px 10px;" title="下個月" onclick="(function(d){var e=document.getElementById('cs-month');var m=(e.value||'').match(/^(\d{4})-(\d{2})$/);var n=new Date();var t=m?new Date(+m[1],+m[2]-1+d,1):new Date(n.getFullYear(),n.getMonth()+d,1);e.value=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');e.dispatchEvent(new Event('change',{bubbles:true}));})(1)">▶</button></span></div>
               <button class="btn btn-dk" onclick="loadConsignMonthly()"><i class="ti ti-report"></i>產生月結</button>
               <button class="btn btn-gold" onclick="exportConsignMonthly()"><i class="ti ti-download"></i>匯出月結單 PDF</button>
               <button class="btn btn-gold" onclick="consignMonthlyToQuote()"><i class="ti ti-file-invoice"></i>轉為報價單</button>
@@ -963,7 +963,8 @@ body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',san
 <script src="qs/12_storage.js?v=20261212n"></script>
 <script src="qs/09_verify_form.js?v=20261212n"></script>
 <script src="qs/16_multi_ship.js?v=20261212n"></script>
-<script src="qs/06a_verify_mgmt.js?v=20261212n"></script>
+<script src="qs/06a_verify_mgmt.js?v=20261214a"></script>
 <script src="qe_shell.js?v=20261212n"></script>
+<script src="../ui_enhance.js?v=20261214a"></script>   <!-- v4.80 客戶下拉可打字搜尋（與廠務主頁共用） -->
 </body>
 </html>
