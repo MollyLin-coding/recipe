@@ -4,7 +4,7 @@
    資料來源：getVerifications（客戶掃碼回報）／listVerifyForms（驗收單留底）
    欄位皆容錯：後端欄位名若有出入，讀不到就留白、不會壞頁。
    ============================================================ */
-let VM_TAB='pending';           // pending | all | noreport | forms
+let VM_TAB='forms';             // pending | all | noreport | forms（v4.80 Molly 12/14：預設開「已開過的驗收單」，依月份）
 let VM_CAT='all';               // 客訴分類篩選：all | 回報問題 | 驗收無誤 | 其他
 let VM_FORM_CLIENT='all';       // 驗收單留底的客戶篩選：all | 客戶名 | (未歸戶)
 let VM_DATA=null;
@@ -141,7 +141,7 @@ function renderVerifyMgmt(){
   const wrap=document.getElementById('vm-body'); if(!wrap) return;
   if(!VM_DATA){ wrap.innerHTML=sklBlock(4); return; }
   const c=vmCounts();
-  const fs=[['pending','待處理回報',c.pending],['all','全部回報',c.all],['noreport','未回報催單',c.noreport],['forms','已開過的驗收單',c.forms],['taster','🍷 試飲瓶記錄',c.taster]];
+  const fs=[['forms','已開過的驗收單',c.forms],['pending','待處理回報',c.pending],['all','全部回報',c.all],['noreport','未回報催單',c.noreport],['taster','🍷 試飲瓶記錄',c.taster]];
   document.getElementById('vm-filters').innerHTML=fs.map(([k,l,n])=>
     `<button class="fchip${VM_TAB===k?' on':''}" onclick="setVmTab('${k}')">${l} <b>${n}</b></button>`).join('');
   let warn='';
@@ -227,12 +227,18 @@ function vmRenderForms(){
     </select></div>`;
   const list=(VM_FORM_CLIENT==='all')?forms:forms.filter(f=>(f._client||'(未歸戶)')===VM_FORM_CLIENT);
   if(!list.length) return sel+`<div class="rec-empty">「${escHtml(VM_FORM_CLIENT)}」目前沒有留底紀錄</div>`;
+  // v4.80（Molly 12/14）：依開單月份分段，每段標張數
+  const _ymOf=f=>{ const d=String(f.created_at||''); const t=Date.parse(d); if(!isNaN(t)){ const x=new Date(t); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'); } return d.slice(0,7); };
+  const _ymN={}; list.forEach(f=>{ const k=_ymOf(f); _ymN[k]=(_ymN[k]||0)+1; });
+  let _lastYm=null;
   const rows=list.map(f=>{
+    const _ym=_ymOf(f); let _hd='';
+    if(_ym!==_lastYm){ _lastYm=_ym; _hd='<tr class="mc-head"><td colspan="7" style="background:#f6efe0;font-size:12px;padding:6px 10px;"><b>'+(_ym?_ym.replace(/^(\d{4})-0?(\d+)$/,'$1 年 $2 月'):'未填日期')+'</b><span style="color:#6B6B63;margin-left:10px;">'+_ymN[_ym]+' 張</span></td></tr>'; }
     // items 欄位後端可能回陣列（items）或 JSON 字串（items_json），兩種都容錯讀
     const items=Array.isArray(f.items)?f.items:parseJsonSafe(f.items_json,[]);
     const names=(Array.isArray(items)?items:[]).map(it=>it.name).filter(Boolean).slice(0,3).join('、')+((Array.isArray(items)&&items.length>3)?'…':'');
     const dt=String(f.created_at||'').replace('T',' ').slice(0,16);
-    return `<tr>
+    return _hd+`<tr>
       <td data-l="產生時間" style="white-space:nowrap;color:#6B6B63;font-size:11.5px">${escHtml(dt)||'—'}</td>
       <td class="mc-main"><b>${escHtml(f.no||'—')}</b>${f.lot?` <span style="color:#6B6B63">Lot ${escHtml(f.lot)}</span>`:''}${f._client?`<br><span style="color:#6B6B63;font-size:11.5px">${escHtml(f._client)}</span>`:''}</td>
       <td data-l="配送日" style="text-align:center">${escHtml(vmLocalYmd(f.ship_date))||'—'}</td>
