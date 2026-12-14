@@ -736,7 +736,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.78-preview';
+const APP_VERSION='v4.79-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4514,11 +4514,11 @@ async function loadShipments(orderNo) {
 // 🗑 刪除某一次出貨（admin）：數量退回寄倉餘量
 async function delShipment(orderNo, seq) {
   const sp = ((window._shipList || {})[orderNo] || []).find(x => +x.seq === +seq);
-  if (!await askConfirm({ title: '刪除第 ' + seq + ' 次出貨紀錄？', rows: acOrderRows(orderNo).concat([['出貨日', sp ? (sp.date || '—') : '']]), items: sp ? (sp.lines || []).map(acItemTxt) : [], note: '這批數量會退回未出貨量；當時有扣成品庫存會自動回沖；這批有入客戶寄倉的話，寄倉那幾筆一起作廢（已被提領就不能刪）。不可復原。' })) return;
+  if (!await askConfirm({ title: '刪除第 ' + seq + ' 次出貨紀錄？', rows: acOrderRows(orderNo).concat([['出貨日', sp ? (sp.date || '—') : '']]), items: sp ? (sp.lines || []).map(acItemTxt) : [], note: '這批數量會退回未出貨量；當時有扣成品庫存、酒標庫存會自動回沖；這批有入客戶寄倉的話，寄倉那幾筆一起作廢（已被提領就不能刪）。不可復原。' })) return;
   const res = await api({ action: "deleteShipment", orderNo, seq, operator: (curUser && curUser.username) || "" });
   if (res.ok) {
-    const rb = (res.stockRestored || []);
-    toast("已刪除第 " + seq + " 次出貨" + (rb.length ? "｜庫存回沖 " + rb.map(b => b.product + "+" + b.qty).join("、") : ""), 3600);
+    const rb = (res.stockRestored || []), lb = (res.labelRestored || []);
+    toast("已刪除第 " + seq + " 次出貨" + (rb.length ? "｜庫存回沖 " + rb.map(b => b.product + "+" + b.qty).join("、") : "") + (lb.length ? "｜酒標回沖 " + lb.length + " 項（共 " + lb.reduce((a, b) => a + b.qty, 0) + " 張）" : ""), 3600);
     loadShipments(orderNo); loadOrderMgmt();
   }
   else toast("刪除失敗：" + (res.error || ""));
@@ -4530,6 +4530,9 @@ async function showShipModal(oi) {
   const o = (window._mgmtOrders || [])[oi]; if (!o) return;
   const pre = await apiBusy({ action: "getShipments", orderNo: o.orderNo }, '讀取未出貨量…');   // v3.50.1
   const stkInfo = (pre && pre.ok) ? (pre.stockInfo || {}) : {};
+  // v4.79（主公 2026-12-14）：「換前標-」訂單出貨時自動扣前標、後標庫存，各扣 出貨瓶數×1.05
+  window._spLbl = null;
+  if (/^換前標-/.test(String(o.client || '').trim())) { const lp = await api({ action: 'lblShipPlan', orderNo: o.orderNo }); if (lp && lp.ok && lp.applies) window._spLbl = lp.plan || []; }
   const remMap = {};
   if (pre && pre.ok) (pre.remain || []).forEach(x => { remMap[x.product + "|" + x.bottleType + "|" + (x.volume || "")] = x.remain; });   // v4.36 出貨記容量：同酒名同瓶型不同容量分開算
   const rows = (o.items || []).map(it => {
@@ -4567,6 +4570,7 @@ async function showShipModal(oi) {
     <div style="font-size:12px;font-weight:600;color:var(--gold-dk);margin-top:6px;">出貨款式與數量<span style="font-weight:400;color:var(--ink3);">（預設＝目前未出貨量；只出一部分就把數字改小。自有酒款會同步扣成品庫存）</span></div>
     ${body}
     <div id="sp_warn" style="display:none;margin-top:6px;padding:6px 8px;border:1px solid #e74c3c;border-radius:6px;color:#c0392b;font-size:12px;font-weight:600;"></div>
+    ${window._spLbl ? '<div id="sp_lbl" style="margin-top:8px;padding:7px 9px;border:1px solid var(--gold);border-radius:6px;background:#fffaf0;font-size:12px;"></div>' : ''}
     ${isConsignOrder(o) ? '' : `<label style="display:flex;gap:6px;align-items:flex-start;margin-top:8px;font-size:12px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;"><input type="checkbox" id="sp_tost" style="margin-top:2px;"><span><b>🏬 這批入客戶寄倉</b>（客戶已買斷、貨先放我們倉庫）：算這次已出貨，同時記進客戶寄倉；客戶來領時到「成品庫存 → 客戶寄倉」按提領。</span></label>`}
     <div class="fg" style="margin-top:8px;"><label>備註（選填：客戶自取／貨運單號…）</label><input class="inp" id="sp_note" style="margin:0;"></div>
     <div class="fe" style="margin-top:10px;gap:6px;">
@@ -4592,6 +4596,7 @@ async function showShipModal(oi) {
       note: document.getElementById("sp_note").value || "", operator: (curUser && curUser.username) || "" });
     if (res.ok) {
       const sd = (res.stockDeducted || []);
+      spLblResult(o.orderNo, res);
       toast("已登記第 " + res.seq + " 次出貨" + (res.allShipped ? "（本單全部出清）" : "")
         + (sd.length ? "｜已扣成品庫存 " + sd.map(d => d.product + "−" + d.qty).join("、") : "")
         + (res.storageIn ? "｜已入客戶寄倉 " + res.storageIn + " 款" : ""), 3600);
@@ -4601,8 +4606,33 @@ async function showShipModal(oi) {
     } else toast("登記失敗：" + (res.error || ""));
   });
 }
+// v4.79 換前標訂單：出貨扣酒標（前標、後標各扣 出貨瓶數×1.05，無條件進位）
+function spLblQty(n) { return Math.ceil((Math.floor(+n) || 0) * 105 / 100); }
+function spLblCalc() {
+  const box = document.getElementById('sp_lbl'), plan = window._spLbl; if (!box || !plan) return;
+  const by = {}; document.querySelectorAll('.sp-q').forEach(el => { const q = Math.floor(+el.value) || 0; if (q > 0) by[el.dataset.p] = (by[el.dataset.p] || 0) + q; });
+  const run = {}, rows = [];
+  plan.forEach(x => {
+    const n = by[x.product]; if (!n) return; const q = spLblQty(n);
+    if (!x.counted) { rows.push(`<div style="color:#c0392b;">・${rcEsc(x.item)}：帳上還沒有紀錄（未盤點或品名不同），<b>這次不會扣</b></div>`); return; }
+    const before = x.stock - (run[x.item] || 0), after = before - q; run[x.item] = (run[x.item] || 0) + q;
+    rows.push(`<div${after < 0 ? ' style="color:#c0392b;"' : ''}>・${rcEsc(x.item)}：扣 <b>${q}</b> 張（${before} → <b>${after}</b>${after < 0 ? '，帳上不夠，請盤點' : ''}）</div>`);
+  });
+  box.innerHTML = '<b style="color:var(--gold-dk);">🏷 換前標訂單：儲存後自動扣酒標庫存</b><span style="color:var(--ink3);">（前標、後標各扣「本次出貨瓶數 ×1.05」，含 5% 耗損，無條件進位）</span>' + (rows.length ? rows.join('') : '<div style="color:var(--ink3);">（本次出貨數量都是 0）</div>');
+}
+function spLblResult(orderNo, res) {
+  const out = res.labelDeducted || [], sk = res.labelSkipped || [];
+  if (!out.length && !sk.length && !res.labelError) return;
+  makeModal(`<div class="modal-title">🏷 酒標庫存已扣（訂單 ${rcEsc(orderNo)} 第 ${res.seq} 次出貨）</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">前標、後標各扣「出貨瓶數 ×1.05」（含 5% 耗損）。</div>
+    ${out.map(d => `<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;margin-top:5px;font-size:13px;${d.short ? 'color:#c0392b;' : ''}"><b>${rcEsc(d.item)}</b><br>${d.before} → <b>${d.after}</b>（−${d.qty}；出貨 ${d.bottles} 瓶）${d.short ? '<br>⚠ 帳上不夠扣，請盤點這張標' : ''}</div>`).join('')}
+    ${sk.length ? `<div style="margin-top:8px;padding:6px 8px;border:1px solid #e74c3c;border-radius:6px;color:#c0392b;font-size:12px;"><b>以下酒標帳上還沒有紀錄，這次沒有扣：</b><br>${sk.map(d => '・' + rcEsc(d.item) + '（應扣 ' + d.qty + ' 張）').join('<br>')}<br>請到「原料/資材庫」盤點入庫後，再手動出庫這個數量。</div>` : ''}
+    ${res.labelError ? `<div style="margin-top:8px;color:#c0392b;font-size:12px;">⚠ 扣酒標時出錯（出貨已登記）：${rcEsc(res.labelError)}</div>` : ''}
+    <div class="fe" style="margin-top:10px;"><button class="btn btn-primary btn-sm" onclick="this.closest('.modal-bg').remove()">知道了</button></div>`);
+}
 // 即時計算「出貨後寄倉」＋超量紅字警示
 function spCalc() {
+  spLblCalc();
   const qs = document.querySelectorAll(".sp-q"), ls = document.querySelectorAll(".sp-left");
   const warn = document.getElementById("sp_warn"); const bad = [];
   qs.forEach((el, i) => {
