@@ -692,6 +692,23 @@ tbody tr:hover td{background:#faf3e8;}
 <div id="toast"></div>
 
 <script>
+// v4.77（主公 2026-12-14）：注音／中文輸入法選字期間，輸入欄的 oninput 先不觸發——原本每打一個注音符號就重畫畫面，組字被打斷、字打不出來
+//   （酒標頁兩個搜尋欄、訂單金流進度搜尋等）。做法：組字中（而且組的是非英數字）把 input 事件攔在最外層，選字完成（compositionend）再補發一次，
+//   所有欄位一體適用。英文鍵盤（含 Android 逐字組字）不受影響，照舊即時反應。
+(function () {
+  var comp = false, cjk = false, pend = null;
+  document.addEventListener('compositionstart', function () { comp = true; cjk = false; }, true);
+  document.addEventListener('compositionupdate', function (e) { if (/[^\x00-\x7F]/.test(String(e.data || ''))) cjk = true; }, true);
+  document.addEventListener('input', function (e) {
+    if (e._npSyn) return;
+    if ((e.isComposing || comp) && cjk) { e.stopImmediatePropagation(); pend = e.target; } else pend = null;
+  }, true);
+  document.addEventListener('compositionend', function (e) {
+    var was = cjk, t = pend || e.target; comp = false; cjk = false; pend = null;
+    if (!was || !t || !t.dispatchEvent) return;
+    var ev = new Event('input', { bubbles: true }); ev._npSyn = true; t.dispatchEvent(ev);
+  }, true);
+})();
 // v10 修正：
 // 1. pct 已是百分比（GAS 已×100），前端直接用
 // 2. ABV 計算：用原料 abv 欄位（代表該原料本身 ABV），recalcRecipe 重算
@@ -719,7 +736,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.76';
+const APP_VERSION='v4.77';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -6904,7 +6921,7 @@ function msRenderCust() {
       + '<td>' + _mE(c.contact) + (c.phone ? '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.phone) + '</div>' : '') + '</td>'
       + '<td>' + (cs ? (cs.active ? '' : '（停）') + _mN(cs.discount) + ' 折率' : '') + '</td><td>' + (c.active ? '啟用' : '停用') + '</td></tr>';
   }).join('');
-  area.innerHTML = '<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">客戶（' + list.length + '）</div><div style="display:flex;gap:6px;"><input class="inp" style="margin:0;width:160px;" placeholder="搜尋名稱／統編／聯絡人" value="' + _mE(_msKw) + '" oninput="_msKw=this.value;msRenderCust();this.focus();"><button class="btn btn-primary btn-sm" onclick="msEditCust(\'\')">＋ 新增客戶</button></div></div>'
+  area.innerHTML = '<div class="card"><div class="sec-hd"><div class="card-title" style="margin:0;">客戶（' + list.length + '）</div><div style="display:flex;gap:6px;"><input class="inp" style="margin:0;width:160px;" id="msKwInp" placeholder="搜尋名稱／統編／聯絡人" value="' + _mE(_msKw) + '" oninput="_msKw=this.value;msRenderCust();const i=document.getElementById(\'msKwInp\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}"><button class="btn btn-primary btn-sm" onclick="msEditCust(\'\')">＋ 新增客戶</button></div></div>'
     + '<div class="tbl-wrap"><table><thead><tr><th>名稱</th><th>類型</th><th>發票抬頭／統編</th><th>聯絡人</th><th>寄售</th><th>狀態</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
 }
 function _mF(id, label, val, attrs) { return '<div class="fg"><label>' + label + '</label><input class="inp" id="' + id + '" value="' + _mE(val == null ? '' : val) + '"' + (attrs || '') + '></div>'; }
