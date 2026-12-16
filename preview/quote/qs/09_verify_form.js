@@ -628,7 +628,7 @@ function vfStRemainRow(d,r){
   try{
     if(typeof ST_MOVES==='undefined' || !Array.isArray(ST_MOVES) || typeof stBalanceFor!=='function') return undefined;
     const ship=parseFloat(r.thisShip)||0; if(!(ship>0)) return undefined;
-    const lot=(typeof stLotFmt==='function')?stLotFmt(String(r.lot||'').trim()||String(d.lot||'').trim()):String(r.lot||d.lot||'');
+    const lot=String(r.lot||'').trim()||String(d.lot||'').trim();   /* 只拿來比對 Lot，不經 stLotFmt（它依賴 shpLotText，可能回空字串） */
     const day=String(d.shipDate||'').slice(0,10).replace(/\//g,'-');
     const nd=v=>String(v||'').slice(0,10).replace(/\//g,'-');
     const same=m=>stCusKey(m.customer)===stCusKey(d.client)
