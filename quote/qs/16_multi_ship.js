@@ -176,12 +176,18 @@ function buildMultiShipDocHtml(hd, opts){
   const unitOf=r=>volMl(r.vol)>=4000?'桶':'瓶';
   const volTxt=v=>{ const s=String(v||''); return /^\d+(\.\d+)?$/.test(s)?(s+'ml'):s; };
   let tot=0;
-  const rowsHtml=rows.map(r=>{ tot+=r.ship; return `<tr><td class="l">${escHtml(r.name)}</td><td class="mut">${escHtml(r.lot||'—')}</td><td class="mut">${escHtml(volTxt(r.vol))}</td><td>${r.ship} ${unitOf(r)}</td></tr>`; });
+  /* 2026-12-16 Molly：「寄倉提領顯示寄倉庫存結餘」→ 有從寄倉提領的品項，多印「寄倉結餘」＝提領後該 Lot 還留在我方倉庫的量 */
+  const stLeft=r=>{ const t=Math.min(r.ship,r.stBal||0); return t>0?Math.max(0,r.stBal-t):null; };
+  const hasSt=rows.some(r=>stLeft(r)!==null);
+  let totLeft=0;
+  const rowsHtml=rows.map(r=>{ tot+=r.ship; const L=stLeft(r); if(L!==null) totLeft+=L;
+    return `<tr><td class="l">${escHtml(r.name)}</td><td class="mut">${escHtml(r.lot||'—')}</td><td class="mut">${escHtml(volTxt(r.vol))}</td><td>${r.ship} ${unitOf(r)}</td>${hasSt?`<td>${(L!==null&&L>0)?(L+' '+unitOf(r)):'—'}</td>`:''}</tr>`; });
   const pad=Math.max(0,(typeof VERIFY_MIN_ROWS!=='undefined'?VERIFY_MIN_ROWS:3)-rows.length);
-  for(let k=0;k<pad;k++) rowsHtml.push('<tr><td class="l">&nbsp;</td><td></td><td></td><td></td></tr>');
+  for(let k=0;k<pad;k++) rowsHtml.push('<tr><td class="l">&nbsp;</td><td></td><td></td><td></td>'+(hasSt?'<td></td>':'')+'</tr>');
   const units=[...new Set(rows.map(unitOf))];
-  rowsHtml.push(`<tr class="sum"><td class="l">合計</td><td></td><td></td><td>${tot}${units.length===1?(' '+units[0]):''}</td></tr>`);
-  const theadCols=`<th class="l" style="width:40%">品項</th><th style="width:14%">LOT</th><th style="width:14%">容量</th><th>出貨數量</th>`;
+  const uTxt=units.length===1?(' '+units[0]):'';
+  rowsHtml.push(`<tr class="sum"><td class="l">合計</td><td></td><td></td><td>${tot}${uTxt}</td>${hasSt?`<td>${totLeft>0?(totLeft+uTxt):'—'}</td>`:''}</tr>`);
+  const theadCols=`<th class="l" style="width:${hasSt?'32%':'40%'}">品項</th><th style="width:14%">LOT</th><th style="width:14%">容量</th><th>出貨數量</th>${hasSt?'<th>寄倉結餘</th>':''}`;
   const nos=qs.map(q=>escHtml(q.no)).join('、');
   const lots=qs.map(q=>escHtml(msHdrLot(q.lot)||'—')).join('、');
   const headerBlockHtml=`
@@ -254,7 +260,7 @@ async function generateMultiShip(){
   await Promise.all(shipQs.map(q=>vfKeyFor(q.no)));
   for(const q of shipQs){
     const seq=q.prior+1;
-    const d={ no:q.no, client:q.client, lot:msHdrLot(q.lot), shipDate:hd.shipDate, shipper:hd.pm, boxes:'', shipSeq:seq, mode:'partial',
+    const d={ no:q.no, client:q.client, lot:msHdrLot(q.lot), shipDate:hd.shipDate, shipper:hd.pm, boxes:hd.boxes, shipSeq:seq, mode:'partial',
       rows:q.rows.map(r=>({ name:r.name, lot:r.lot, vol:r.vol, mfg:'', thisShip:r.ship, ordered:r.ordered, shipped:r.shipped })) };
     try{
       const res=await apiCall({action:'saveVerifyForm', token:AUTH_TOKEN, record:{ no:d.no, lot:d.lot, shipDate:d.shipDate, pm:d.shipper, boxes:d.boxes,
