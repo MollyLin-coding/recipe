@@ -629,12 +629,24 @@ function vfStRemainRow(d,r){
     if(typeof ST_MOVES==='undefined' || !Array.isArray(ST_MOVES) || typeof stBalanceFor!=='function') return undefined;
     const ship=parseFloat(r.thisShip)||0; if(!(ship>0)) return undefined;
     const lot=(typeof stLotFmt==='function')?stLotFmt(String(r.lot||'').trim()||String(d.lot||'').trim()):String(r.lot||d.lot||'');
-    const bal=stBalanceFor(d.client,'',r.name,r.vol,lot);
-    const seq=parseInt(d.shipSeq,10)||1;
-    const reg=(typeof stActiveRowsByTag==='function')?stActiveRowsByTag(d.no,seq).filter(m=>String(m.direction)==='out'
+    const day=String(d.shipDate||'').slice(0,10).replace(/\//g,'-');
+    const nd=v=>String(v||'').slice(0,10).replace(/\//g,'-');
+    const same=m=>stCusKey(m.customer)===stCusKey(d.client)
       && (typeof stSameItem==='function'?stSameItem(m,'',r.name,r.vol):true)
-      && (typeof stLotKey==='function'?stLotKey(m.lot)===stLotKey(lot):true)):[];
-    return reg.length ? Math.max(0,bal) : undefined;   // 沒登記過這次提領 ＝ 不是寄倉出貨，照舊印待出貨
+      && (typeof stLotKey==='function'?stLotKey(m.lot)===stLotKey(lot):true);
+    const seq=parseInt(d.shipSeq,10)||1;
+    /* 這次出貨有從寄倉提領：(a) 驗收單自動登記的 src=VF:單號:第N次:…，或 (b) 廠務「客戶寄倉」手動提領，同客戶同酒款同 Lot、日期＝配送日 */
+    const outs=ST_MOVES.filter(m=>!stVoided(m) && String(m.direction)==='out' && same(m)
+      && ( String(m.src||'').indexOf('VF:'+String(d.no||'').trim()+':'+seq+':')===0 || (day && nd(m.date)===day) ));
+    if(!outs.length) return undefined;
+    /* 結餘＝截至配送日當天，這個 Lot 還在我方倉庫的量（之後的進出不影響重印） */
+    let bal=0;
+    ST_MOVES.forEach(m=>{
+      if(stVoided(m) || !same(m)) return;
+      if(day && nd(m.date) && nd(m.date)>day) return;
+      const q=parseFloat(m.qty)||0; bal+=(String(m.direction)==='out')?-q:q;
+    });
+    return Math.max(0,bal);
   }catch(_){ return undefined; }
 }
 function vfWithStRemain(d){
