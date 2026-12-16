@@ -3574,7 +3574,9 @@ function omClientFieldHtml(type, selected) {
     const _ms2 = window._msCust;
     if (_ms2) {
       const _extra = [];
-      (_ms2.customers || []).filter(c => c.active && c.customer_type === _ct).forEach(c => {
+      // v4.85（Molly 12/16，Kevin 12/14 信第 2 點）：一個客戶可以同時是寄售與代工——主檔類型是代工／換前標，或在主檔有「OEM-」／「換前標-」開頭的別名，都算（例：島羽類型是寄售、別名有 OEM-島羽）
+      const _hasPreAlias = c => (_ms2.aliases || []).some(a => a.kind === 'customer' && a.customer_id === c.customer_id && String(a.alias || '').startsWith(_pre));
+      (_ms2.customers || []).filter(c => c.active && (c.customer_type === _ct || _hasPreAlias(c))).forEach(c => {
         const als = (_ms2.aliases || []).filter(a => a.kind === 'customer' && a.customer_id === c.customer_id).map(a => a.alias);
         if (als.some(a => _seen.has(a))) return;
         const key = als.find(a => a.startsWith(_pre)) || (_pre + c.name);
