@@ -467,7 +467,7 @@ function generateVerifyPdf(mode){
   closeVerifyForm();
   const w=window.open('','_blank');
   if(!w){ toast('留底已存好了，但列印視窗被瀏覽器擋掉。請允許彈出視窗後，到「驗收單留底」重印這一筆','err'); return; }
-  w.document.open(); w.document.write(buildVerifyDocHtml(d)); w.document.close();
+  w.document.open(); w.document.write(buildVerifyDocHtml(vfWithStRemain(d))); w.document.close();
   toast('已開啟驗收單，於列印視窗選「另存為 PDF」','ok');
 }
 /* 純預覽：只是給人看排版對不對，不留底、不自動跳出列印視窗（跟「產生」的差別）
@@ -480,7 +480,7 @@ function previewVerifyPdf(mode){
     showMfg:!!(document.getElementById('vf-showmfg')||{}).checked };
   const w=window.open('','_blank');
   if(!w){ toast('請允許彈出視窗，才能預覽','err'); return; }
-  w.document.open(); w.document.write(buildVerifyDocHtml(preview,{preview:true})); w.document.close();
+  w.document.open(); w.document.write(buildVerifyDocHtml(vfWithStRemain(preview),{preview:true})); w.document.close();
   toast('這只是預覽，不會留底；要正式送出請按下方「產生」按鈕','ok');
 }
 /* 產生驗收單時，把這次的出貨紀錄留底到後台（fire-and-forget，失敗不擋前端）。
@@ -619,6 +619,29 @@ function buildVerifyPages({headerBlockHtml, theadCols, rowsHtml, footBlockHtml})
   }).join('');
 }
 
+/* 2026-12-16 Molly：「寄倉提領顯示寄倉庫存結餘」「不要用待出貨」
+   寄倉出貨的驗收單，「待出貨」（訂購−已出貨−本次）跟寄倉實際剩量對不上、客戶看不懂 →
+   有寄倉的品項改印「寄倉結餘」＝這次提領後，該 Lot 還留在我方倉庫的數量。
+   結餘一律用寄倉帳算：這次出貨已經登記過提領（有效 src=VF:單號:第N次:…）→ 目前餘額就是提領後；
+   沒登記過這次提領（一般出貨、寄倉帳沒載入）→ 回傳 undefined（版面照舊印待出貨）。 */
+function vfStRemainRow(d,r){
+  try{
+    if(typeof ST_MOVES==='undefined' || !Array.isArray(ST_MOVES) || typeof stBalanceFor!=='function') return undefined;
+    const ship=parseFloat(r.thisShip)||0; if(!(ship>0)) return undefined;
+    const lot=(typeof stLotFmt==='function')?stLotFmt(String(r.lot||'').trim()||String(d.lot||'').trim()):String(r.lot||d.lot||'');
+    const bal=stBalanceFor(d.client,'',r.name,r.vol,lot);
+    const seq=parseInt(d.shipSeq,10)||1;
+    const reg=(typeof stActiveRowsByTag==='function')?stActiveRowsByTag(d.no,seq).filter(m=>String(m.direction)==='out'
+      && (typeof stSameItem==='function'?stSameItem(m,'',r.name,r.vol):true)
+      && (typeof stLotKey==='function'?stLotKey(m.lot)===stLotKey(lot):true)):[];
+    return reg.length ? Math.max(0,bal) : undefined;   // 沒登記過這次提領 ＝ 不是寄倉出貨，照舊印待出貨
+  }catch(_){ return undefined; }
+}
+function vfWithStRemain(d){
+  const rows=(d.rows||[]).map(r=>{ const v=vfStRemainRow(d,r); return (v===undefined)?r:Object.assign({},r,{stRemain:v}); });
+  return Object.assign({},d,{rows});
+}
+
 function buildVerifyDocHtml(d,opts){
   const isPreview=!!(opts&&opts.preview);
   const mode=(d.mode==='partial')?'partial':'full';
@@ -630,6 +653,7 @@ function buildVerifyDocHtml(d,opts){
   const rowsAll=d.rows||[];
   const rowsShip=rowsAll.filter(r=>(parseFloat(r.thisShip)||0)>0);
   const rows=rowsShip.length?rowsShip:rowsAll;
+  const hasSt=isPartial && rows.some(r=>r.stRemain!==undefined&&r.stRemain!==null);   // 2026-12-16：有寄倉結餘就取代「待出貨」
   /* LOT／製造日期兩欄都是「有輸入才顯示欄位（含抬頭）」，沒人填就整欄不印 */
   const hasLot=rows.some(r=>String(r.lot||'').trim()!=='');
   /* 2026-10-19 Molly：「出貨單製造日期可選不顯示」。showMfg 明確給了就照它（表單上的勾選）；
@@ -670,7 +694,7 @@ function buildVerifyDocHtml(d,opts){
       <td>${qty(r.thisShip,u)}</td>
       <td class="mut">${qty(r.shipped,u)}</td>
       <td class="mut">${qty(r.ordered,u)}</td>
-      <td>${(!isNaN(remain)&&remain>0)?(remain+' '+u):'—'}</td>
+      <td>${hasSt?((r.stRemain!==undefined&&r.stRemain!==null)?(r.stRemain>0?(r.stRemain+' '+u):'—'):'—'):((!isNaN(remain)&&remain>0)?(remain+' '+u):'—')}</td>
     </tr>`;
     }
     return `<tr>
@@ -686,11 +710,11 @@ function buildVerifyDocHtml(d,opts){
   const emptyCells='<td class="l">&nbsp;</td>'+'<td></td>'.repeat(colCount-1);
   for(let k=0;k<pad;k++) rowsHtml.push(`<tr>${emptyCells}</tr>`);
   const sumRow=isPartial
-    ? `<tr class="sum"><td class="l">合計</td>${lotEmpty}${mfgEmpty}<td></td><td>${sv(tThis)}</td><td>${sv(tShip)}</td><td>${sv(tOrd)}</td><td>${sv(tRemain)}</td></tr>`
+    ? `<tr class="sum"><td class="l">合計</td>${lotEmpty}${mfgEmpty}<td></td><td>${sv(tThis)}</td><td>${sv(tShip)}</td><td>${sv(tOrd)}</td><td>${hasSt?sv(rows.reduce((t,r)=>t+((r.stRemain>0)?r.stRemain:0),0)):sv(tRemain)}</td></tr>`
     : `<tr class="sum"><td class="l">合計</td>${lotEmpty}${mfgEmpty}<td></td><td>${sv(tThis)}</td></tr>`;
   rowsHtml.push(sumRow);
   const theadCols=isPartial
-    ? `<th class="l" style="width:24%">品項</th>${lotTh}${mfgTh}<th style="width:9%">容量</th><th>本次出貨</th><th>已出貨</th><th>訂購總數</th><th>待出貨</th>`
+    ? `<th class="l" style="width:24%">品項</th>${lotTh}${mfgTh}<th style="width:9%">容量</th><th>本次出貨</th><th>已出貨</th><th>訂購總數</th><th>${hasSt?'寄倉結餘':'待出貨'}</th>`
     : `<th class="l" style="width:40%">品項</th>${lotTh}${mfgTh}<th style="width:14%">容量</th><th>出貨數量</th>`;
   const shipSeq=parseInt(d.shipSeq,10)||1; // 人工填的「第幾次出貨」，不再自動算
   const tag=(isPartial)?`<span class="tag">分批出貨・第 ${shipSeq} 次</span>`:'';
