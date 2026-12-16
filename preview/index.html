@@ -751,7 +751,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.83';
+const APP_VERSION='v4.84-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -9722,7 +9722,37 @@ let _expFold = (() => { try { return Object.assign({ intro: false, tiles: false,
 const expFoldBtn = (k, lb) => `<button class="btn btn-ghost btn-sm exp-fold-btn" id="expFoldBtn_${k}" onclick="expToggleFold('${k}')" title="${_expFold[k] ? '展開' : '收納'}">${_expFold[k] ? '▸' : '▾'} ${lb || ''}</button>`;
 const expW = n => Math.round(Number(n) || 0).toLocaleString('zh-TW');
 const EXP_BUYERS = ['Molly', 'Vic', '阿軒', '小李', 'Kevin', '其他'];
-const EXP_CAT_ICON = { '食材': '🥬', '酒材': '🍶', '資材': '📦', '設備': '🔧', '廠務': '🏭', '雜支': '🧾', '零用金補款': '💵' };
+const EXP_CAT_ICON = { '食材': '🥬', '酒材': '🍶', '資材': '📦', '設備': '🔧', '薪資': '👷', '水電電信房租': '💡', '稅費規費': '🏛', '運費物流': '🚚', '行銷廣告': '📣', '交通': '🚗', '雜支': '🧾', '廠務': '🏭', '零用金補款': '💵' };
+// v4.84（Molly 12/16）支出分類重新設計＝後台 v72 EXP_CATEGORIES：廠務拆成 薪資／水電電信房租／稅費規費，雜支拆出 運費物流／行銷廣告／交通
+const EXP_CATS_DEFAULT = ['食材', '酒材', '資材', '設備', '薪資', '水電電信房租', '稅費規費', '運費物流', '行銷廣告', '交通', '雜支', '零用金補款'];
+const EXP_FIRST_MONTH = '2025-12';   // 支出資料最早月份：明細常用選項、前月未結從這個月往後讀
+let _expHist = null, _expHistP = null, _expHistErr = false;   // { 'yyyy-MM': rows }，只快取本月以前的月份；存檔／刪除後清掉重讀
+function _expMonthsBefore(ym) { const out = []; let y = Number(EXP_FIRST_MONTH.slice(0, 4)), m = Number(EXP_FIRST_MONTH.slice(5, 7)); for (let i = 0; i < 240; i++) { const k = y + '-' + String(m).padStart(2, '0'); if (k >= ym) break; out.push(k); m++; if (m > 12) { m = 1; y++; } } return out; }
+function expEnsureHist() {
+  if (_expHist) return Promise.resolve(_expHist);
+  if (_expHistP) return _expHistP;
+  const ks = _expMonthsBefore(_localDate().slice(0, 7));
+  _expHistP = Promise.all(ks.map(k => api({ action: 'expList', month: k }, true).catch(() => null))).then(rs => {
+    if (rs.some(r => !r || !r.ok)) { _expHistP = null; _expHistErr = true; return null; }
+    const h = {}; ks.forEach((k, i) => { h[k] = rs[i].rows || []; }); _expHist = h; _expHistErr = false; return h;
+  });
+  return _expHistP;
+}
+function expHistReset() { _expHist = null; _expHistP = null; _expHistErr = false; }
+// v4.84 明細常用選項：同類別以前填過的明細，用過越多次越前面；「8月電費」這種帶月份的換成支出日期的月份；去掉（未結）（已匯款…）字樣
+function expItemSugs(cat, date) {
+  const rows = Object.keys(_expHist || {}).reduce((a, k) => a.concat(_expHist[k]), []).concat((_expData && _expData.rows) || []);
+  const mo = String(Number(String(date || _localDate()).slice(5, 7)) || '');
+  const seen = {};
+  rows.forEach(r => {
+    if (r.category !== cat) return;
+    let t = String(r.item || '').replace(/\s*[（(](未結|已匯款[^)）]*)[)）]\s*/g, ' ').replace(/\s+/g, ' ').trim(); if (!t) return;
+    if (mo) t = t.replace(/^\d{1,2}月(?!\d)/, mo + '月').replace(/([^\d,，\/])\d{1,2}月$/, '$1' + mo + '月');
+    const s = seen[t] || (seen[t] = { n: 0, d: '' }); s.n++; if (String(r.date) > s.d) s.d = String(r.date);
+  });
+  return Object.keys(seen).sort((a, b) => (seen[b].n - seen[a].n) || seen[b].d.localeCompare(seen[a].d)).slice(0, 40);
+}
+async function expGoRow(ym, id) { if (ym && ym !== expMonth) { expMonth = ym; const el = document.getElementById('expMonthInp'); if (el) el.value = ym; await expLoad(); } expShowModal(id); }
 const EXP_FIXED_FIELDS = [['rent', '廠租'], ['salMolly', '薪資 Molly'], ['salVic', '薪資 Vic'], ['salXuan', '薪資 阿軒'], ['salPtLi', '薪資 PT小李'], ['loan', '貸款本息'], ['insurance', '保險'], ['other', '其他固定']];
 
 function renderExpensePage(mc) {
@@ -9736,6 +9766,7 @@ function renderExpensePage(mc) {
         ${monthNav('expMonthInp', expMonth, 'expMonth=this.value;expLoad()')}
         <button class="btn btn-ghost btn-sm" onclick="expLoad()" title="重新讀取">↻</button>
         <button class="btn btn-ghost btn-sm" onclick="expShowFixedModal()">⚙ 固定成本</button>
+        <button class="btn btn-ghost btn-sm" onclick="expShowModal(null, 'topup')">💵 記零用金補款</button>
         <button class="btn btn-primary btn-sm" onclick="expShowModal(null)">＋ 新增支出</button>
         ${expFoldBtn('intro', '說明')}
       </div>
@@ -9757,6 +9788,7 @@ async function expLoad() {
   const res = await api({ action: 'expList', month: expMonth });
   if (!res.ok) { area.innerHTML = `<div class="card"><div style="color:var(--red);padding:12px;font-size:13px;">讀取失敗：${_escf(res.error || '')}</div></div>`; return; }
   _expData = res; _expFilterCat = ''; _expFilterQ = ''; _expFilterRev = false;
+  if (_expHistErr) expHistReset();   // 前月資料上次沒讀到，↻ 時重讀
   expRender();
 }
 function expRender() {
@@ -9806,9 +9838,16 @@ function expRender() {
   const byV = {}; mr.forEach(r => { const k = r.vendor || '（未填廠商）'; (byV[k] = byV[k] || { n: 0, amt: 0, noInv: 0 }); byV[k].n++; byV[k].amt += (+r.amount || 0); if (!r.invoice) byV[k].noInv++; });
   const vks = Object.keys(byV).sort((x, y) => byV[y].amt - byV[x].amt);
   const mrTotal = mr.reduce((t, r) => t + (+r.amount || 0), 0);
+  // v4.84（Molly 12/16）前月未結：之前月份「付款出處＝月結」且明細或備註寫「未結」的支出，月底跟本月一起結；付款後把明細的「未結」改掉就會消失
+  if (!_expHist && !_expHistP && !_expHistErr) expEnsureHist().then(h => { if (_expData === D) expRender(); });
+  const unp = _expHist ? Object.keys(_expHist).filter(k => k < D.month).reduce((a, k) => a.concat(_expHist[k]), []).filter(r => r.category !== '零用金補款' && String(r.source || '') === '月結' && /未結/.test(String(r.item || '') + ' ' + String(r.note || ''))).sort((x, y) => String(x.date).localeCompare(String(y.date))) : null;
+  const unpTotal = unp ? unp.reduce((t, r) => t + (+r.amount || 0), 0) : 0;
+  const unpHtml = !unp ? `<div style="font-size:12px;color:var(--ink3);margin-top:8px;">${_expHistErr ? '前月未結讀取失敗，按上方 ↻ 重試' : '<span class="ld-spin"></span>讀取前月未結…'}</div>`
+    : (unp.length ? `<div style="margin-top:12px;font-size:12.5px;font-weight:700;color:var(--gold-dk);">⏳ 前月未結（明細寫「未結」）・${unp.length} 筆・合計 NT$${expW(unpTotal)}</div><div class="tbl-wrap"><table><thead><tr><th>日期</th><th>廠商</th><th>明細</th><th class="tr">金額</th></tr></thead><tbody>${unp.map(r => `<tr style="cursor:pointer;" title="點開這筆；付款後把明細的「未結」改掉" onclick="expGoRow('${_escf(String(r.date).slice(0, 7))}','${_escf(r.id)}')"><td style="white-space:nowrap;">${_escf(r.date)}</td><td>${_escf(r.vendor || '（未填廠商）')}</td><td>${_escf(r.item)}</td><td class="tr"><b>NT$${expW(r.amount)}</b></td></tr>`).join('')}</tbody></table></div><div style="font-size:12px;text-align:right;color:var(--ink2);margin-top:4px;">本月月結 NT$${expW(mrTotal)} ＋ 前月未結 NT$${expW(unpTotal)} ＝ 應結 <b>NT$${expW(mrTotal + unpTotal)}</b></div>` : '');
   const monthly = `<div class="card" style="margin-bottom:10px;">
     <div class="sec-hd"><div class="card-title" style="margin:0;">月結統計（${_escf(D.month)}）</div><div style="font-size:12px;color:var(--ink3);">付款出處＝月結・${mr.length} 筆・合計 <b>NT$${expW(mrTotal)}</b></div></div>
     ${vks.length ? `<div class="tbl-wrap"><table><thead><tr><th>廠商</th><th class="tr">筆數</th><th class="tr">金額</th><th>發票</th></tr></thead><tbody>${vks.map(v => `<tr style="cursor:pointer;" onclick="_expFilterQ='${_escf(v === '（未填廠商）' ? '' : v)}';expRender()"><td>${_escf(v)}</td><td class="tr">${byV[v].n}</td><td class="tr"><b>NT$${expW(byV[v].amt)}</b></td><td>${byV[v].noInv ? '<span class="exp-flag warn">' + byV[v].noInv + ' 筆未歸位</span>' : '<span class="exp-flag ok">齊</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div style="font-size:12px;color:var(--ink3);">本月沒有月結支出</div>'}
+    ${unpHtml}
   </div>`;
   area.innerHTML = tiles + monthly + structure + list;
   expRenderRows();
@@ -9843,24 +9882,27 @@ function expRenderRows() {
   }).join('') + `<div style="text-align:right;font-size:12px;color:var(--ink2);padding:8px 2px 0;">篩選合計（不含零用金補款）NT$${expW(sum)}・${rows.length} 筆</div>`;
 }
 // ── 新增／編輯 ──
-function expShowModal(id) {
-  const D = _expData || { categories: ['食材', '酒材', '資材', '設備', '廠務', '雜支', '零用金補款'], sources: ['Molly零用金', '月結', 'Kevin轉帳', 'Kevin現金', 'Kevin信用卡', '其他'], vendors: [], purposes: [] };
+function expShowModal(id, mode) {
+  const D = _expData || { categories: EXP_CATS_DEFAULT, sources: ['Molly零用金', '月結', 'Kevin轉帳', 'Kevin現金', 'Kevin信用卡', '其他'], vendors: [], purposes: [] };
   const r = id ? (D.rows || []).find(x => x.id === id) : null;
   if (id && !r) { toast('找不到該筆支出，請重新整理'); return; }
-  const _cats = (curUser && curUser.role === 'admin') ? D.categories : D.categories.filter(c => c !== '零用金補款');   // v4.04 非 admin 從叫料頁記支出
-  const v = r || { date: _localDate(), category: '食材', vendor: '', purpose: '', buyer: (curUser && curUser.username) || '', item: '', amount: '', source: 'Molly零用金', invoice: false, advance: false, advanceSettled: '', note: '' };
+  // v4.84（Molly 12/16）：零用金補款不是支出類別——從類別選單拿掉，改用「💵 記零用金補款」按鈕；編輯舊的補款列自動進補款模式
+  const isTop = mode === 'topup' || !!(r && r.category === '零用金補款');
+  const _cats = isTop ? ['零用金補款'] : D.categories.filter(c => c !== '零用金補款');
+  if (r && !isTop && _cats.indexOf(r.category) < 0) _cats.push(r.category);   // 舊類別（例：廠務）編輯時保留原值，不偷改
+  const v = r || { date: _localDate(), category: isTop ? '零用金補款' : '食材', vendor: '', purpose: '', buyer: (curUser && curUser.username) || '', item: '', amount: '', source: 'Molly零用金', invoice: false, advance: false, advanceSettled: '', note: '' };
   const opt = (arr, cur) => arr.map(x => `<option value="${_escf(x)}"${x === cur ? ' selected' : ''}>${_escf(x)}</option>`).join('');
   const dl = (arr) => arr.map(x => `<option value="${_escf(x)}">`).join('');
   const bg = makeModal(`
-    <div class="sec-hd"><div class="card-title" style="margin:0;">${r ? '✏️ 編輯支出' : '＋ 新增支出'}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
+    <div class="sec-hd"><div class="card-title" style="margin:0;">${isTop ? (r ? '✏️ 編輯零用金補款' : '💵 記零用金補款') : (r ? '✏️ 編輯支出' : '＋ 新增支出')}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
     <div class="form-row">
       <div class="fg" style="flex:1 1 130px"><label>日期 *</label><input class="inp" id="exp_date" type="date" value="${_escf(v.date)}"></div>
-      <div class="fg" style="flex:1 1 130px"><label>類別 *</label><select id="exp_category">${opt(_cats, v.category)}</select></div>
+      <div class="fg" style="flex:1 1 130px"><label>類別 *</label><select id="exp_category"${isTop ? ' disabled' : ''}>${opt(_cats, v.category)}</select></div>
       <div class="fg" style="flex:1 1 130px"><label>付款出處 *</label><select id="exp_source">${opt(D.sources, v.source)}</select></div>
     </div>
     ${D.petty ? `<div style="font-size:11.5px;color:var(--ink3);margin:-4px 0 8px;">💵 Molly 零用金目前結餘 <b style="color:${D.petty.current < 0 ? 'var(--red)' : 'var(--gold-dk)'};">${D.petty.current < 0 ? '−' : ''}NT$${expW(Math.abs(D.petty.current))}</b>（付款出處選「Molly零用金」會扣、類別選「零用金補款」會加；Kevin 直接轉帳的不動）</div>` : ''}
     <div class="form-row">
-      <div class="fg" style="flex:2 1 200px"><label>明細 *</label><input class="inp" id="exp_item" value="${_escf(v.item)}" placeholder="例：全祥-四季春×1 茉莉香片×2"></div>
+      <div class="fg" style="flex:2 1 200px"><label>明細 *</label><input class="inp" id="exp_item" list="expItemDl" autocomplete="off" value="${_escf(v.item)}" placeholder="${isTop ? '例：Kevin 轉帳補零用金' : '點選常用明細，或直接打字'}"><datalist id="expItemDl"></datalist></div>
       <div class="fg" style="flex:1 1 110px"><label>金額 *</label><input class="inp" id="exp_amount" type="number" min="0" step="1" inputmode="decimal" value="${_escf(v.amount)}"></div>
     </div>
     <div class="form-row">
@@ -9880,6 +9922,11 @@ function expShowModal(id) {
       <button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button>
       <button class="btn btn-primary btn-sm" id="expSaveBtn" onclick="expSaveClick(this, '${r ? r.id : ''}')">💾 儲存${r ? '' : '並關閉'}</button>
     </div>`, { locked: true });
+  // v4.84 明細常用選項：依目前類別＋日期更新；前月資料讀完再補一次
+  const _fillItems = () => { const dlEl = bg.querySelector('#expItemDl'), cEl = bg.querySelector('#exp_category'), dEl = bg.querySelector('#exp_date'); if (!dlEl || !cEl) return; dlEl.innerHTML = expItemSugs(cEl.value, dEl && dEl.value).map(x => `<option value="${_escf(x)}">`).join(''); };
+  bg.querySelector('#exp_category').addEventListener('change', _fillItems);
+  bg.querySelector('#exp_date').addEventListener('change', _fillItems);
+  _fillItems(); expEnsureHist().then(_fillItems);
   setTimeout(() => { const el = bg.querySelector('#exp_item'); if (el && !r) el.focus(); }, 50);
 }
 async function expSaveClick(btn, id) {
@@ -9896,6 +9943,7 @@ async function expSaveClick(btn, id) {
   const res = await api(p);
   btn.disabled = false; btn.textContent = t;
   if (!res.ok) { err.textContent = '儲存失敗：' + (res.error || ''); return; }
+  expHistReset();   // v4.84 前月資料可能改了（例：把「未結」改掉）
   toast(id ? '✅ 已更新' : '✅ 已新增 NT$' + expW(p.amount));
   btn.closest('.modal-bg').remove();
   if (p.date.slice(0, 7) !== expMonth) { expMonth = p.date.slice(0, 7); const el = document.getElementById('expMonthInp'); if (el) el.value = expMonth; }
@@ -9907,7 +9955,7 @@ async function expDeleteAsk(id, modalBg) {
   const res = await api({ action: 'expDelete', id });
   if (!res.ok) { toast('刪除失敗：' + (res.error || '')); return; }
   if (modalBg) modalBg.remove();
-  toast('🗑 已刪除'); expLoad();
+  expHistReset(); toast('🗑 已刪除'); expLoad();
 }
 // ── 固定成本 ──
 function expShowFixedModal() {
@@ -10328,7 +10376,7 @@ async function lrDownload(id) {
 }
 
 const PO_ROLES = ['admin', '財務', 'PM', '倉管'];
-const PO_CATS = ['食材', '酒材', '資材', '設備', '廠務', '雜支'];
+const PO_CATS = EXP_CATS_DEFAULT.filter(c => c !== '零用金補款');   // v4.84 會計分類＝支出類別（不含零用金補款）
 const PO_UNITS = ['瓶', '包', '罐', '桶', '箱', '盒', '袋', '個', '支', 'kg', 'g', 'L', 'ml', 'pcs'];
 const PO_SPEC_UNITS = ['ml', 'L', 'g', 'kg', 'pcs'];
 const PO_CO = { name: '凱文南坡萬實業社', taxId: '92719710', addr: '新北市新莊區化成路554巷37號1樓', tel: '(02) 8991 0068' };   // D7；地址＝登記地址、電話（主公 11/19 提供）
