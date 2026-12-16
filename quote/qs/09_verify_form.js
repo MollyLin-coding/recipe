@@ -633,7 +633,7 @@ function vfStRemainRow(d,r){
     const nd=v=>String(v||'').slice(0,10).replace(/\//g,'-');
     const same=m=>stCusKey(m.customer)===stCusKey(d.client)
       && (typeof stSameItem==='function'?stSameItem(m,'',r.name,r.vol):true)
-      && (typeof stLotKey==='function'?stLotKey(m.lot)===stLotKey(lot):true);
+      && (!lot || stLotKey(m.lot)===stLotKey(lot));   /* 驗收單沒填 Lot（lot 為空）就不以 Lot 篩，只認客戶＋酒款 */
     const seq=parseInt(d.shipSeq,10)||1;
     /* 這次出貨有從寄倉提領：(a) 驗收單自動登記的 src=VF:單號:第N次:…，或 (b) 廠務「客戶寄倉」手動提領，同客戶同酒款同 Lot、日期＝配送日 */
     const outs=ST_MOVES.filter(m=>!stVoided(m) && String(m.direction)==='out' && same(m)
