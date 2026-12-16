@@ -5396,7 +5396,7 @@ function renderKtPage(mc) {
   if (!ktAllowed()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">🔒 Kevin待辦只有 Molly、Kevin 可以使用</div></div>'; return; }
   mc.innerHTML = `<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">📌 Kevin待辦</div>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="ktLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="ktEdit('')">＋ 新增待辦</button></div></div>
-    <div style="font-size:12px;color:var(--ink3);">只有 Molly、Kevin 看得到。到期或逾期、還沒完成的會出現在「今日待辦」。</div></div>
+    </div>
     <div id="ktArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>`;
   ktLoad();
 }
