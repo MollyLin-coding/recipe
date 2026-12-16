@@ -685,6 +685,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab"        data-tab="event"     onclick="switchTab('event')">    <span class="ni">🎪</span><span>外勤活動</span></div><!-- v4.13 admin／PM／倉管 -->
     <div class="nav-tab"        data-tab="me"        onclick="switchTab('me')">       <span class="ni">👤</span><span>我的</span></div><!-- v4.23 打卡：內部同仁 -->
     <div class="nav-tab"        data-tab="hr"        onclick="switchTab('hr')" style="display:none;"><span class="ni">🧑‍💼</span><span>人事</span></div><!-- v4.23 只認帳號（主公） -->
+    <div class="nav-tab"        data-tab="kt"        onclick="switchTab('kt')" style="display:none;"><span class="ni">📌</span><span>Kevin待辦</span></div><!-- v4.85 只認帳號（Molly、Kevin） -->
     <div class="nav-tab"        data-tab="inventory" onclick="switchTab('inventory')"><span class="ni">🧪</span><span>原料/資材庫</span></div>
     <div class="nav-tab label-tab" data-tab="label" onclick="switchTab('label')" style="display:none;"><span class="ni">🏷</span><span>酒標製作需求</span></div><!-- v4.73 admin／PM／倉管／美編 -->
     <div class="nav-tab rd-tab" data-tab="rd"      onclick="switchTab('rd')">       <span class="ni">🔬</span><span>研發試算</span></div><!-- v4.32 admin＋PM（Molly 12/10）；PM 只看得到自己的記錄（後端 ROLE_MATRIX／getRdRecords 為準） -->
@@ -751,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.84-preview';
+const APP_VERSION='v4.85-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1093,10 +1094,11 @@ async function _bootApp(username, role) {
     const _poTab = document.querySelector('#navbar .nav-tab[data-tab="po"]'); if (_poTab) _poTab.style.display = PO_ROLES.includes(role) ? '' : 'none';   // v4.04 叫料／記帳
     const _evTab = document.querySelector('#navbar .nav-tab[data-tab="event"]'); if (_evTab) _evTab.style.display = '';   // v4.17 外勤活動開放全員（倉管／財務走 ROLE_TABS；FB觀看不含）
     const _hrTab = document.querySelector('#navbar .nav-tab[data-tab="hr"]'); if (_hrTab) _hrTab.style.display = _hrIsAdmin() ? '' : 'none';   // v4.23 人事頁只認帳號
+    const _ktTab = document.querySelector('#navbar .nav-tab[data-tab="kt"]'); if (_ktTab) _ktTab.style.display = ktAllowed() ? '' : 'none';   // v4.85 Kevin待辦只認帳號
     document.querySelectorAll('#navbar .gift-tab').forEach(el => el.style.display = canGift() ? '' : 'none');   // v4.67
     document.querySelectorAll('#navbar .label-tab').forEach(el => el.style.display = canLabel() ? '' : 'none');   // v4.73
-    const _tabsOK = ['today','gift','label','me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense','quote','master','customers','contract','users','hr'];   // v4.50 +today；v4.52 +quote/master/contract/users/hr（F5 不再掉回訂單；switchTab 本身有角色擋）   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
-    switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'master', 'customers', 'contract', 'users'].includes(_rt) || role === 'admin') && (_rt !== 'rd' || canRd()) && (_rt !== 'quote' || canQuote()) && (_rt !== 'gift' || canGift()) && (_rt !== 'label' || canLabel()) && (_rt !== 'hr' || _hrIsAdmin())) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
+    const _tabsOK = ['today','kt','gift','label','me','recipe','meeting','event','inventory','rd','batch','po','stock','apply','consign','perf','expense','quote','master','customers','contract','users','hr'];   // v4.50 +today；v4.52 +quote/master/contract/users/hr（F5 不再掉回訂單；switchTab 本身有角色擋）   // v4.04 +po   // v3.39 +perf；v3.40 +expense；v3.58 profit→meeting
+    switchTab((_rt && _tabsOK.includes(_rt) && (!['apply', 'consign', 'perf', 'expense', 'master', 'customers', 'contract', 'users'].includes(_rt) || role === 'admin') && (_rt !== 'rd' || canRd()) && (_rt !== 'quote' || canQuote()) && (_rt !== 'gift' || canGift()) && (_rt !== 'label' || canLabel()) && (_rt !== 'hr' || _hrIsAdmin()) && (_rt !== 'kt' || ktAllowed())) ? _rt : 'batch');   /* v3.65 +rd */ // v3.9.2 登入預設=訂單分頁(主公指示)
   }
   // v4.50 階段 4a：新版導覽；admin／PM 沒有 F5 還原頁時預設進「今日待辦」（倉管／FB觀看預設頁照舊）
   navApplyMode(); renderNav();
@@ -1278,6 +1280,7 @@ function switchTab(tab) {
   if (tab === 'csledger' && !canQuote()) { toast('🔒 寄售帳僅 admin／PM 可用'); return; }   // v4.63
   if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
+  if (tab === 'kt' && !ktAllowed()) { toast('🔒 Kevin待辦只有 Molly、Kevin 可以使用'); return; }   // v4.85
   if (tab === 'gift' && !canGift()) { toast('🔒 禮盒組出貨僅 admin／PM／倉管可用'); return; }   // v4.67
   if (tab === 'label' && !canLabel()) { toast('🔒 酒標製作需求僅 admin／PM／倉管／美編可用'); return; }   // v4.73
   if (tab === 'today' && !_todayVisible()) { toast('🔒 今日待辦僅 admin／PM／倉管可用'); return; }   // v4.50
@@ -1288,7 +1291,7 @@ function switchTab(tab) {
 
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
   const mc = document.getElementById('mainContent'); mc.scrollTop = 0;
-  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, label:renderLabelPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, customers:renderCustomersPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, verify:renderVerifyPage, csledger:renderCsLedgerPage, contract:renderContractPage, today:renderTodayPage, gift:renderGiftPage })[tab]?.(mc);   // v4.50 +today
+  ({ recipe:renderRecipePage, meeting:renderMeetingPage, event:renderEventPage, me:renderMePage, hr:renderHrPage, inventory:renderInventoryPage, rd:renderRdPage, batch:renderRuncardPage, order:renderOrderPage, stock:renderStockPage, po:renderPoPage, label:renderLabelPage, apply:renderApplyPage, consign:renderConsignPage, perf:renderPerfPage, expense:renderExpensePage, users:renderUsersPage, master:renderMasterPage, customers:renderCustomersPage, quote:renderQuotePage, pricesheet:renderPriceSheetPage, verify:renderVerifyPage, csledger:renderCsLedgerPage, contract:renderContractPage, today:renderTodayPage, kt:renderKtPage, gift:renderGiftPage })[tab]?.(mc);   // v4.50 +today
   if (tab === 'me' && typeof navModeCard === 'function') navModeCard(mc);   // v4.50 新舊版導覽切換
   wmUpdate(); // v3.8 酒譜頁浮水印開/關
 }
@@ -5276,6 +5279,7 @@ function showConfirmShipModal(oi) {
 const NAV_ITEMS = [
   { tab: 'me', icon: '👤', label: '我的' },
   { tab: 'today', icon: '📅', label: '今日待辦' },
+  { tab: 'kt', icon: '📌', label: 'Kevin待辦' },   // v4.85 只有 Molly、Kevin
   { tab: 'batch', icon: '📦', label: '訂單' },
   { tab: 'po', icon: '🛒', label: '叫料／記帳' },
   { grp: '生產' },
@@ -5327,7 +5331,7 @@ function navDrawer(open) { document.body.classList.toggle('drawer-open', open ==
 function navGo(tab) { navDrawer(false); switchTab(tab); }
 function renderNav() {
   const nav = document.getElementById('sbNav'); if (!nav || !curUser) return;
-  const t = window._todo, badge = t ? (t.ship.length + (t.lbl || []).length + (t.isAdmin ? t.fd.length + t.ni.length : 0)) : 0;
+  const t = window._todo, badge = t ? (t.ship.length + (t.lbl || []).length + (t.isAdmin ? t.fd.length + t.ni.length : 0) + (t.kt || []).length) : 0;   // v4.85 +Kevin待辦到期
   let html = '', grpHtml = '', grpHas = false;
   const flush = () => { if (grpHtml && grpHas) html += grpHtml; grpHtml = ''; grpHas = false; };
   NAV_ITEMS.forEach(it => {
@@ -5359,6 +5363,132 @@ function navModeCard(mc) {
   mc.appendChild(d);
 }
 // 今日待辦頁：資料同原橫幅（window._todo），admin 三張卡（要出貨／尾款／發票），PM／倉管只有要出貨
+// ════════════════════════════════════════════════
+// v4.85（Molly 12/16）📌 Kevin待辦：只有 Molly、Kevin 兩個帳號看得到、用得到（後台 factory-api v73 ktList／ktSave／ktReply 也只認這兩個帳號）
+//   欄位：事項、期限、狀態（待處理／進行中／完成／取消）、緊急（急／一般）、關聯訂單或客戶、備註、來回留言
+//   到期或逾期、還沒完成的 → 首頁「今日待辦」也會出現（只有這兩個帳號看得到）
+// ════════════════════════════════════════════════
+const KT_USERS_F = /factory-api-sbx/.test(API) ? ['Molly', 'Kevin', '測Molly'] : ['Molly', 'Kevin'];
+function ktAllowed() { return !!(curUser && KT_USERS_F.indexOf(curUser.username) >= 0); }
+let _kt = null, _ktShowDone = false, _ktOpen = {};
+function ktDueInfo(t, today) {
+  const d = String(t.due_date || '');
+  if (!d) return { txt: '', late: 0 };
+  const late = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 86400000);
+  return { txt: late > 0 ? `逾期 ${late} 天` : (late === 0 ? '今天到期' : `${d.slice(5)} 到期`), late };
+}
+function ktSort(list) {
+  return list.slice().sort((a, b) => {
+    const ua = a.urgency === '急' ? 0 : 1, ub = b.urgency === '急' ? 0 : 1;
+    if (ua !== ub) return ua - ub;
+    const da = a.due_date || '9999', db = b.due_date || '9999';
+    if (da !== db) return da.localeCompare(db);
+    return String(b.created_at).localeCompare(String(a.created_at));
+  });
+}
+async function ktLoad() {
+  const r = await api({ action: 'ktList' }, true);
+  if (!r || !r.ok) { _kt = { err: (r && r.error) || '讀取失敗' }; } else _kt = r;
+  if (curTab === 'kt') ktRender();
+  return _kt;
+}
+function renderKtPage(mc) {
+  if (!ktAllowed()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">🔒 Kevin待辦只有 Molly、Kevin 可以使用</div></div>'; return; }
+  mc.innerHTML = `<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">📌 Kevin待辦</div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="ktLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="ktEdit('')">＋ 新增待辦</button></div></div>
+    <div style="font-size:12px;color:var(--ink3);">只有 Molly、Kevin 看得到。到期或逾期、還沒完成的會出現在「今日待辦」。</div></div>
+    <div id="ktArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>`;
+  ktLoad();
+}
+function ktRender() {
+  const el = document.getElementById('ktArea'); if (!el || !_kt) return;
+  if (_kt.err) { el.innerHTML = `<div class="card" style="color:var(--red);font-size:13px;">${_escf(_kt.err)}</div>`; return; }
+  const today = _kt.today || _localDate();
+  const open = ktSort((_kt.todos || []).filter(t => t.status !== '完成' && t.status !== '取消'));
+  const done = (_kt.todos || []).filter(t => t.status === '完成' || t.status === '取消').sort((a, b) => String(b.done_at || b.updated_at).localeCompare(String(a.done_at || a.updated_at)));
+  const stCls = { '待處理': 'bg-gray', '進行中': 'bg-yellow', '完成': 'bg-green', '取消': 'bg-gray' };
+  const card = t => {
+    const di = ktDueInfo(t, today), isOpen = !!_ktOpen[t.todo_id], fin = t.status === '完成' || t.status === '取消';
+    const rel = t.order_no ? `<a href="javascript:void(0)" onclick="event.stopPropagation();showOrderDetailByNo('${_escf(t.order_no)}')">📦 ${_escf(t.order_label || t.order_no)}</a>` : (t.client ? `👤 ${_escf(t.client)}` : '');
+    const reps = (t.replies || []).map(r => `<div style="padding:6px 0;border-top:1px dashed var(--border);"><span style="font-size:11px;color:var(--ink3);">${_escf(r.by)}・${_escf(String(r.at || '').slice(5, 16))}</span><div style="white-space:pre-wrap;font-size:13px;">${_escf(r.text)}</div></div>`).join('');
+    const stBtn = s => `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();ktSetStatus('${_escf(t.todo_id)}','${s}',this)">${s === '完成' ? '✅ 完成' : s === '進行中' ? '▶ 進行中' : s === '待處理' ? '↩ 改回待處理' : s}</button>`;
+    return `<div class="card" style="margin-bottom:8px;padding:10px 12px;${t.urgency === '急' && !fin ? 'border-left:4px solid var(--red);' : ''}">
+      <div style="display:flex;justify-content:space-between;gap:10px;cursor:pointer;" onclick="_ktOpen['${_escf(t.todo_id)}']=!_ktOpen['${_escf(t.todo_id)}'];ktRender()">
+        <div style="min-width:0;"><div style="font-weight:700;font-size:14px;${fin ? 'text-decoration:line-through;color:var(--ink3);' : ''}">${t.urgency === '急' ? '<span class="badge bg-red" style="margin-right:4px;">急</span>' : ''}${_escf(t.title)}</div>
+          <div style="font-size:11.5px;color:var(--ink3);margin-top:2px;">${rel ? rel + '・' : ''}${_escf(t.creator)} 建${(t.replies || []).length ? `・💬 ${(t.replies || []).length}` : ''}</div></div>
+        <div style="text-align:right;white-space:nowrap;"><span class="badge ${stCls[t.status] || 'bg-gray'}">${_escf(t.status)}</span>${di.txt && !fin ? `<div style="font-size:11.5px;margin-top:3px;${di.late >= 0 ? 'color:var(--red);font-weight:700;' : 'color:var(--ink2);'}">${di.txt}</div>` : ''}</div>
+      </div>
+      ${isOpen ? `<div style="margin-top:8px;">
+        ${t.note ? `<div style="white-space:pre-wrap;font-size:13px;background:var(--gold-lt);border-radius:8px;padding:8px 10px;margin-bottom:6px;">${_escf(t.note)}</div>` : ''}
+        ${reps}
+        <div style="display:flex;gap:6px;margin-top:6px;"><input class="inp" id="ktRep_${_escf(t.todo_id)}" placeholder="留言…" style="flex:1;margin:0;" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();ktReply('${_escf(t.todo_id)}',this.nextElementSibling)}"><button class="btn btn-primary btn-sm" onclick="ktReply('${_escf(t.todo_id)}',this)">送出</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${fin ? stBtn('待處理') : (t.status === '待處理' ? stBtn('進行中') : '') + stBtn('完成')}<button class="btn btn-ghost btn-sm" onclick="ktEdit('${_escf(t.todo_id)}')">✏️ 編輯</button>
+          <span style="font-size:11px;color:var(--ink3);margin-left:auto;align-self:center;">建立 ${_escf(String(t.created_at).slice(0, 16))}${t.updater ? `・最後更新 ${_escf(t.updater)} ${_escf(String(t.updated_at).slice(5, 16))}` : ''}</span></div>
+      </div>` : ''}
+    </div>`;
+  };
+  el.innerHTML = `<div class="ord-sec">⏳ 未完成<span>${open.length} 件</span></div>` + (open.length ? open.map(card).join('') : '<div style="text-align:center;color:var(--ink3);padding:12px;font-size:12px;">沒有未完成的待辦</div>')
+    + `<div class="ord-sec" style="cursor:pointer;" onclick="_ktShowDone=!_ktShowDone;ktRender()">✅ 已完成／取消 ${_ktShowDone ? '▾' : '▸'}<span>${done.length} 件</span></div>` + (_ktShowDone ? done.slice(0, 50).map(card).join('') : '');
+}
+async function ktSetStatus(id, st, btn) {
+  const t = ((_kt && _kt.todos) || []).find(x => x.todo_id === id); if (!t) return;
+  await lockRun(btn, async () => {
+    const r = await api({ action: 'ktSave', id, title: t.title, dueDate: t.due_date, status: st, urgency: t.urgency, orderNo: t.order_no, orderLabel: t.order_label, client: t.client, note: t.note });
+    if (!r || !r.ok) { toast('更新失敗：' + ((r && r.error) || '')); return; }
+    toast('已改成「' + st + '」'); await ktLoad(); ktTodayRefresh();
+  });
+}
+async function ktReply(id, btn) {
+  const inp = document.getElementById('ktRep_' + id); const text = inp ? inp.value.trim() : '';
+  if (!text) { toast('請輸入留言'); return; }
+  await lockRun(btn, async () => {
+    const r = await api({ action: 'ktReply', id, text });
+    if (!r || !r.ok) { toast('留言失敗：' + ((r && r.error) || '')); return; }
+    _ktOpen[id] = true; await ktLoad();
+  });
+}
+async function ktEdit(id) {
+  const t = id ? ((_kt && _kt.todos) || []).find(x => x.todo_id === id) : null;
+  if (id && !t) { toast('找不到這件待辦，請重新整理'); return; }
+  let orders = window._mgmtOrders;
+  if (!orders) { const r = await apiBusy({ action: 'getOrders' }, '讀取訂單…'); orders = (r && r.ok) ? (window._mgmtOrders = r.orders || []) : []; }
+  const ordLbl = o => o.orderNo + '｜' + clientLabel(o.client) + (o.lot ? ' Lot ' + String(o.lot).replace(/^Lot\s*/i, '') : '');
+  const ordOpts = orders.slice().sort((a, b) => String(b.orderNo).localeCompare(String(a.orderNo))).map(o => `<option value="${_escf(ordLbl(o))}">`).join('');
+  const clients = [...new Set(orders.map(o => clientLabel(o.client)).filter(Boolean))].sort();
+  const v = t || { title: '', due_date: '', status: '待處理', urgency: '一般', order_no: '', order_label: '', client: '', note: '' };
+  const curOrd = v.order_no ? (orders.find(o => o.orderNo === v.order_no) ? ordLbl(orders.find(o => o.orderNo === v.order_no)) : v.order_no + (v.order_label ? '｜' + v.order_label : '')) : '';
+  const sel = (arr, cur) => arr.map(x => `<option value="${_escf(x)}"${x === cur ? ' selected' : ''}>${_escf(x)}</option>`).join('');
+  const bg = makeModal(`<div class="sec-hd"><div class="card-title" style="margin:0;">${t ? '✏️ 編輯待辦' : '📌 新增 Kevin待辦'}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
+    <div class="form-row"><div class="fg" style="flex:1 1 100%"><label>事項 *</label><input class="inp" id="kt_title" value="${_escf(v.title)}" placeholder="例：確認禮盒報價、回覆瑪莎拉樣品"></div></div>
+    <div class="form-row">
+      <div class="fg" style="flex:1 1 140px"><label>期限</label><input class="inp" id="kt_due" type="date" value="${_escf(v.due_date)}"></div>
+      <div class="fg" style="flex:1 1 100px"><label>緊急程度</label><select class="inp" id="kt_urg">${sel(['一般', '急'], v.urgency)}</select></div>
+      <div class="fg" style="flex:1 1 110px"><label>狀態</label><select class="inp" id="kt_st">${sel(['待處理', '進行中', '完成', '取消'], v.status)}</select></div>
+    </div>
+    <div class="form-row">
+      <div class="fg" style="flex:2 1 220px"><label>關聯訂單（選填，可打字搜尋）</label><input class="inp" id="kt_ord" list="ktOrdDl" autocomplete="off" value="${_escf(curOrd)}" placeholder="打客戶名或單號"><datalist id="ktOrdDl">${ordOpts}</datalist></div>
+      <div class="fg" style="flex:1 1 140px"><label>或關聯客戶（選填）</label><input class="inp" id="kt_cli" list="ktCliDl" autocomplete="off" value="${_escf(v.order_no ? '' : v.client)}"><datalist id="ktCliDl">${clients.map(c => `<option value="${_escf(c)}">`).join('')}</datalist></div>
+    </div>
+    <div class="form-row"><div class="fg" style="flex:1 1 100%"><label>備註</label><textarea class="inp" id="kt_note" rows="3">${_escf(v.note)}</textarea></div></div>
+    <div id="ktErr" style="color:var(--red);font-size:12px;min-height:16px;"></div>
+    <div class="fe" style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="ktSaveBtn">💾 儲存</button></div>`, { locked: true });
+  bg.querySelector('#ktSaveBtn').onclick = () => lockRun(bg.querySelector('#ktSaveBtn'), async () => {
+    const g = k => bg.querySelector('#kt_' + k), err = bg.querySelector('#ktErr');
+    const title = g('title').value.trim(); if (!title) { err.textContent = '請填事項'; return; }
+    const ov = g('ord').value.trim(); let orderNo = '', orderLabel = '', client = g('cli').value.trim();
+    if (ov) {
+      const no = ov.split('｜')[0].trim(); const o = orders.find(x => x.orderNo === no);
+      if (!o) { err.textContent = '找不到這張訂單，請從清單點選（或清空改填客戶）'; return; }
+      orderNo = o.orderNo; orderLabel = ordLbl(o).split('｜').slice(1).join('｜'); client = clientLabel(o.client);
+    }
+    const r = await api({ action: 'ktSave', id: id || '', title, dueDate: g('due').value, status: g('st').value, urgency: g('urg').value, orderNo, orderLabel, client, note: g('note').value });
+    if (!r || !r.ok) { err.textContent = '儲存失敗：' + ((r && r.error) || ''); return; }
+    bg.remove(); toast(id ? '✅ 已更新' : '✅ 已新增待辦'); if (r.id) _ktOpen[r.id] = !!id && _ktOpen[r.id];
+    await ktLoad(); ktTodayRefresh();
+  });
+  setTimeout(() => { const el = bg.querySelector('#kt_title'); if (el && !t) el.focus(); }, 50);
+}
+function ktTodayRefresh() { if (typeof showShipDateAlerts === 'function') showShipDateAlerts(); }
 function renderTodayPage(mc) {
   const t = window._todo;
   if (!t) { mc.innerHTML = '<div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入今日待辦…</div></div>'; if (typeof showShipDateAlerts === 'function') showShipDateAlerts(); return; }
@@ -5373,6 +5503,10 @@ function renderTodayPage(mc) {
   const u = a => a.filter(x => x.urgent).length;
   let html = `<div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${e(today)}　<a href="javascript:void(0)" onclick="showShipDateAlerts()" style="color:var(--ink3);">↻ 重新整理</a></div>`;
   html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;">${sum('要出貨', t.ship.length)}${(t.lbl || []).length ? sum('酒標尚未製作', t.lbl.length) : ''}${t.isAdmin ? sum('該催尾款', t.fd.length, u(t.fd)) + sum('已出貨未開發票', t.ni.length, u(t.ni)) : ''}</div>`;
+  if (ktAllowed() && t.kt) {   // v4.85 Kevin待辦：到期或逾期、還沒完成（只有 Molly、Kevin）
+    const ktRows = t.kt.map(x => { const di = ktDueInfo(x, today); return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);cursor:pointer;" onclick="_ktOpen['${e(x.todo_id)}']=true;switchTab('kt')"><div><div style="font-weight:600;">${x.urgency === '急' ? '<span class="badge bg-red" style="margin-right:4px;">急</span>' : ''}${e(x.title)}</div><div style="font-size:11.5px;color:var(--ink3);">${x.order_no ? '📦 ' + e(x.order_label || x.order_no) + '・' : (x.client ? '👤 ' + e(x.client) + '・' : '')}${e(x.status)}・${e(x.creator)} 建</div></div><div style="text-align:right;white-space:nowrap;">${red}${di.txt}${endr}</div></div>`; });
+    html += card('📌 Kevin待辦（到期／逾期）', ktRows.length, ktRows, '沒有到期的 Kevin待辦');
+  }
   html += card('🚚 今天／逾期要出貨', t.ship.length, shipRows, '沒有逾期未出貨的訂單');
   if (curUser && (curUser.role === 'admin' || curUser.role === 'PM' || curUser.role === '倉管')) {   // v4.67 前標發包製作（v4.67b +倉管）
     const lr = (t.lbl || []).map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂出貨 ${e(x.ship)}・提醒日 ${e(x.start)}・${e(x.st)}${x.pm ? '・PM ' + e(x.pm) : ''}`, `${red}${lblDaysTxt(x)}${endr}`, '', x.orderNo, tdBtn('🏷 更新酒標', `lblGoEdit('${e(x.orderNo)}')`)));
@@ -5402,9 +5536,10 @@ async function showShipDateAlerts(pre) {
   const old = document.getElementById('shipDateAlertBar'); if (old) old.remove();
   if (!curUser || !(curUser.role === 'admin' || curUser.role === '倉管' || curUser.role === 'PM')) return;
   const isAdmin = curUser.role === 'admin';
-  const [res, dg] = await Promise.all([
+  const [res, dg, ktr] = await Promise.all([
     (pre && pre.ok) ? Promise.resolve(pre) : api(isAdmin ? { action: 'getOrders' } : { action: 'getOrders', view: 'bartender' }, true),
-    isAdmin ? api({ action: 'todoDigest' }, true).catch(() => null) : Promise.resolve(null)
+    isAdmin ? api({ action: 'todoDigest' }, true).catch(() => null) : Promise.resolve(null),
+    ktAllowed() ? api({ action: 'ktList' }, true).catch(() => null) : Promise.resolve(null)   // v4.85 Kevin待辦
   ]);
   if (!res || !res.ok) return;
   const today = _localDate();
@@ -5421,13 +5556,15 @@ async function showShipDateAlerts(pre) {
   // v4.67 客製貼標訂單「前標發包製作」：出貨日前 30 天起，酒標狀態還沒到已送印／已到貨／不需製作（admin、PM）
   const lbl = (isAdmin || curUser.role === 'PM' || curUser.role === '倉管') ? (res.orders || []).map(o => { const a = lblAlert(o); return a ? { orderNo: o.orderNo, client: o.client, lot: o.lot || '', pm: o.pm || '', st: lblSideTxt(o), ...a } : null; }).filter(Boolean).sort((a, b) => a.days - b.days) : [];
   const fd = (dg && dg.ok && dg.finalDue) || [], ni = (dg && dg.ok && dg.noInvoice) || [];
-  window._todo = { ship, lbl, fd, ni, isAdmin, dgOk: !!(dg && dg.ok) };
+  const kt = (ktr && ktr.ok) ? ktSort((ktr.todos || []).filter(x => x.status !== '完成' && x.status !== '取消' && x.due_date && x.due_date <= today)) : null;   // v4.85 到期或逾期、還沒完成
+  window._todo = { ship, lbl, fd, ni, isAdmin, dgOk: !!(dg && dg.ok), kt };
   if (typeof renderNav === 'function') renderNav();   // v4.50 側欄「今日待辦」數字
   if (curTab === 'today' && typeof renderTodayPage === 'function') renderTodayPage(document.getElementById('mainContent'));
   if (document.body.classList.contains('nav2')) return;   // v4.50 新版導覽：今日待辦是一頁，不再掛橫幅
-  if (!ship.length && !fd.length && !ni.length) return;
+  if (!ship.length && !fd.length && !ni.length && !(kt && kt.length)) return;
   const u = a => a.filter(x => x.urgent).length;
   const parts = [`要出貨 <b>${ship.length}</b>`];
+  if (kt && kt.length) parts.push(`Kevin待辦 <b>${kt.length}</b>`);   // v4.85
   if (isAdmin) { parts.push(`尾款 <b>${fd.length}</b>${u(fd) ? `（急 ${u(fd)}）` : ''}`); parts.push(`未開發票 <b>${ni.length}</b>${u(ni) ? `（急 ${u(ni)}）` : ''}`); }
   const bar = document.createElement('div');
   bar.id = 'shipDateAlertBar';
