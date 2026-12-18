@@ -183,7 +183,10 @@ table.summary td.val{text-align:right;color:var(--gold);font-weight:700}table.su
 .note{background:var(--cream);border-left:4px solid #c8a951;padding:2.2mm 4mm;margin-top:2.8mm;font-size:7.6pt;color:#555;line-height:1.55}.note b{color:#333}
 .footer{display:flex;justify-content:space-between;margin-top:2.5mm;font-size:7.5pt;color:#999;border-top:1px solid #eee;padding-top:2mm}
 .footer .dept{color:var(--green);font-weight:700}
-.warn{text-align:center;font-size:11pt;font-weight:800;color:#fff;background:#111;letter-spacing:1px;padding:2.2mm 2mm;margin-top:2.5mm;line-height:1.45}`;
+.warn{text-align:center;font-size:11pt;font-weight:800;color:#fff;background:#111;letter-spacing:1px;padding:2.2mm 2mm;margin-top:2.5mm;line-height:1.45}
+/* 2026-12-18 列印：iPhone／iPad 的 Safari 不照 @page margin:0、會自己留邊，固定 297mm 高的頁面放不下，最後的警語被擠到第 2 頁。
+   改成所有瀏覽器都用 12mm 邊界、頁面高度跟內容走並縮 90%（Safari 自留邊界到 22mm 內都放得下），各瀏覽器印出來一致且一定一頁。 */
+@media print{@page{size:A4 portrait;margin:12mm}html,body{height:auto}.page{width:auto;height:auto;overflow:visible;padding:0;margin:0;zoom:.9!important}}`;
 
 function psAsset(name, base){ return name==='fig' ? PS_FIG : (base||'')+'assets/logo.png'; }   // 廠務：base＝quote/，logo 在 quote/assets/
 function psEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
