@@ -306,7 +306,7 @@ async function vmDelForm(id, no){
 async function vmEditForm(id){
   const f=((VM_DATA&&VM_DATA.forms)||[]).find(x=>String(x.id)===String(id));
   if(!f){ toast('查無此留底紀錄，請先按重新整理','err'); return; }
-  const items=Array.isArray(f.items)?f.items:parseJsonSafe(f.items_json,[]);
+  let items=Array.isArray(f.items)?f.items:parseJsonSafe(f.items_json,[]);
   if(!Array.isArray(items)||!items.length){ toast('這筆留底沒有品項明細，無法編輯','err'); return; }
   const noStr=String(f.no||'').trim();
   // 寄售鋪貨那批（單號開頭 CS-）沒有對應的報價單，走簡化版驗收單編輯（09_verify_form.js 的 openConsignVerifyForm）
@@ -339,11 +339,16 @@ async function vmEditForm(id){
     if(typeof ST_MOVES!=='undefined' && !ST_MOVES && typeof loadStorage==='function' && AUTH_TOKEN) await loadStorage();
     if(typeof stActiveRowsByTag==='function') _prior=stActiveRowsByTag(noStr, earlier+1);
   }catch(_){}
+  /* 2026-12-18：留底裡 extra:1 的列是「其他品項」（提盒、贈品），不是酒款，帶回表單時分開放 */
+  const _isExtra=it=>!!(it&&Number(it.extra));
+  const _extras=items.filter(_isExtra).map(it=>({ name:it.name||'', qty:(it.thisShip!=null&&it.thisShip!=='')?it.thisShip:0, unit:it.unit||'個', note:it.note||'' }));
+  const items0=items; items=items.filter(it=>!_isExtra(it));
   VERIFY_DATA={ no:noStr, client:vmClientOf(noStr)||'', priorCount:earlier, storage:(_stOn||_prior.length>0),
     stPrior:_prior, stPriorSeq:earlier+1,
     /* 2026-10-19：製造日期欄新開一律預設隱藏；但這筆留底本來就有製造日期（以前印過），
        重印時要照舊顯示並列印，不然同一張單重印會少一欄。 */
     showMfg:items.some(it=>String(vmLocalYmd(it.mfg)||'').trim()!==''),
+    extras:_extras,
     rows:items.map(it=>({ name:it.name||'', lot:it.lot||'', vol:it.vol||'',
       mfg:vmLocalYmd(it.mfg)||'', ordered:parseFloat(it.ordered)||0,
       thisShip:(it.thisShip!=null&&it.thisShip!=='')?it.thisShip:0,

@@ -255,6 +255,37 @@ function vfRememberPm(v){
   VF_LAST_PM=String(v||'').trim();
   try{ if(VF_LAST_PM) localStorage.setItem('qs_vf_pm', VF_LAST_PM); }catch(e){}
 }
+/* 2026-12-18 Molly（聯發科 20261020-02：一入提盒 1300 個，其中 50 個是贈送備品）：驗收單要能印「酒款以外的品項」（提盒、贈品…）。
+   只印在驗收單上、跟留底一起存（items 裡 extra:1 的列），不影響訂單、庫存、已出貨／待出貨的計算（那些都只看酒款列）。 */
+function vfExtraRowHtml(x){
+  const inS='border:1px solid var(--bd);border-radius:5px;padding:5px 7px;font-size:12px;font-family:inherit';
+  x=x||{};
+  return `<div class="vfx-row" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">
+    <input class="vfx-name" style="${inS};flex:2;min-width:150px" placeholder="品項名稱，例：單入組客製化提盒" value="${escAttr(x.name||'')}">
+    <input class="vfx-qty" type="number" min="0" style="${inS};width:80px" placeholder="數量" value="${escAttr(x.qty==null?'':x.qty)}">
+    <input class="vfx-unit" style="${inS};width:54px" placeholder="單位" value="${escAttr(x.unit||'個')}">
+    <input class="vfx-note" style="${inS};flex:2;min-width:150px" placeholder="備註（選填），例：含贈送備品 50 個" value="${escAttr(x.note||'')}">
+    <button type="button" class="btn" style="padding:4px 9px" onclick="this.closest('.vfx-row').remove()">✕</button>
+  </div>`;
+}
+function vfExtrasBlockHtml(d){
+  const ex=(d&&Array.isArray(d.extras))?d.extras:[];
+  return `<div style="margin-top:14px;padding:10px 12px;border:1px dashed var(--bd);border-radius:8px">
+    <div style="font-size:12px;font-weight:700;color:var(--gold-deep)">其他品項（選填）</div>
+    <div style="font-size:11px;color:var(--hint);margin-top:2px;line-height:1.6">酒款以外要列在驗收單上的東西（提盒、贈品…）。只印在驗收單上，不影響訂單、庫存與出貨數量。</div>
+    <div id="vfx-list">${ex.map(vfExtraRowHtml).join('')}</div>
+    <button type="button" class="btn" style="margin-top:8px;padding:4px 10px;font-size:12px" onclick="document.getElementById('vfx-list').insertAdjacentHTML('beforeend',vfExtraRowHtml())">＋ 新增一列</button>
+  </div>`;
+}
+function vfCollectExtras(){
+  const out=[];
+  document.querySelectorAll('#vfx-list .vfx-row').forEach(r=>{
+    const g=c=>{const e=r.querySelector(c);return e?e.value.trim():'';};
+    const name=g('.vfx-name'), qty=parseFloat(g('.vfx-qty'))||0;
+    if(name && qty>0) out.push({name, qty, unit:g('.vfx-unit')||'個', note:g('.vfx-note')});
+  });
+  return out;
+}
 function buildVerifyModal(hdrLot){
   ensureVerifyOverlay();
   const ttl=document.querySelector('#vf-overlay .v2h span');
@@ -315,6 +346,7 @@ function buildVerifyModal(hdrLot){
     </div>
     ${_collapse?`<label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--sub);cursor:pointer">
       <input type="checkbox" id="vf-showall" onchange="vfToggleAllRows()"> 顯示全部品項（本次沒出貨的 ${d.rows.length-_shipN} 項已收起，列印出來的驗收單也只會有本次出貨的品項）</label>`:''}
+    ${vfExtrasBlockHtml(d)}
     ${vfStorageBlockHtml(d)}
     <p style="font-size:11px;color:var(--hint);margin-top:10px;line-height:1.6">
       「待出貨」＝總受訂數 − 已出貨 − 本次出貨數，系統自動算。<br>
@@ -432,6 +464,7 @@ function generateVerifyPdf(mode){
   const gvl=id=>{const e=document.getElementById(id);return e?e.value.trim():'';};
   d.lot=gvl('vf-lot'); d.shipDate=gvl('vf-shipdate'); d.shipper=gvl('vf-shipper'); d.boxes=gvl('vf-boxes');
   { const _m=document.getElementById('vf-showmfg'); d.showMfg=!!(_m&&_m.checked); }   // 2026-10-19：沒勾就不印製造日期欄
+  d.extras=vfCollectExtras();   // 2026-12-18：其他品項（提盒、贈品）
   vfRememberPm(d.shipper);   // 2026-09-01：記住 PM，下一張自動帶
   d.shipSeq=parseInt(gvl('vf-shipseq'),10)||1; // 「第幾次出貨」改成人工填，不再自動算
   if(!vfKeyReady(d.no)) return;   // 複檢 #2-1：沒有 QR 驗證碼就先別印
@@ -477,7 +510,7 @@ function previewVerifyPdf(mode){
   const d=VERIFY_DATA; if(!d) return;
   const gvl=id=>{const e=document.getElementById(id);return e?e.value.trim():'';};
   const preview={ ...d, mode:(mode==='partial')?'partial':'full', lot:gvl('vf-lot'), shipDate:gvl('vf-shipdate'), shipper:gvl('vf-shipper'), boxes:gvl('vf-boxes'), shipSeq:parseInt(gvl('vf-shipseq'),10)||1,
-    showMfg:!!(document.getElementById('vf-showmfg')||{}).checked };
+    showMfg:!!(document.getElementById('vf-showmfg')||{}).checked, extras:vfCollectExtras() };
   const w=window.open('','_blank');
   if(!w){ toast('請允許彈出視窗，才能預覽','err'); return; }
   w.document.open(); w.document.write(buildVerifyDocHtml(vfWithStRemain(preview),{preview:true})); w.document.close();
@@ -499,7 +532,8 @@ function saveVerifyFormRecord(d){
     }
     const editId=VF_EDIT_ID; VF_EDIT_ID=null;
     const record={ no:d.no, lot:d.lot, shipDate:d.shipDate, pm:d.shipper, boxes:d.boxes,
-      items:(d.rows||[]).map(r=>({ name:r.name, lot:r.lot, vol:r.vol, mfg:r.mfg, thisShip:r.thisShip, ordered:r.ordered, shipped:r.shipped })) };
+      items:(d.rows||[]).map(r=>({ name:r.name, lot:r.lot, vol:r.vol, mfg:r.mfg, thisShip:r.thisShip, ordered:r.ordered, shipped:r.shipped }))
+        .concat((d.extras||[]).map(x=>({ name:x.name, lot:'', vol:'', mfg:'', thisShip:x.qty, ordered:0, shipped:0, extra:1, unit:x.unit||'個', note:x.note||'' }))) };   // 2026-12-18 extra:1＝其他品項，只印不算出貨
     /* 複檢 2026-08-06 #23：留底存檔原本失敗完全不出聲，使用者不會知道這批沒留底——
        下次開驗收單就算不到這批，「已出貨」歸零、「本次出貨」又帶成全部數量。改成明確提示。 */
     /* 2026-12-01（報價系統複檢）：「取代」原本分兩次叫（存新、再刪舊），刪舊回 ok:false（例：拿到的是已被取代的舊紀錄ID、
@@ -718,7 +752,16 @@ function buildVerifyDocHtml(d,opts){
     </tr>`;
   });
   const colCount=(isPartial?6:3)+(hasLot?1:0)+(hasMfg?1:0);
-  const pad=Math.max(0,VERIFY_MIN_ROWS-rows.length);
+  /* 2026-12-18：其他品項（提盒、贈品…）接在酒款後面；不進合計（合計只算酒款瓶／桶數） */
+  const extrasList=(Array.isArray(d.extras)?d.extras:[]).filter(x=>x&&x.name&&(parseFloat(x.qty)||0)>0);
+  extrasList.forEach(x=>{
+    const nm=escHtml(x.name)+(x.note?` <span class="mut" style="font-size:11px">（${escHtml(x.note)}）</span>`:'');
+    const q=(parseFloat(x.qty)||0)+' '+escHtml(x.unit||'個');
+    rowsHtml.push(isPartial
+      ? `<tr><td class="l">${nm}</td>${lotEmpty}${mfgEmpty}<td class="mut">—</td><td>${q}</td><td class="mut">—</td><td class="mut">${q}</td><td>—</td></tr>`
+      : `<tr><td class="l">${nm}</td>${lotEmpty}${mfgEmpty}<td class="mut">—</td><td>${q}</td></tr>`);
+  });
+  const pad=Math.max(0,VERIFY_MIN_ROWS-rows.length-extrasList.length);
   const emptyCells='<td class="l">&nbsp;</td>'+'<td></td>'.repeat(colCount-1);
   for(let k=0;k<pad;k++) rowsHtml.push(`<tr>${emptyCells}</tr>`);
   const sumRow=isPartial
