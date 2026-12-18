@@ -752,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.87';
+const APP_VERSION='v4.88';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4688,7 +4688,7 @@ async function showShipModal(oi) {
       <div style="flex:0 0 88px;">
         <div style="font-size:10px;color:var(--ink3);">本次出貨</div>
         <input class="inp sp-q" type="number" min="0" max="${r.remain}" step="1" value="${r.remain}" oninput="spCalc()"
-               data-p="${rcEsc(r.product)}" data-b="${rcEsc(r.bottleType)}" data-v="${rcEsc(r.volume)}" data-r="${r.remain}" data-stk="${r.stock}" style="margin:0;padding:4px 6px;font-size:13px;">
+               data-p="${rcEsc(r.product)}" data-b="${rcEsc(r.bottleType)}" data-v="${rcEsc(r.volume)}" data-r="${r.remain}" data-stk="${r.stock}" data-trk="${r.tracked ? 1 : 0}" style="margin:0;padding:4px 6px;font-size:13px;">
       </div>
       <div style="flex:0 0 76px;text-align:right;">
         <div style="font-size:10px;color:var(--ink3);">出貨後未出</div>
@@ -4718,11 +4718,11 @@ async function showShipModal(oi) {
     const lines = []; let over = false;
     modal.querySelectorAll(".sp-q").forEach(el => {
       const q = Math.floor(+el.value) || 0, r = +el.dataset.r || 0;
-      const stk = (el.dataset.stk == null) ? -1 : +el.dataset.stk;
-      if (q > r || (stk >= 0 && q > stk)) over = true;
+      const trk = el.dataset.trk === "1", stk = +el.dataset.stk;   // v4.88 用 tracked 判斷：庫存為負也要擋（舊寫法 stk>=0 讓負庫存整個跳過檢查，前端放行、後端才擋）
+      if (q > r || (q > 0 && trk && q > stk)) over = true;   // q>0 才比庫存：這款填 0＝不出，庫存是負的也不算超量
       if (q > 0) lines.push({ product: el.dataset.p, bottleType: el.dataset.b, volume: el.dataset.v || "", qty: q });
     });
-    if (over) { toast("出貨數量不可超過未出貨量或成品庫存"); return; }
+    if (over) { spCalc(); const w0 = document.getElementById("sp_warn"); if (w0) w0.scrollIntoView({ block: "center" }); toast("出貨數量不可超過未出貨量或成品庫存", 5000); return; }   // v4.87 連同紅框一起顯示
     if (!lines.length) { toast("請至少填一款出貨數量"); return; }
     const _tost = !!(document.getElementById("sp_tost") && document.getElementById("sp_tost").checked);   // v4.37 入客戶寄倉
     const res = await api({ action: "addShipment", orderNo: o.orderNo, date, lines: JSON.stringify(lines), toStorage: _tost ? "1" : "",
@@ -4736,8 +4736,21 @@ async function showShipModal(oi) {
       modal.remove(); loadOrderMgmt(); showShipDateAlerts();
       if (typeof renderStockPage === "function" && curTab === "stock") renderStockPage();
       if (vfCanOpen(o.orderNo) && await askConfirm({ title: '已登記第 ' + res.seq + ' 次出貨', rows: acOrderRows(o.orderNo), note: '要現在印這次出貨的驗收單嗎？', ok: '印驗收單', cancel: '先不印', danger: false })) qtOpenVerify(o.orderNo, res.seq);   // v4.36 階段 3 第 2 步
-    } else toast("登記失敗：" + (res.error || ""));
+    } else spFail(res);   // v4.87 後端擋下時把原因留在畫面上，不再只用會消失的 toast
   });
+}
+// v4.87 出貨登記失敗：錯誤訊息常駐在 modal 的紅框，並捲到看得見的位置（舊版只 toast 2.2 秒，使用者常看成「按了沒反應」）
+function spFail(res) {
+  const msg = String((res && res.error) || "未知錯誤");
+  const list = (res && Array.isArray(res.shortages) && res.shortages.length) ? res.shortages : null;
+  const warn = document.getElementById("sp_warn");
+  if (warn) {
+    warn.style.display = "block";
+    warn.innerHTML = "⚠ 登記失敗，這次沒有寫入任何出貨紀錄<br>"
+      + (list ? list.map(s => "・" + rcEsc(String(s))).join("<br>") : rcEsc(msg).split("；").map(s => "・" + s).join("<br>"));
+    warn.scrollIntoView({ block: "center" });
+  }
+  toast("登記失敗：" + msg, 8000);
 }
 // v4.79 換前標訂單：出貨扣酒標（前標、後標各扣 出貨瓶數×1.05，無條件進位）
 function spLblQty(n) { return Math.ceil((Math.floor(+n) || 0) * 105 / 100); }
@@ -4770,13 +4783,13 @@ function spCalc() {
   const warn = document.getElementById("sp_warn"); const bad = [];
   qs.forEach((el, i) => {
     const r = +el.dataset.r || 0, q = Math.floor(+el.value) || 0;
-    const stk = (el.dataset.stk == null) ? -1 : +el.dataset.stk;
+    const trk = el.dataset.trk === "1", stk = +el.dataset.stk;   // v4.88 同上：負庫存也要算超量；填 0（這款不出）則不比庫存
     if (ls[i]) ls[i].textContent = String(Math.max(0, r - q));
     if (q > r) bad.push(el.dataset.p + " 最多 " + r + " 瓶（未出貨量）");
-    else if (stk >= 0 && q > stk) bad.push(el.dataset.p + " 成品庫存只有 " + stk + " 瓶");
+    else if (q > 0 && trk && q > stk) bad.push(el.dataset.p + " 成品庫存只有 " + stk + " 瓶" + (stk < 0 ? "（負庫存，請先入庫再出貨）" : ""));
   });
   if (warn) {
-    if (bad.length) { warn.style.display = "block"; warn.textContent = "⚠ 數量超過可出量：" + bad.join("、"); }
+    if (bad.length) { warn.style.display = "block"; warn.innerHTML = "⚠ 數量超過可出量，這樣存不進去：<br>" + bad.map(s => "・" + rcEsc(s)).join("<br>"); }
     else warn.style.display = "none";
   }
 }
