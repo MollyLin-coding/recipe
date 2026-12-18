@@ -752,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.86-preview';
+const APP_VERSION='v4.89-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -4688,7 +4688,7 @@ async function showShipModal(oi) {
       <div style="flex:0 0 88px;">
         <div style="font-size:10px;color:var(--ink3);">本次出貨</div>
         <input class="inp sp-q" type="number" min="0" max="${r.remain}" step="1" value="${r.remain}" oninput="spCalc()"
-               data-p="${rcEsc(r.product)}" data-b="${rcEsc(r.bottleType)}" data-v="${rcEsc(r.volume)}" data-r="${r.remain}" data-stk="${r.stock}" style="margin:0;padding:4px 6px;font-size:13px;">
+               data-p="${rcEsc(r.product)}" data-b="${rcEsc(r.bottleType)}" data-v="${rcEsc(r.volume)}" data-r="${r.remain}" data-stk="${r.stock}" data-trk="${r.tracked ? 1 : 0}" style="margin:0;padding:4px 6px;font-size:13px;">
       </div>
       <div style="flex:0 0 76px;text-align:right;">
         <div style="font-size:10px;color:var(--ink3);">出貨後未出</div>
@@ -4718,11 +4718,11 @@ async function showShipModal(oi) {
     const lines = []; let over = false;
     modal.querySelectorAll(".sp-q").forEach(el => {
       const q = Math.floor(+el.value) || 0, r = +el.dataset.r || 0;
-      const stk = (el.dataset.stk == null) ? -1 : +el.dataset.stk;
-      if (q > r || (stk >= 0 && q > stk)) over = true;
+      const trk = el.dataset.trk === "1", stk = +el.dataset.stk;   // v4.88 用 tracked 判斷：庫存為負也要擋（舊寫法 stk>=0 讓負庫存整個跳過檢查，前端放行、後端才擋）
+      if (q > r || (q > 0 && trk && q > stk)) over = true;   // q>0 才比庫存：這款填 0＝不出，庫存是負的也不算超量
       if (q > 0) lines.push({ product: el.dataset.p, bottleType: el.dataset.b, volume: el.dataset.v || "", qty: q });
     });
-    if (over) { toast("出貨數量不可超過未出貨量或成品庫存"); return; }
+    if (over) { spCalc(); const w0 = document.getElementById("sp_warn"); if (w0) w0.scrollIntoView({ block: "center" }); toast("出貨數量不可超過未出貨量或成品庫存", 5000); return; }   // v4.87 連同紅框一起顯示
     if (!lines.length) { toast("請至少填一款出貨數量"); return; }
     const _tost = !!(document.getElementById("sp_tost") && document.getElementById("sp_tost").checked);   // v4.37 入客戶寄倉
     const res = await api({ action: "addShipment", orderNo: o.orderNo, date, lines: JSON.stringify(lines), toStorage: _tost ? "1" : "",
@@ -4736,8 +4736,21 @@ async function showShipModal(oi) {
       modal.remove(); loadOrderMgmt(); showShipDateAlerts();
       if (typeof renderStockPage === "function" && curTab === "stock") renderStockPage();
       if (vfCanOpen(o.orderNo) && await askConfirm({ title: '已登記第 ' + res.seq + ' 次出貨', rows: acOrderRows(o.orderNo), note: '要現在印這次出貨的驗收單嗎？', ok: '印驗收單', cancel: '先不印', danger: false })) qtOpenVerify(o.orderNo, res.seq);   // v4.36 階段 3 第 2 步
-    } else toast("登記失敗：" + (res.error || ""));
+    } else spFail(res);   // v4.87 後端擋下時把原因留在畫面上，不再只用會消失的 toast
   });
+}
+// v4.87 出貨登記失敗：錯誤訊息常駐在 modal 的紅框，並捲到看得見的位置（舊版只 toast 2.2 秒，使用者常看成「按了沒反應」）
+function spFail(res) {
+  const msg = String((res && res.error) || "未知錯誤");
+  const list = (res && Array.isArray(res.shortages) && res.shortages.length) ? res.shortages : null;
+  const warn = document.getElementById("sp_warn");
+  if (warn) {
+    warn.style.display = "block";
+    warn.innerHTML = "⚠ 登記失敗，這次沒有寫入任何出貨紀錄<br>"
+      + (list ? list.map(s => "・" + rcEsc(String(s))).join("<br>") : rcEsc(msg).split("；").map(s => "・" + s).join("<br>"));
+    warn.scrollIntoView({ block: "center" });
+  }
+  toast("登記失敗：" + msg, 8000);
 }
 // v4.79 換前標訂單：出貨扣酒標（前標、後標各扣 出貨瓶數×1.05，無條件進位）
 function spLblQty(n) { return Math.ceil((Math.floor(+n) || 0) * 105 / 100); }
@@ -4770,13 +4783,13 @@ function spCalc() {
   const warn = document.getElementById("sp_warn"); const bad = [];
   qs.forEach((el, i) => {
     const r = +el.dataset.r || 0, q = Math.floor(+el.value) || 0;
-    const stk = (el.dataset.stk == null) ? -1 : +el.dataset.stk;
+    const trk = el.dataset.trk === "1", stk = +el.dataset.stk;   // v4.88 同上：負庫存也要算超量；填 0（這款不出）則不比庫存
     if (ls[i]) ls[i].textContent = String(Math.max(0, r - q));
     if (q > r) bad.push(el.dataset.p + " 最多 " + r + " 瓶（未出貨量）");
-    else if (stk >= 0 && q > stk) bad.push(el.dataset.p + " 成品庫存只有 " + stk + " 瓶");
+    else if (q > 0 && trk && q > stk) bad.push(el.dataset.p + " 成品庫存只有 " + stk + " 瓶" + (stk < 0 ? "（負庫存，請先入庫再出貨）" : ""));
   });
   if (warn) {
-    if (bad.length) { warn.style.display = "block"; warn.textContent = "⚠ 數量超過可出量：" + bad.join("、"); }
+    if (bad.length) { warn.style.display = "block"; warn.innerHTML = "⚠ 數量超過可出量，這樣存不進去：<br>" + bad.map(s => "・" + rcEsc(s)).join("<br>"); }
     else warn.style.display = "none";
   }
 }
@@ -6153,27 +6166,58 @@ async function stgWithdraw() {
     if (await askConfirm({ title: '已提領 ' + (res.saved || []).length + ' 款', note: '要現在印「寄倉提領單」給客戶簽嗎？', ok: '印提領單', cancel: '先不印', danger: false })) stgPrint(gid);
   });
 }
-function stgPrint(gid) {
+function stgPrint(gid) {   // v4.87 版面同客戶驗收單／禮盒組出貨單（共用 _gfDocStyle／_gfPages）
   const ms = (_stg ? _stg.moves : []).filter(m => !m.void_at && String(m.src || '').indexOf('WD:' + gid + ':') === 0);
   if (!ms.length) { toast('找不到這張提領單（可能已作廢）'); return; }
   const balOf = m => { const b = _stg.balances.find(x => stgCusKey(x.customer) === stgCusKey(m.customer) && x.product === m.product && x.volume === m.volume && x.lot === m.lot); return b ? b.balance : ''; };
-  const esc = rcEsc, total = ms.reduce((a, m) => a + m.qty, 0);
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>寄倉提領單 ${esc(ms[0].move_id)}</title><style>
-    body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;margin:24px;color:#222;font-size:13px}
-    h1{font-size:20px;margin:0 0 2px;text-align:center;letter-spacing:4px} .co{text-align:center;font-size:12px;color:#555;margin-bottom:14px}
-    table{width:100%;border-collapse:collapse;margin-top:8px} th,td{border:1px solid #888;padding:6px 8px} th{background:#f2efe6} .r{text-align:right}
-    .meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px} .sign{display:flex;gap:30px;margin-top:36px} .sign div{flex:1;border-top:1px solid #333;padding-top:4px;font-size:12px}
-    .note{font-size:11px;color:#555;margin-top:10px} @media print{body{margin:10mm}}</style></head><body>
-    <h1>寄倉提領單</h1><div class="co">凱文南坡萬實業社</div>
-    <div class="meta"><div>客戶：<b>${esc(ms[0].customer)}</b></div><div>提領日期：${esc(ms[0].date)}</div>
-      <div>提領單號：${esc(ms[0].move_id)}</div><div>經手人：${esc(ms[0].operator || '')}</div>
-      ${ms[0].note && ms[0].note !== '寄倉提領' ? `<div style="grid-column:1/3">備註：${esc(ms[0].note)}</div>` : ''}</div>
-    <table><thead><tr><th>項次</th><th>酒款</th><th>容量</th><th>Lot</th><th class="r">本次提領（瓶）</th><th class="r">提領後寄倉剩餘（瓶）</th></tr></thead><tbody>
-    ${ms.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.product)}</td><td>${esc(m.volume)}</td><td>${esc(m.lot)}</td><td class="r">${m.qty}</td><td class="r">${balOf(m)}</td></tr>`).join('')}
-    <tr><td colspan="4" class="r">合計</td><td class="r"><b>${total}</b></td><td></td></tr></tbody></table>
-    <div class="note">※ 寄倉商品為客戶已買斷、寄放於本公司倉庫之商品；「提領後寄倉剩餘」為列印當下的餘量。</div>
-    <div class="sign"><div>提領人簽名</div><div>簽收日期</div><div>南坡萬經手人</div></div>
-    <script>setTimeout(function(){window.print()},300)<\/script></body></html>`;
+  const e = rcEsc, d8 = v => v ? String(v).replace(/-/g, '/') : '';
+  const total = ms.reduce((a, m) => a + m.qty, 0);
+  const totBal = ms.reduce((a, m) => a + (parseFloat(balOf(m)) || 0), 0);
+  const lots = [...new Set(ms.map(m => String(m.lot || '').trim()).filter(Boolean))];
+  const tag = lots.length === 1 ? `<span class="tag">Lot ${e(lots[0])}</span>` : (lots.length > 1 ? '<span class="tag">多批次</span>' : '');
+  const rowsHtml = ms.map((m, i) => {
+    const bal = balOf(m);
+    return `<tr><td class="mut">${i + 1}</td><td class="l">${e(m.product)}</td><td class="mut">${e(m.volume)}</td><td class="mut">${e(m.lot) || '—'}</td><td>${m.qty} 瓶</td><td>${bal === '' ? '—' : bal + ' 瓶'}</td></tr>`;
+  });
+  for (let k = ms.length; k < 3; k++) rowsHtml.push('<tr><td>&nbsp;</td><td class="l">&nbsp;</td><td></td><td></td><td></td><td></td></tr>');
+  rowsHtml.push(`<tr class="sum"><td></td><td class="l">合計</td><td></td><td></td><td>${total} 瓶</td><td>${totBal} 瓶</td></tr>`);
+  const theadCols = `<th style="width:7%">項次</th><th class="l" style="width:33%">品項</th><th style="width:12%">容量</th><th style="width:12%">LOT</th><th>本次提領</th><th>提領後寄倉剩餘</th>`;
+  const note = (ms[0].note && ms[0].note !== '寄倉提領') ? ms[0].note : '';
+  const headerBlockHtml = `
+  <div class="hd">
+    <div class="hl"><img src="${GIFT_LOGO}" alt="凱文南坡萬實業社"></div>
+    <div class="hr">
+      <div class="ttl">寄倉提領單${tag}</div>
+      <div class="nos">單號 <b>${e(ms[0].move_id)}</b><span class="sp"></span>客戶 <b>${e(ms[0].customer)}</b></div>
+    </div>
+  </div>
+  <div class="meta">
+    <div><span>提領日期</span><b>${d8(ms[0].date) || '—'}</b></div>
+    <div><span>經手人</span><b>${e(ms[0].operator || '') || '—'}</b></div>
+    <div><span>提領品項</span><b>${ms.length} 款</b></div>
+    <div><span>本次提領合計</span><b>${total} 瓶</b></div>
+  </div>`;
+  const footBlockHtml = `
+  <div class="ft">
+    <div class="fl2">
+      <div class="notes">
+        <div class="nh">寄倉與提領說明</div>
+        <div class="nb"><b>寄倉商品</b>　本單所列商品為貴公司<b>已買斷</b>、寄放於凱文南坡萬實業社倉庫之商品，提領不另計價。</div>
+        <div class="nb"><b>餘額認定</b>　「提領後寄倉剩餘」為本單列印當下之餘量，依<b>酒款、容量、LOT</b> 分別計算；如與貴公司帳面不符，請於提領後 <b>7 日內</b>告訴我們，我們會一起核對。</div>${note ? `<div class="nb"><b>備註</b>　${e(note)}</div>` : ''}
+      </div>
+    </div>
+    <div class="qr" style="text-align:left;width:250px;font-size:11px;color:#55554c;line-height:2.5;">
+      <div>提領人簽名　<span style="display:inline-block;width:140px;border-bottom:.8px solid #8a8577;vertical-align:-3px;">&nbsp;</span></div>
+      <div>簽收日期　<span style="display:inline-block;width:148px;border-bottom:.8px solid #8a8577;vertical-align:-3px;">&nbsp;</span></div>
+    </div>
+  </div>`;
+  const pages = _gfPages({ headerBlockHtml, theadCols, rowsHtml, footBlockHtml });
+  const fn = String(ms[0].customer || '').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, '').slice(0, 30);
+  const html = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄倉提領單_${e(ms[0].move_id)}${fn ? '_' + e(fn) : ''}</title><style>${_gfDocStyle()}</style></head><body>
+<div class="noprint"><button onclick="window.print()">列印 / 另存 PDF</button></div>
+${pages}
+<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},350)}<\/script>
+</body></html>`;
   const w = window.open('', '_blank');
   if (!w) { toast('瀏覽器擋了列印視窗，請允許彈出視窗後到「寄倉進出紀錄」按 🖨 提領單 重印'); return; }
   w.document.open(); w.document.write(html); w.document.close();

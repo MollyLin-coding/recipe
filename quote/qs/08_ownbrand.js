@@ -423,6 +423,23 @@ function csFxPendingMarkVerified(){
   }).catch(()=>{});
 }
 /* ⚠ 值一律走 data-*＋this.dataset（同 csReopenVerify） */
+/* 2026-12-18 試飲瓶自動帶進寄售驗收單（Molly：至美 261218-001 的茉莉 500ml 試飲瓶漏列）
+   試飲瓶依 12/03 規則不進寄售帳，所以進出貨明細／待出貨清單都沒有那一列；但廠務訂單品項上有記（it.sample＝{bottleType, qty}）。
+   這裡在「還沒有留底」時去讀那張廠務訂單，把有試飲的品項各加一列（名稱＝酒名(試飲)、容量取試飲瓶型的容量、標成試飲）。
+   只帶第 1 次出貨：試飲瓶跟第一趟一起出；分批時第 2 趟起不再重複列。已有留底就照留底，不動。 */
+function csTasterName(p){ return String(p||'').replace(/\s*V\d+\s*$/i,'').trim()+'(試飲)'; }
+function csVolOfBottle(bt){ const m=String(bt||'').match(/(\d+(?:\.\d+)?)\s*(ml|l)\b/i); return m?(m[1]+(m[2].toLowerCase()==='l'?'L':'ml')):''; }
+async function csFxTasterRows(orderNo, seq){
+  if(!orderNo || typeof FX_MODE==='undefined' || !FX_MODE) return [];
+  if(seq && String(seq)!=='1') return [];
+  try{
+    const r=await fxPost({ action:'getOrders' });
+    const o=((r&&r.orders)||[]).find(x=>String(x.orderNo||'')===String(orderNo));
+    if(!o) return [];
+    return (o.items||[]).filter(it=>it&&it.sample&&(parseFloat(it.sample.qty)||0)>0).map(it=>({
+      name:csTasterName(it.product), vol:csVolOfBottle(it.sample.bottleType), qty:parseFloat(it.sample.qty)||0, lot:'', mfg:'', taster:true }));
+  }catch(_){ return []; }
+}
 async function csFxPendingVerify(i){
   const o=csFxPendingFor(CS_CUR)[+i];
   if(!o||!(o.items&&o.items.length)){ toast('待出貨清單已經重新載入過，請重選一次客戶再試','err'); return; }
@@ -431,7 +448,7 @@ async function csFxPendingVerify(i){
   if(!no){ toast('這張廠務單的單號格式不認得，沒辦法先開驗收單；等廠務出貨、同步進來後再從明細開','err'); return; }
   // 驗收單日期預設：預計出貨日還沒到 → 用它；已經過了或沒排 → 今天（貨還沒出，不會是過去的日期；視窗裡可以再改）
   const d0=csFxPendingDate(o), today=todayStr();
-  let editId=null, shipDate=(d0&&d0>=today)?d0:today, handler=o.pm||'', note=csFxBranchOf(CS_CUR, o.dealer);
+  let editId=null, shipDate=(d0&&d0>=today)?d0:today, handler=o.pm||'', boxes='', note=csFxBranchOf(CS_CUR, o.dealer);
   let rows=(o.items||[]).map(it=>({ name:it.name||'', vol:it.vol||'', qty:parseFloat(it.qty)||0 }));
   try{
     // 2026-12-01：一定要重抓最新的留底清單（force）——快取裡可能還是已被取代的那筆，拿它的 ID 去取代會刪不到、留底變兩筆（261123-001 就是這樣）
@@ -448,11 +465,14 @@ async function csFxPendingVerify(i){
       }
       shipDate=(typeof vmLocalYmd==='function'?vmLocalYmd(f.ship_date):String(f.ship_date||'').slice(0,10))||shipDate;
       handler=f.pm||handler;
+      boxes=(f.boxes!=null&&f.boxes!=='')?f.boxes:'';   // 2026-12-18 箱數帶回
+      if(f.note!=null&&String(f.note)!=='') note=String(f.note);   // 2026-12-18 備註留底帶回（舊留底沒有 note → 照原本的預設）
       toast('這張已經先開過驗收單，已帶回留底的那一張；只要列印按「預覽」就好，按「產生驗收單」會用新版取代舊留底','ok');
     }
   }catch(_){}
   if(!shipDate) shipDate=today;
-  openConsignVerifyForm({ no, client:(c&&c.name)||CS_CUR, shipDate, handler, note, rows }, editId);
+  if(!editId){ const tr=await csFxTasterRows(o.orderNo, o.nextSeq); if(tr.length) rows=rows.concat(tr); }   // 2026-12-18 試飲瓶
+  openConsignVerifyForm({ no, client:(c&&c.name)||CS_CUR, shipDate, handler, boxes, note, rows }, editId);
 }
 
 /* 客戶設定裡的「對應廠務經銷商」：勾選清單（2026-11-26 起一位客戶可勾多家——誠品 6 個門市都對到「誠品生活」）
@@ -645,7 +665,7 @@ async function csReopenVerify(i){
   const b=CS_LED_BATCHES[+i];
   if(!b||!b.rows||!b.rows.length){ toast('這筆明細已經重新載入過，請重選一次客戶再試','err'); return; }
   const c=curConsignCustomer();
-  let editId=null, rows=b.rows, shipDate=b.date, handler='', note=b.note, hit=null;
+  let editId=null, rows=b.rows, shipDate=b.date, handler='', boxes='', note=b.note, hit=null;
   try{
     const d=await readCall({action:'listVerifyForms', token:AUTH_TOKEN, filters:{}}, true);   // 2026-12-01：重抓最新（同上）
     // 用「最新的留底清單」對全部批次重新配對一次（跟明細鈕同一套算法、同樣的輸入＝同樣的結果；
@@ -663,12 +683,15 @@ async function csReopenVerify(i){
       }
       shipDate=(typeof vmLocalYmd==='function'?vmLocalYmd(f.ship_date):String(f.ship_date||'').slice(0,10))||b.date;
       handler=f.pm||'';
+      boxes=(f.boxes!=null&&f.boxes!=='')?f.boxes:'';   // 2026-12-18 箱數帶回
+      if(f.note!=null&&String(f.note)!=='') note=String(f.note);   // 2026-12-18 備註留底帶回（舊留底沒有 note → 照原本的預設）
       toast('這批已經有驗收單留底，已帶回舊的那一張；只要列印按「預覽」就好，按「產生驗收單」會用新版取代舊留底','ok');
     }
   }catch(_){}
   // 舊留底單號跟推算單號不同時，沿用舊留底的單號（紙本 QR 印的是那個號，換號會掃不到）
   const useNo=(editId&&hit&&hit.no)?hit.no:b.no;
-  openConsignVerifyForm({ no:useNo, client:(c&&c.name)||CS_CUR, shipDate, handler, note, rows }, editId);
+  if(!editId){ const tr=await csFxTasterRows(b.fxOrder, b.fxSeq); if(tr.length) rows=rows.concat(tr); }   // 2026-12-18 試飲瓶
+  openConsignVerifyForm({ no:useNo, client:(c&&c.name)||CS_CUR, shipDate, handler, boxes, note, rows }, editId);
 }
 async function loadConsignLedger(){
   const body=document.getElementById('cs-ledger-body');
@@ -693,7 +716,7 @@ async function loadConsignLedger(){
       if(bidx[gkey]==null){ bidx[gkey]=CS_LED_BATCHES.length;
         // 廠務那批的備註是廠務內部摘要（單號／經手人），不印到給客戶的驗收單上
         // 2026-11-26：多門市的客戶（誠品）→ 備註帶門市名（後端同步時標在備註開頭的【門市】）；alt＝出貨前先開驗收單時用的單號
-        CS_LED_BATCHES.push({ no:csLedBatchNo(CS_CUR, r), date:String(r.date||'').slice(0,10), note:fx?csFxBranchFromNote(r.note):csFxNoteBody(r.note), rows:[], _ca:String(r.created_at||''), fxOrder:fx?fx.orderNo:'',
+        CS_LED_BATCHES.push({ no:csLedBatchNo(CS_CUR, r), date:String(r.date||'').slice(0,10), note:fx?csFxBranchFromNote(r.note):csFxNoteBody(r.note), rows:[], _ca:String(r.created_at||''), fxOrder:fx?fx.orderNo:'', fxSeq:fx?String(fx.seq||''):'',
           alt:(fx&&fx.orderNo&&fx.seq)?csFxPendingVfNo(CS_CUR, fx.orderNo, fx.seq):'' }); }
       const b=CS_LED_BATCHES[bidx[gkey]];
       if(String(r.created_at||'')<b._ca||!b._ca){ b._ca=String(r.created_at||''); b.no=csLedBatchNo(CS_CUR, r); if(String(r.date||'').slice(0,10)<b.date) b.date=String(r.date||'').slice(0,10); }

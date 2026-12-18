@@ -313,7 +313,7 @@ async function vmEditForm(id){
   if(noStr.indexOf('CS-')===0){
     openConsignVerifyForm({
       no:noStr, client:f.client||vmClientOf(noStr)||'',
-      shipDate:vmLocalYmd(f.ship_date)||'', handler:f.pm||'', note:'',
+      shipDate:vmLocalYmd(f.ship_date)||'', handler:f.pm||'', boxes:(f.boxes!=null&&f.boxes!=='')?f.boxes:'', note:(f.note!=null?String(f.note):''),   // 2026-12-18 箱數帶回
       // taster＝試飲瓶標示（2026-08-06 加）：從留底編輯時要一起帶回，否則重新產生會掉標示
       rows:items.map(it=>({ name:it.name||'', vol:it.vol||'', qty:(it.thisShip!=null&&it.thisShip!=='')?it.thisShip:(it.ordered||0), lot:it.lot||'', mfg:it.mfg||'', taster:!!(it.taster&&String(it.taster)!=='0') }))
     }, id);

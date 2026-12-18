@@ -898,7 +898,8 @@ function buildConsignVerifyModal(){
       <div class="fl"><label>單號</label><input class="fi ro" value="${escHtml(d.no||'')}" readonly></div>
       <div class="fl"><label>日期</label><input class="fi" type="date" id="cs-vf-date" value="${escHtml(d.shipDate||'')}"></div>
       <div class="fl"><label>經手人 <span class="opt">選填</span></label><input class="fi" id="cs-vf-handler" value="${escHtml(d.handler||'')}"></div>
-      <div class="fl" style="grid-column:span 2"><label>備註 <span class="opt">選填</span></label><input class="fi" id="cs-vf-note" value="${escHtml(d.note||'')}"></div>
+      <div class="fl"><label>配送總箱數 <span class="opt">選填</span></label><input class="fi" type="number" min="0" step="1" id="cs-vf-boxes" value="${escHtml((d.boxes!=null&&d.boxes!=='')?d.boxes:'')}"></div>
+      <div class="fl"><label>備註 <span class="opt">選填</span></label><input class="fi" id="cs-vf-note" value="${escHtml(d.note||'')}"></div>
     </div>
     <div style="overflow-x:auto;margin-top:12px">
       <table style="width:100%;min-width:600px;border-collapse:collapse;font-size:12px">
@@ -949,6 +950,7 @@ function csVfSyncFromInputs(){
   const _g=id=>document.getElementById(id);
   if(_g('cs-vf-date')) CONSIGN_VF_DATA.shipDate=_g('cs-vf-date').value;
   if(_g('cs-vf-handler')) CONSIGN_VF_DATA.handler=_g('cs-vf-handler').value;
+  if(_g('cs-vf-boxes')) CONSIGN_VF_DATA.boxes=_g('cs-vf-boxes').value;   // 2026-12-18 箱數
   if(_g('cs-vf-note')) CONSIGN_VF_DATA.note=_g('cs-vf-note').value;
 }
 /* 2026-09-01 複檢：原本 csVfCollect() 會「就地」把空白列從 CONSIGN_VF_DATA.rows 濾掉，
@@ -975,6 +977,7 @@ function csVfCollect(){
   d.client=gvl('cs-vf-client')||d.client;
   d.shipDate=gvl('cs-vf-date');
   d.handler=gvl('cs-vf-handler');
+  d.boxes=gvl('cs-vf-boxes');   // 2026-12-18 箱數（留底本來就有 boxes 欄，寄售這套原本寫死空值）
   d.note=gvl('cs-vf-note');
   const rows=(d.rows||[]).filter(r=>String(r.name||'').trim()!==''&&(parseFloat(r.qty)||0)>0)
                          .map(r=>Object.assign({}, r));
@@ -1009,6 +1012,7 @@ function buildConsignVerifyDocHtml(d, opts){
   <div class="meta">
     <div><span>客戶</span><b>${escHtml(d.client||'')||'—'}</b></div>
     <div><span>經手人</span><b>${escHtml(d.handler||'')||'—'}</b></div>
+    ${(String(d.boxes==null?'':d.boxes).trim()!=='')?`<div><span>箱數</span><b>${escHtml(String(d.boxes))} 箱</b></div>`:''}
     <div><span>備註</span><b>${escHtml(d.note||'')||'—'}</b></div>
   </div>`;
   const footBlockHtml=`
@@ -1072,7 +1076,7 @@ function saveConsignVerifyFormRecord(d){
     }
     CONSIGN_VF_PENDING_TASTER=false;   // 留底要送出了，關窗不必再問（B7）
     const editId=CONSIGN_VF_EDIT_ID; CONSIGN_VF_EDIT_ID=null;
-    const record={ no:d.no, lot:'', shipDate:d.shipDate, pm:d.handler||'', boxes:'', client:d.client,
+    const record={ no:d.no, lot:'', shipDate:d.shipDate, pm:d.handler||'', boxes:(d.boxes===''||d.boxes==null)?'':(parseFloat(d.boxes)||0), client:d.client, note:String(d.note||'').trim(),   // 2026-12-18 備註一起留底（後端 verify_forms 需有 note 欄）
       // taster 一起存進 items_json，之後從留底編輯這張單時「試飲」標示不會掉
       // 2026-11-26：批號、製造日期一起存（原本這兩欄一律存空字串）
       items:(d.rows||[]).map(r=>({ name:r.name, lot:String(r.lot||'').trim(), vol:r.vol, mfg:csVfYmd(r.mfg)||String(r.mfg||'').trim(), thisShip:parseFloat(r.qty)||0, ordered:parseFloat(r.qty)||0, shipped:0, taster:r.taster?1:0 })) };
