@@ -685,7 +685,7 @@ tbody tr:hover td{background:#faf3e8;}
     <div class="nav-tab"        data-tab="event"     onclick="switchTab('event')">    <span class="ni">🎪</span><span>外勤活動</span></div><!-- v4.13 admin／PM／倉管 -->
     <div class="nav-tab"        data-tab="me"        onclick="switchTab('me')">       <span class="ni">👤</span><span>我的</span></div><!-- v4.23 打卡：內部同仁 -->
     <div class="nav-tab"        data-tab="hr"        onclick="switchTab('hr')" style="display:none;"><span class="ni">🧑‍💼</span><span>人事</span></div><!-- v4.23 只認帳號（主公） -->
-    <div class="nav-tab"        data-tab="kt"        onclick="switchTab('kt')" style="display:none;"><span class="ni">📌</span><span>Kevin待辦</span></div><!-- v4.85 只認帳號（Molly、Kevin） -->
+    <div class="nav-tab"        data-tab="kt"        onclick="switchTab('kt')" style="display:none;"><span class="ni">📌</span><span>Kevin請看這裡</span></div><!-- v4.85 只認帳號（Molly、Kevin） -->
     <div class="nav-tab"        data-tab="inventory" onclick="switchTab('inventory')"><span class="ni">🧪</span><span>原料/資材庫</span></div>
     <div class="nav-tab label-tab" data-tab="label" onclick="switchTab('label')" style="display:none;"><span class="ni">🏷</span><span>酒標製作需求</span></div><!-- v4.73 admin／PM／倉管／美編 -->
     <div class="nav-tab rd-tab" data-tab="rd"      onclick="switchTab('rd')">       <span class="ni">🔬</span><span>研發試算</span></div><!-- v4.32 admin＋PM（Molly 12/10）；PM 只看得到自己的記錄（後端 ROLE_MATRIX／getRdRecords 為準） -->
@@ -752,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.89-preview';
+const APP_VERSION='v4.90-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -1280,7 +1280,7 @@ function switchTab(tab) {
   if (tab === 'csledger' && !canQuote()) { toast('🔒 寄售帳僅 admin／PM 可用'); return; }   // v4.63
   if (tab === 'rd' && !canRd()) { toast('🔒 研發試算僅 admin／PM 可用'); return; }
   if (tab === 'hr' && !_hrIsAdmin()) { toast('🔒 人事頁僅主公可用'); return; }   // v4.23
-  if (tab === 'kt' && !ktAllowed()) { toast('🔒 Kevin待辦只有 Molly、Kevin 可以使用'); return; }   // v4.85
+  if (tab === 'kt' && !ktAllowed()) { toast('🔒 Kevin請看這裡只有 Molly、Kevin 可以使用'); return; }   // v4.85
   if (tab === 'gift' && !canGift()) { toast('🔒 禮盒組出貨僅 admin／PM／倉管可用'); return; }   // v4.67
   if (tab === 'label' && !canLabel()) { toast('🔒 酒標製作需求僅 admin／PM／倉管／美編可用'); return; }   // v4.73
   if (tab === 'today' && !_todayVisible()) { toast('🔒 今日待辦僅 admin／PM／倉管可用'); return; }   // v4.50
@@ -5294,7 +5294,7 @@ function showConfirmShipModal(oi) {
 const NAV_ITEMS = [
   { tab: 'me', icon: '👤', label: '我的' },
   { tab: 'today', icon: '📅', label: '今日待辦' },
-  { tab: 'kt', icon: '📌', label: 'Kevin待辦' },   // v4.85 只有 Molly、Kevin
+  { tab: 'kt', icon: '📌', label: 'Kevin請看這裡' },   // v4.85 只有 Molly、Kevin
   { tab: 'batch', icon: '📦', label: '訂單' },
   { tab: 'po', icon: '🛒', label: '叫料／記帳' },
   { grp: '生產' },
@@ -5408,9 +5408,9 @@ async function ktLoad() {
   return _kt;
 }
 function renderKtPage(mc) {
-  if (!ktAllowed()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">🔒 Kevin待辦只有 Molly、Kevin 可以使用</div></div>'; return; }
-  mc.innerHTML = `<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">📌 Kevin待辦</div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="ktLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="ktEdit('')">＋ 新增待辦</button></div></div>
+  if (!ktAllowed()) { mc.innerHTML = '<div class="card"><div style="color:var(--ink3);padding:14px;font-size:13px;">🔒 Kevin請看這裡只有 Molly、Kevin 可以使用</div></div>'; return; }
+  mc.innerHTML = `<div class="card" style="margin-bottom:10px;"><div class="sec-hd"><div class="card-title" style="margin:0;">📌 Kevin請看這裡</div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="ktLoad()" title="重新讀取">↻</button><button class="btn btn-primary btn-sm" onclick="ktEdit('')">＋ 新增</button></div></div>
     </div>
     <div id="ktArea"><div class="card"><div style="text-align:center;color:var(--ink3);padding:18px;font-size:13px;"><span class="ld-spin"></span>載入中…</div></div></div>`;
   ktLoad();
@@ -5437,12 +5437,12 @@ function ktRender() {
         ${t.note ? `<div style="white-space:pre-wrap;font-size:13px;background:var(--gold-lt);border-radius:8px;padding:8px 10px;margin-bottom:6px;">${_escf(t.note)}</div>` : ''}
         ${reps}
         <div style="display:flex;gap:6px;margin-top:6px;"><input class="inp" id="ktRep_${_escf(t.todo_id)}" placeholder="留言…" style="flex:1;margin:0;" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();ktReply('${_escf(t.todo_id)}',this.nextElementSibling)}"><button class="btn btn-primary btn-sm" onclick="ktReply('${_escf(t.todo_id)}',this)">送出</button></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${fin ? stBtn('待處理') : (t.status === '待處理' ? stBtn('進行中') : '') + stBtn('完成')}<button class="btn btn-ghost btn-sm" onclick="ktEdit('${_escf(t.todo_id)}')">✏️ 編輯</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${fin ? stBtn('待處理') : (t.status === '待處理' ? stBtn('進行中') : '') + stBtn('完成')}<button class="btn btn-ghost btn-sm" onclick="ktEdit('${_escf(t.todo_id)}')">✏️ 編輯</button><button class="btn btn-ghost btn-sm" style="color:var(--red);" onclick="event.stopPropagation();ktDelete('${_escf(t.todo_id)}',this)">🗑 刪除</button>
           <span style="font-size:11px;color:var(--ink3);margin-left:auto;align-self:center;">建立 ${_escf(String(t.created_at).slice(0, 16))}${t.updater ? `・最後更新 ${_escf(t.updater)} ${_escf(String(t.updated_at).slice(5, 16))}` : ''}</span></div>
       </div>` : ''}
     </div>`;
   };
-  el.innerHTML = `<div class="ord-sec">⏳ 未完成<span>${open.length} 件</span></div>` + (open.length ? open.map(card).join('') : '<div style="text-align:center;color:var(--ink3);padding:12px;font-size:12px;">沒有未完成的待辦</div>')
+  el.innerHTML = `<div class="ord-sec">⏳ 未完成<span>${open.length} 件</span></div>` + (open.length ? open.map(card).join('') : '<div style="text-align:center;color:var(--ink3);padding:12px;font-size:12px;">沒有未完成的事項</div>')
     + `<div class="ord-sec" style="cursor:pointer;" onclick="_ktShowDone=!_ktShowDone;ktRender()">✅ 已完成／取消 ${_ktShowDone ? '▾' : '▸'}<span>${done.length} 件</span></div>` + (_ktShowDone ? done.slice(0, 50).map(card).join('') : '');
 }
 async function ktSetStatus(id, st, btn) {
@@ -5464,7 +5464,7 @@ async function ktReply(id, btn) {
 }
 async function ktEdit(id) {
   const t = id ? ((_kt && _kt.todos) || []).find(x => x.todo_id === id) : null;
-  if (id && !t) { toast('找不到這件待辦，請重新整理'); return; }
+  if (id && !t) { toast('找不到這件事項，請重新整理'); return; }
   let orders = window._mgmtOrders;
   if (!orders) { const r = await apiBusy({ action: 'getOrders' }, '讀取訂單…'); orders = (r && r.ok) ? (window._mgmtOrders = r.orders || []) : []; }
   const ordLbl = o => o.orderNo + '｜' + clientLabel(o.client) + (o.lot ? ' Lot ' + String(o.lot).replace(/^Lot\s*/i, '') : '');
@@ -5473,7 +5473,7 @@ async function ktEdit(id) {
   const v = t || { title: '', due_date: '', status: '待處理', urgency: '一般', order_no: '', order_label: '', client: '', note: '' };
   const curOrd = v.order_no ? (orders.find(o => o.orderNo === v.order_no) ? ordLbl(orders.find(o => o.orderNo === v.order_no)) : v.order_no + (v.order_label ? '｜' + v.order_label : '')) : '';
   const sel = (arr, cur) => arr.map(x => `<option value="${_escf(x)}"${x === cur ? ' selected' : ''}>${_escf(x)}</option>`).join('');
-  const bg = makeModal(`<div class="sec-hd"><div class="card-title" style="margin:0;">${t ? '✏️ 編輯待辦' : '📌 新增 Kevin待辦'}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
+  const bg = makeModal(`<div class="sec-hd"><div class="card-title" style="margin:0;">${t ? '✏️ 編輯事項' : '📌 新增事項（Kevin請看這裡）'}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
     <div class="form-row"><div class="fg" style="flex:1 1 100%"><label>事項 *</label><input class="inp" id="kt_title" value="${_escf(v.title)}" placeholder="例：確認禮盒報價、回覆瑪莎拉樣品"></div></div>
     <div class="form-row">
       <div class="fg" style="flex:1 1 140px"><label>期限</label><input class="inp" id="kt_due" type="date" value="${_escf(v.due_date)}"></div>
@@ -5498,10 +5498,21 @@ async function ktEdit(id) {
     }
     const r = await api({ action: 'ktSave', id: id || '', title, dueDate: g('due').value, status: g('st').value, urgency: g('urg').value, orderNo, orderLabel, client, note: g('note').value });
     if (!r || !r.ok) { err.textContent = '儲存失敗：' + ((r && r.error) || ''); return; }
-    bg.remove(); toast(id ? '✅ 已更新' : '✅ 已新增待辦'); if (r.id) _ktOpen[r.id] = !!id && _ktOpen[r.id];
+    bg.remove(); toast(id ? '✅ 已更新' : '✅ 已新增'); if (r.id) _ktOpen[r.id] = !!id && _ktOpen[r.id];
     await ktLoad(); ktTodayRefresh();
   });
   setTimeout(() => { const el = bg.querySelector('#kt_title'); if (el && !t) el.focus(); }, 50);
+}
+// v4.90（Molly 12/18）可以刪除：頁內確認卡寫清楚是哪一件，後台 v74 ktDelete（刪前整筆記進異動紀錄）
+async function ktDelete(id, btn) {
+  const t = ((_kt && _kt.todos) || []).find(x => x.todo_id === id); if (!t) { toast('找不到這件事項，請重新整理'); return; }
+  const ok = await askConfirm({ title: '刪除這件事項？', rows: [['事項', t.title], ['期限', t.due_date || '—'], ['狀態', t.status], ['建立', t.creator + ' ' + String(t.created_at).slice(0, 16)], ['留言', (t.replies || []).length + ' 則']], note: '刪除後就看不到了（含所有留言），沒辦法復原。', ok: '🗑 刪除' });
+  if (!ok) return;
+  await lockRun(btn, async () => {
+    const r = await api({ action: 'ktDelete', id });
+    if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || '')); return; }
+    delete _ktOpen[id]; toast('🗑 已刪除'); await ktLoad(); ktTodayRefresh();
+  });
 }
 function ktTodayRefresh() { if (typeof showShipDateAlerts === 'function') showShipDateAlerts(); }
 function renderTodayPage(mc) {
@@ -5520,7 +5531,7 @@ function renderTodayPage(mc) {
   html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;">${sum('要出貨', t.ship.length)}${(t.lbl || []).length ? sum('酒標尚未製作', t.lbl.length) : ''}${t.isAdmin ? sum('該催尾款', t.fd.length, u(t.fd)) + sum('已出貨未開發票', t.ni.length, u(t.ni)) : ''}</div>`;
   if (ktAllowed() && t.kt) {   // v4.85 Kevin待辦：到期或逾期、還沒完成（只有 Molly、Kevin）
     const ktRows = t.kt.map(x => { const di = ktDueInfo(x, today); return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);cursor:pointer;" onclick="_ktOpen['${e(x.todo_id)}']=true;switchTab('kt')"><div><div style="font-weight:600;">${x.urgency === '急' ? '<span class="badge bg-red" style="margin-right:4px;">急</span>' : ''}${e(x.title)}</div><div style="font-size:11.5px;color:var(--ink3);">${x.order_no ? '📦 ' + e(x.order_label || x.order_no) + '・' : (x.client ? '👤 ' + e(x.client) + '・' : '')}${e(x.status)}・${e(x.creator)} 建</div></div><div style="text-align:right;white-space:nowrap;">${red}${di.txt}${endr}</div></div>`; });
-    html += card('📌 Kevin待辦（到期／逾期）', ktRows.length, ktRows, '沒有到期的 Kevin待辦');
+    html += card('📌 Kevin請看這裡（到期／逾期）', ktRows.length, ktRows, '沒有到期的事項');
   }
   html += card('🚚 今天／逾期要出貨', t.ship.length, shipRows, '沒有逾期未出貨的訂單');
   if (curUser && (curUser.role === 'admin' || curUser.role === 'PM' || curUser.role === '倉管')) {   // v4.67 前標發包製作（v4.67b +倉管）
@@ -5579,7 +5590,7 @@ async function showShipDateAlerts(pre) {
   if (!ship.length && !fd.length && !ni.length && !(kt && kt.length)) return;
   const u = a => a.filter(x => x.urgent).length;
   const parts = [`要出貨 <b>${ship.length}</b>`];
-  if (kt && kt.length) parts.push(`Kevin待辦 <b>${kt.length}</b>`);   // v4.85
+  if (kt && kt.length) parts.push(`Kevin請看這裡 <b>${kt.length}</b>`);   // v4.85
   if (isAdmin) { parts.push(`尾款 <b>${fd.length}</b>${u(fd) ? `（急 ${u(fd)}）` : ''}`); parts.push(`未開發票 <b>${ni.length}</b>${u(ni) ? `（急 ${u(ni)}）` : ''}`); }
   const bar = document.createElement('div');
   bar.id = 'shipDateAlertBar';
