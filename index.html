@@ -752,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.89';
+const APP_VERSION='v4.91';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -7923,13 +7923,13 @@ function rdQcBtnHtml(r) {
 // v3.83 🥃 基酒品評（主公 2026-10-30 指示）
 // Babyface 261027-002（鳳梨／芒果高粱冰茶）要在金門高粱 58° 與皇家高粱之間選基酒 → 阿軒、Vic 各自試喝勾雷達。
 // 與 🔬 出貨品管不同：兩支酒互比、絕對分數 0～10、不做放行判定。一單一人一筆（再存＝覆寫自己的）。
-// 出現條件：訂單任一款酒名含「高粱」，或列在 TS_TARGETS。
+// 出現條件：只看 TS_TARGETS（v4.91 起不再依酒名含「高粱」自動出現）。
 // ════════════════════════════════════════════════
 const TS_AXES = [['jiang', '糧糟香'], ['ester', '果香酯類'], ['alc', '酒精滑順感'], ['sweet', '甜潤感'], ['balance', '平衡感'], ['finish', '餘韻長度']];
 const TS_DEF = { A: '金門高粱 58°', B: '皇家高粱（白沙屯媽祖 2026）' };
 const TS_COL = { A: '#2b6cb0', B: '#d9622b' };
 const TS_TARGETS = ['261027-002'];   // v3.85 主公指示：只掛 Babyface Lot19（Lot17 撤掉）
-function tsMatch(o) { return qcCanUse() && (TS_TARGETS.includes(o.orderNo) || (o.items || []).some(it => /高粱/.test(it.product || ''))); }
+function tsMatch(o) { return qcCanUse() && TS_TARGETS.includes(o.orderNo); }   // v4.91 主公 2026-12-21：只留 Babyface 261027-002（第一次比金門與皇家兩種高粱），不再依酒名含「高粱」自動出現（紅骨頭 HEN-10 誤掛）
 function tsBtnHtml(o) {
   if (!tsMatch(o)) return '';
   return `<button class="btn btn-sm" style="padding:3px 8px;font-size:11px;border-radius:6px;cursor:pointer;border:1px solid #d9622b;background:#fbeee6;color:#a8471b;font-weight:600;" onclick="event.stopPropagation();tsOpen('${o.orderNo}')">🥃 基酒品評（金門 vs 皇家）</button>`;
