@@ -4028,7 +4028,7 @@ function renderMonthOrders(orders) {
         String(o.client || '').toLowerCase().includes(q) ||
         clientLabel(o.client || '').toLowerCase().includes(q) ||
         String(o.orderNo || '').toLowerCase().includes(q) ||
-        String(o.quoteNo || '').toLowerCase().includes(q) ||
+        String(o.qsQuoteNo || '').toLowerCase().includes(q) ||
         String(o.lot || '').toLowerCase() === qLot ||
         (o.items || []).some(it => String(it.product || '').toLowerCase().includes(q)))
       .sort((a, b) => (b.deliveryDate || '').localeCompare(a.deliveryDate || ''))
@@ -4072,7 +4072,11 @@ function renderMonthOrders(orders) {
         <div class="oc-more">
         <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
         ${shipLine}
-        <div style="font-size:11px;margin-top:2px;color:var(--ink3);">${o.quoteNo ? '報價單 ' + _escf(o.quoteNo) : '自家投產・無報價單'}</div><!-- 2026-12-21：訂單與報價單號成對顯示，空白分不出是沒有還是漏填 -->
+        ${o.qsQuoteNo
+            ? `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">報價單 ${_escf(o.qsQuoteNo)}</div>`
+            : (o.orderType === TYPE_OEM
+                ? `<div style="font-size:11px;margin-top:2px;color:var(--red);font-weight:600;">⚠ 未填報價單號</div>`
+                : `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">自家投產・無報價單</div>`)}<!-- 2026-12-21：訂單與報價單號成對顯示；代工漏填標紅，自家投產標明本來就沒有 -->
         ${o.orderNote ? `<div style="font-size:11px;margin-top:2px;color:var(--gold-dk);font-weight:600;">📝 客戶備註：${_escf(o.orderNote)}</div>` : ''}
         ${isConsignOrder(o) ? `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">🤝 寄售訂單・只看出貨量，金額結算見「經銷商寄售統計」${/^經銷商叫貨/.test(o.orderCreator || '') ? '　<b style="color:var(--gold-dk);">📥 經銷商主動叫貨</b>' : ''}</div>` : o.orderType === TYPE_CONSIGN_SETTLE ? `<div style="font-size:11px;margin-top:2px;color:var(--green);font-weight:600;">🤝 寄售月結認列 NT${(o.total || 0).toLocaleString()}${o.finalPaidDate ? '・入帳 ' + o.finalPaidDate : ''}</div>` : (!_isNoFinanceType(o.orderType) && o.depositPaidDate !== undefined) ? `<div style="font-size:11px;margin-top:2px;"><span style="color:${o.depositPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">訂金${o.depositPaidDate ? ' ✓已收' : ' 未收'}</span><span style="margin:0 6px;color:var(--border);">|</span><span style="color:${o.finalPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">尾款${o.finalPaidDate ? ' ✓已收' : ' 未收'}</span></div>` : ''}
         </div>

@@ -278,23 +278,24 @@ function qeChipsRender(head, list, nameOf, volOf, btnOf) {
   const rows = g.map[QE_CHIP_PICK] || [];
   return '<div class="qe-chiph">' + escHtml(QE_CHIP_PICK) + ' — 選容量</div>'
     + '<button type="button" class="qe-chip" data-gback="1"><b>◂ 換一款</b></button>'
-    + rows.map(p => btnOf(p, escHtml(String(volOf(p) || '')))).join('');
+    + rows.map(p => btnOf(p, escHtml(String(volOf(p) || '')), true)).join('');
 }
 function qeChips() {
   const box = $q('qe-chips'); if (!box) return;
   if (QE_KIND === 'bottle' || QE_KIND === 'banquet') {
     const cid = $q('qf-company') ? $q('qf-company').value : '';
     const ps = cid && typeof productsOf === 'function' ? productsOf(cid) : [];
-    const btnOf = (p, label) => {
+    const btnOf = (p, label, volLayer) => {
       const extra = [p.label_fee !== '' && p.label_fee != null && Number(p.label_fee) ? '前標 ' + p.label_fee : '', p.logo_fee !== '' && p.logo_fee != null && Number(p.logo_fee) ? '印刷 +' + p.logo_fee : ''].filter(Boolean).join('・');
-      return `<button type="button" class="qe-chip" data-pid="${escAttr(p.product_id)}"><b>${label}</b> <span>${escHtml(String(p.spec || ''))}ml・$${escHtml(String(p.unit_price))}${extra ? '・' + escHtml(extra) : ''}</span></button>`;
+      const spec = volLayer ? '' : escHtml(String(p.spec || '')) + 'ml・';   // 第二層按鈕本身就是容量，不再重複印
+      return `<button type="button" class="qe-chip" data-pid="${escAttr(p.product_id)}"><b>${label}${volLayer ? 'ml' : ''}</b> <span>${spec}$${escHtml(String(p.unit_price))}${extra ? '・' + escHtml(extra) : ''}</span></button>`;
     };
     box.innerHTML = ps.length
       ? qeChipsRender((QE_KIND === 'banquet' ? '點品項加到下面「加購項目」（價目來自「客戶與價目」）' : '點品項帶入（價目來自「客戶與價目」）'), ps, p => p.name, p => p.spec, btnOf)
       : (cid ? '' : '<div class="qe-chiph">先在上面選客戶，就會列出他的價目</div>');
   } else if (QE_KIND === 'ownbrand' && qType !== 'consign') {   // 寄售月結單：品項由月結帶入，不列公版酒膠囊
     const ps = (typeof OWNBRAND_PRODUCTS !== 'undefined' && OWNBRAND_PRODUCTS) || [];
-    const btnOf = (p, label) => `<button type="button" class="qe-chip" data-sku="${escAttr(p.sku_id)}"><b>${label}</b> <span>${escHtml(p.volume)}・$${escHtml(String(p.list_price))}</span></button>`;
+    const btnOf = (p, label, volLayer) => `<button type="button" class="qe-chip" data-sku="${escAttr(p.sku_id)}"><b>${label}</b> <span>${volLayer ? '' : escHtml(p.volume) + '・'}$${escHtml(String(p.list_price))}</span></button>`;
     box.innerHTML = ps.length ? qeChipsRender('點公版酒帶入（折數依量價級距自動算）', ps, p => p.name, p => p.volume, btnOf) : '';
   } else { QE_CHIP_PICK = ''; box.innerHTML = ''; }
 }
