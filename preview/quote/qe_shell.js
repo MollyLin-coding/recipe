@@ -254,24 +254,54 @@ async function qeLotHint(c) {
 }
 function qeUseLot(n) { const e = $q(QE_KIND === 'custom' ? 'c-tag' : 'f-tag-lot'); if (e) { e.value = 'Lot ' + n; FORM_DIRTY = true; qeLiveSoon(); } }
 
-/* 品項按鈕：該客戶的價目直接列出來，點一下帶入 */
+/* 品項按鈕：該客戶的價目直接列出來，點一下帶入
+   2026-12-21（Molly）：原本 10 款 × 4 容量 40 顆平鋪，要找哪一顆很亂。
+   改成先選品名、再選容量；只有一種容量的品項不多這一步，直接帶入。 */
+let QE_CHIP_PICK = '';
+function qeVolNum(v) { const m = String(v == null ? '' : v).match(/[\d.]+/); return m ? parseFloat(m[0]) : 0; }
+function qeGroup(list, nameOf, volOf) {
+  const order = [], map = {};
+  list.forEach(p => { const n = String(nameOf(p) || ''); if (!map[n]) { map[n] = []; order.push(n); } map[n].push(p); });
+  order.forEach(n => map[n].sort((a, b) => qeVolNum(volOf(a)) - qeVolNum(volOf(b))));
+  return { order, map };
+}
+function qeChipsRender(head, list, nameOf, volOf, btnOf) {
+  const g = qeGroup(list, nameOf, volOf);
+  if (QE_CHIP_PICK && g.order.indexOf(QE_CHIP_PICK) < 0) QE_CHIP_PICK = '';   // 換客戶／換類型就回到品名層
+  if (!QE_CHIP_PICK) {
+    return '<div class="qe-chiph">' + head + '</div>' + g.order.map(n => {
+      const rows = g.map[n];
+      if (rows.length === 1) return btnOf(rows[0], escHtml(n));                 // 只有一種容量：直接帶入
+      return `<button type="button" class="qe-chip" data-gname="${escAttr(n)}"><b>${escHtml(n)}</b> <span>${rows.length} 種容量 ▸</span></button>`;
+    }).join('');
+  }
+  const rows = g.map[QE_CHIP_PICK] || [];
+  return '<div class="qe-chiph">' + escHtml(QE_CHIP_PICK) + ' — 選容量</div>'
+    + '<button type="button" class="qe-chip" data-gback="1"><b>◂ 換一款</b></button>'
+    + rows.map(p => btnOf(p, escHtml(String(volOf(p) || '')))).join('');
+}
 function qeChips() {
   const box = $q('qe-chips'); if (!box) return;
   if (QE_KIND === 'bottle' || QE_KIND === 'banquet') {
     const cid = $q('qf-company') ? $q('qf-company').value : '';
     const ps = cid && typeof productsOf === 'function' ? productsOf(cid) : [];
-    box.innerHTML = ps.length ? '<div class="qe-chiph">' + (QE_KIND === 'banquet' ? '點品項加到下面「加購項目」（價目來自「客戶與價目」）' : '點品項帶入（價目來自「客戶與價目」）') + '</div>' + ps.map(p => {
+    const btnOf = (p, label) => {
       const extra = [p.label_fee !== '' && p.label_fee != null && Number(p.label_fee) ? '前標 ' + p.label_fee : '', p.logo_fee !== '' && p.logo_fee != null && Number(p.logo_fee) ? '印刷 +' + p.logo_fee : ''].filter(Boolean).join('・');
-      return `<button type="button" class="qe-chip" data-pid="${escAttr(p.product_id)}"><b>${escHtml(p.name)}</b> <span>${escHtml(String(p.spec || ''))}ml・$${escHtml(String(p.unit_price))}${extra ? '・' + escHtml(extra) : ''}</span></button>`;
-    }).join('') : (cid ? '' : '<div class="qe-chiph">先在上面選客戶，就會列出他的價目</div>');
+      return `<button type="button" class="qe-chip" data-pid="${escAttr(p.product_id)}"><b>${label}</b> <span>${escHtml(String(p.spec || ''))}ml・$${escHtml(String(p.unit_price))}${extra ? '・' + escHtml(extra) : ''}</span></button>`;
+    };
+    box.innerHTML = ps.length
+      ? qeChipsRender((QE_KIND === 'banquet' ? '點品項加到下面「加購項目」（價目來自「客戶與價目」）' : '點品項帶入（價目來自「客戶與價目」）'), ps, p => p.name, p => p.spec, btnOf)
+      : (cid ? '' : '<div class="qe-chiph">先在上面選客戶，就會列出他的價目</div>');
   } else if (QE_KIND === 'ownbrand' && qType !== 'consign') {   // 寄售月結單：品項由月結帶入，不列公版酒膠囊
     const ps = (typeof OWNBRAND_PRODUCTS !== 'undefined' && OWNBRAND_PRODUCTS) || [];
-    box.innerHTML = ps.length ? '<div class="qe-chiph">點公版酒帶入（折數依量價級距自動算）</div>' + ps.map(p =>
-      `<button type="button" class="qe-chip" data-sku="${escAttr(p.sku_id)}"><b>${escHtml(p.name)}</b> <span>${escHtml(p.volume)}・$${escHtml(String(p.list_price))}</span></button>`).join('') : '';
-  } else box.innerHTML = '';
+    const btnOf = (p, label) => `<button type="button" class="qe-chip" data-sku="${escAttr(p.sku_id)}"><b>${label}</b> <span>${escHtml(p.volume)}・$${escHtml(String(p.list_price))}</span></button>`;
+    box.innerHTML = ps.length ? qeChipsRender('點公版酒帶入（折數依量價級距自動算）', ps, p => p.name, p => p.volume, btnOf) : '';
+  } else { QE_CHIP_PICK = ''; box.innerHTML = ''; }
 }
 function qeChipClick(e) {
   const b = e.target.closest('.qe-chip'); if (!b) return;
+  if (b.dataset.gname) { QE_CHIP_PICK = b.dataset.gname; qeChips(); return; }   // 選了品名 → 展開容量
+  if (b.dataset.gback) { QE_CHIP_PICK = ''; qeChips(); return; }
   if (b.dataset.pid) { quickAddProduct(b.dataset.pid); }
   else if (b.dataset.sku) { const s = $q('ob-product'); if (s) { s.value = b.dataset.sku; quickAddOwnbrand(); } }
   // 空白的第一列（新單預設那一列）帶入後清掉

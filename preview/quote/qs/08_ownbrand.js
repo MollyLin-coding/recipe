@@ -112,8 +112,15 @@ function labelDiscountForQty(qty){ return qty>=300 ? 0.6 : 1; }
 async function loadOwnbrandProducts(){
   try{ await loadOwnbrandData(); }catch(e){ toast(e.message||'載入公版酒失敗','err'); return; }
   const sel=document.getElementById('ob-product'); if(!sel) return;
+  // 2026-12-21（Molly）：40 個選項平鋪太亂 → 依品名分組，組內照容量由小到大
+  const _obGrp=(()=>{ const order=[],map={};
+    (OWNBRAND_PRODUCTS||[]).forEach(p=>{ const n=String(p.name||''); if(!map[n]){map[n]=[];order.push(n);} map[n].push(p); });
+    const vn=v=>{ const m=String(v==null?'':v).match(/[\d.]+/); return m?parseFloat(m[0]):0; };
+    order.forEach(n=>map[n].sort((a,b)=>vn(a.volume)-vn(b.volume)));
+    return order.map(n=>`<optgroup label="${escHtml(n)}">`+map[n].map(p=>`<option value="${escHtml(p.sku_id)}">${escHtml(String(p.volume||''))}・$${escHtml(String(p.list_price))}</option>`).join('')+'</optgroup>').join('');
+  })();
   sel.innerHTML=(OWNBRAND_PRODUCTS&&OWNBRAND_PRODUCTS.length)
-    ? '<option value="">選擇公版酒帶入…</option>'+OWNBRAND_PRODUCTS.map(p=>`<option value="${escHtml(p.sku_id)}">${escHtml(ownbrandProductLabel(p))}</option>`).join('')
+    ? '<option value="">選擇公版酒帶入…</option>'+_obGrp
     : '<option value="">尚無公版酒資料（可先在後台同步）</option>';
   const info=document.getElementById('ob-tierinfo');
   if(info){

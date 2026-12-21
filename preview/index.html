@@ -752,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.93-preview';
+const APP_VERSION='v4.94-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -3223,7 +3223,7 @@ async function renderRuncardPage(mc) {
     <div class="card" id="ordListCard" style="margin-bottom:10px;">
       <div class="sec-hd"><div class="card-title" style="margin:0">📦 訂單列表</div>
         <div class="ord-tools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
-          <input type="search" id="ordSearch" placeholder="🔍 搜客戶／酒款" value="${rcEsc(_orderSearch || '')}" oninput="setOrderSearch(this.value)" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);width:132px;">
+          <input type="search" id="ordSearch" placeholder="🔍 搜客戶／酒款／訂單編號／報價單號／Lot" value="${rcEsc(_orderSearch || '')}" oninput="setOrderSearch(this.value)" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--ink);width:132px;">
           ${monthNav('ordMonthPick', _orderMonth, 'setOrderMonth(this.value)')}
           <button class="btn btn-ghost btn-sm" id="ordScopeBtn" onclick="toggleOrderScope()">${_orderScope === 'open' ? '進行中 ▸ 看單月' : (_orderScope === 'month' ? '單月 ▸ 顯示全部' : '全部 ▸ 看進行中')}</button>
           <button class="btn btn-ghost btn-sm" onclick="loadOrderMgmt()">↻</button>
@@ -4020,10 +4020,16 @@ function renderMonthOrders(orders) {
   const ym = _orderMonth; // v2.9.4 依選定月份（依表訂出貨日歸月）
   // v3.8.1 搜尋模式：有關鍵字→跨全部月份比對 客戶(真鍵+顯示名)/酒款名稱，出貨日新→舊
   const q = String(_orderSearch || '').trim().toLowerCase();
+  /* 2026-12-21（Molly）：原本只搜客戶與酒款，訂單編號打進去找不到。
+     改成訂單編號、報價單號、Lot 也一起比對；Lot 允許打「36」或「Lot 36」。 */
+  const qLot = q.replace(/^lot\s*/, '');
   const list = q
     ? (orders || []).filter(o =>
         String(o.client || '').toLowerCase().includes(q) ||
         clientLabel(o.client || '').toLowerCase().includes(q) ||
+        String(o.orderNo || '').toLowerCase().includes(q) ||
+        String(o.quoteNo || '').toLowerCase().includes(q) ||
+        String(o.lot || '').toLowerCase() === qLot ||
         (o.items || []).some(it => String(it.product || '').toLowerCase().includes(q)))
       .sort((a, b) => (b.deliveryDate || '').localeCompare(a.deliveryDate || ''))
     : (orders || []).filter(o => _orderScope === 'all' || (_orderScope === 'open' ? !(o.status === '已完成' || o.status === '已出貨') : (o.deliveryDate || '').slice(0, 7) === ym))
@@ -4066,6 +4072,7 @@ function renderMonthOrders(orders) {
         <div class="oc-more">
         <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
         ${shipLine}
+        <div style="font-size:11px;margin-top:2px;color:var(--ink3);">${o.quoteNo ? '報價單 ' + _escf(o.quoteNo) : '自家投產・無報價單'}</div><!-- 2026-12-21：訂單與報價單號成對顯示，空白分不出是沒有還是漏填 -->
         ${o.orderNote ? `<div style="font-size:11px;margin-top:2px;color:var(--gold-dk);font-weight:600;">📝 客戶備註：${_escf(o.orderNote)}</div>` : ''}
         ${isConsignOrder(o) ? `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">🤝 寄售訂單・只看出貨量，金額結算見「經銷商寄售統計」${/^經銷商叫貨/.test(o.orderCreator || '') ? '　<b style="color:var(--gold-dk);">📥 經銷商主動叫貨</b>' : ''}</div>` : o.orderType === TYPE_CONSIGN_SETTLE ? `<div style="font-size:11px;margin-top:2px;color:var(--green);font-weight:600;">🤝 寄售月結認列 NT${(o.total || 0).toLocaleString()}${o.finalPaidDate ? '・入帳 ' + o.finalPaidDate : ''}</div>` : (!_isNoFinanceType(o.orderType) && o.depositPaidDate !== undefined) ? `<div style="font-size:11px;margin-top:2px;"><span style="color:${o.depositPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">訂金${o.depositPaidDate ? ' ✓已收' : ' 未收'}</span><span style="margin:0 6px;color:var(--border);">|</span><span style="color:${o.finalPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">尾款${o.finalPaidDate ? ' ✓已收' : ' 未收'}</span></div>` : ''}
         </div>
