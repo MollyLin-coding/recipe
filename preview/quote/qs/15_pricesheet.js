@@ -11,7 +11,8 @@
    ============================================================ */
 /* 2026-11-24：700ml 改 1000ml（定價 1800）；一次性採購 MOQ 改以公升計（20L 6折／50L 5.5折／100L 5折），
    各容量起訂瓶數＝公升×1000÷容量，標在價格下方「N 瓶起」。寄售 FOQ 100ml 50／500ml 12／1000ml 12、同容量口味可混搭。 */
-const PS_VOLS=[100,500,1000];
+/* 2026-12-21 主公：通路報價單之後只報 100ml（500ml／1000ml 價格隱藏；主檔價格保留不刪，要恢復把容量加回這裡） */
+const PS_VOLS=[100];
 const PS_CASE={100:50, 500:12, 1000:12};         // 整箱出貨瓶數（主檔沒有這欄，固定值；1000ml 12 瓶/箱 2026-11-24 Molly 確認）
 const PS_FOQ_DEFAULT={100:50, 500:12, 1000:12};  // consign_terms 沒填時的寄售 FOQ
 function psMoqBottles(liters, vol){ return Math.ceil(liters*1000/vol); }
@@ -40,11 +41,13 @@ function psUserEmail(name, map){
 /* 主檔品名 → 報價單顯示名（主檔是簡稱） */
 const PS_DISPLAY_NAME={'泰奶烏龍蘭姆酒':'泰奶焙火烏龍蘭姆酒'};
 /* 徽章（固定文案；改這裡就好） */
+/* 2026-12-16 Kevin：2026 布魯塞爾國際烈酒大賽（Spirits Selection by CMB）CMB MERIT 優選，只有這兩款可掛；不寫得獎／獎牌／金賞 */
+const PS_CMB=['蜜香紅茶荔枝琴酒','梔子花金萱威士忌'];
 const PS_BADGES=[
   ['🏨','五星飯店供應商','嘉佩樂・遠東香格里拉'],
   ['🏆','2024 賽事優勝','台灣水果調飲大賽'],
   ['🍸','誠品書店通路','全台 5 間門市上架'],
-  ['🌏','備戰國際賽事','正積極備戰中']
+  ['@cmb','CMB MERIT 優選','2026 布魯塞爾國際烈酒大賽']
 ];
 /* 圖：書法字用系統既有的 assets/logo.png；人像小圖內嵌（免另外上傳圖檔） */
 const PS_FIG='data:image/png;base64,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';
@@ -184,6 +187,16 @@ table.summary td.val{text-align:right;color:var(--gold);font-weight:700}table.su
 .footer{display:flex;justify-content:space-between;margin-top:2.5mm;font-size:7.5pt;color:#999;border-top:1px solid #eee;padding-top:2mm}
 .footer .dept{color:var(--green);font-weight:700}
 .warn{text-align:center;font-size:11pt;font-weight:800;color:#fff;background:#111;letter-spacing:1px;padding:2.2mm 2mm;margin-top:2.5mm;line-height:1.45}
+/* 2026-12-21 只列 100ml 後版面變短：字級與列高放大，填滿 A4 */
+.top-eyebrow{font-size:8.5pt}.brand img.calli{height:15mm}.brand img.fig{height:14mm}.tagline{font-size:8.5pt}.title-box .t{font-size:24pt}.title-box .meta{font-size:8.5pt}
+.badges{margin:3.5mm 0 2.5mm;gap:6px}.badge{padding:2mm 1mm}.badge .b1{font-size:9.5pt}.badge .b2{font-size:7.5pt}
+.sec-title{font-size:11pt;margin:2.6mm 0 1.8mm}.sec-title::before{height:14px}
+table.ptab{font-size:11pt}table.ptab td{padding:7px 6px}.ptab thead .h1 td{font-size:10.5pt}.ptab thead .h2 td{font-size:8pt;padding:4px}.ptab .srow td{font-size:9.5pt;padding:6px 10px}.ptab td.buy .q{font-size:8pt;margin-top:3px}
+.plist{gap:6mm;margin-top:2mm}.pcol .ph{font-size:9.6pt;padding:2.5mm 4mm}.pcol td{font-size:9.2pt;padding:2.1mm 4mm}.pcol td.fl{font-size:8.6pt}
+.panels{margin-top:3mm;gap:7mm}.panel .phead{font-size:10pt;padding:3mm 4.5mm}table.summary td{height:7.2mm;font-size:9pt;padding:0 4.5mm}table.summary td.val.tight{font-size:8.4pt;letter-spacing:0}
+.note{font-size:8.6pt;padding:2.6mm 4.5mm;margin-top:3.2mm;line-height:1.6}.footer{font-size:8.2pt;margin-top:3mm;padding-top:2.4mm}.warn{font-size:12pt;padding:2.6mm 2mm;margin-top:3mm}
+.pcol td .aw{display:inline-block;margin-left:2mm;font-size:6.8pt;font-weight:700;color:#8a6d2f;border:1px solid #c8a951;border-radius:3px;padding:0 1.4mm;vertical-align:1px;letter-spacing:.3px}
+.badge .bi img.cmbl{height:6.4mm;width:auto;vertical-align:middle;margin-top:.3mm}
 /* 2026-12-18 列印：iPhone／iPad 的 Safari 不照 @page margin:0、會自己留邊，固定 297mm 高的頁面放不下，最後的警語被擠到第 2 頁。
    改成所有瀏覽器都用 12mm 邊界、頁面高度跟內容走並縮 90%（Safari 自留邊界到 22mm 內都放得下），各瀏覽器印出來一致且一定一頁。 */
 @media print{@page{size:A4 portrait;margin:12mm}html,body{height:auto}.page{width:auto;height:auto;overflow:visible;padding:0;margin:0;zoom:.9!important}}`;
@@ -205,14 +218,14 @@ function psSheetHtml(m, base){
       r.buy.map((b,i)=>`<td class="buy">${b==null?'—':psFmt(b)+`<span class="q">${psFmt(r.buyQty[i])} 瓶起</span>`}</td>`).join('')+
       `<td class="cons">${r.consign==null?'—':psFmt(r.consign)}</td></tr>`).join('')).join('');
   const plist=m.series.map(s=>`<div class="pcol${s.key==='premium'?' pm':''}"><div class="ph">${s.label} ABV ${psEsc(s.abv)}・${s.items.length} 款</div><table>`+
-    s.items.map(it=>`<tr><td class="nm">${psEsc(it.display)}</td><td class="fl">${psEsc(it.flavor)}</td></tr>`).join('')+'</table></div>').join('');
+    s.items.map(it=>`<tr><td class="nm">${psEsc(it.display)}${PS_CMB.includes(it.display)?'<span class="aw">CMB MERIT 優選</span>':''}</td><td class="fl">${psEsc(it.flavor)}</td></tr>`).join('')+'</table></div>').join('');
   const buyRows=m.buy.map((t,i)=>`<tr><td class="lbl">MOQ 每款 ${psFmt(t.min)} 公升${i===nB-1?'+':''}</td><td class="val">${psDiscText(t.disc)}・免運</td></tr>`).join('');
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${psEsc(m.fileName)}</title><style>${PS_CSS}</style></head><body><div class="page">
 <div class="top-eyebrow">K E V I N N U M B E R 1 . &nbsp; E S T . &nbsp; 2 0 2 3 . &nbsp; T A I W A N</div>
 <div class="header"><div><div class="brand"><img class="calli" src="${psAsset('logo',base)}"><img class="fig" src="${psAsset('fig',base)}"></div>
 <div class="tagline">台灣茶調酒自有品牌・工藝自製・調製到裝瓶全程自主</div></div>
 <div class="title-box"><div class="t">報　價　單</div><div class="meta">報價日期：${m.dateText}<br>有效期限：90 日<br>統一編號：92719710</div></div></div>
-<div class="badges">${PS_BADGES.map(b=>`<div class="badge"><div class="bi">${b[0]}</div><div class="b1">${b[1]}</div><div class="b2">${b[2]}</div></div>`).join('')}</div>
+<div class="badges">${PS_BADGES.map(b=>`<div class="badge"><div class="bi">${b[0]==='@cmb'?`<img class="cmbl" src="${(base||'')}assets/cmb-merit-2026.png" alt="CMB MERIT 2026">`:b[0]}</div><div class="b1">${b[1]}</div><div class="b2">${b[2]}</div></div>`).join('')}</div>
 <div class="sec-title">價格一覽（NT$，含稅）— ${m.uniform?`全系列 ${m.items.length} 款售價統一`:'同系列各款售價一致'}<span style="font-weight:400;font-size:7.5pt;color:#888;margin-left:6px">一次性採購 MOQ 以每款公升數計，價格下方為各容量起訂瓶數</span></div>
 <table class="ptab">${colg}${head}<tbody>${body}</tbody></table>
 <div class="sec-title">酒款清單（共 ${m.items.length} 款）</div>
@@ -222,7 +235,7 @@ function psSheetHtml(m, base){
 <tr><td class="lbl">整箱出貨</td><td class="val tight">${m.caseText}</td></tr></table></div></div>
 <div class="panel right"><div class="phead">合作寄售</div><div class="pbody"><table class="summary">
 <tr><td class="lbl">FOQ（每次進貨）</td><td class="val tight">${psEsc(m.foq)}</td></tr>
-<tr><td class="lbl">口味搭配</td><td class="val">同容量內 10 款可自由混搭</td></tr>
+<tr><td class="lbl">口味搭配</td><td class="val">10 款可自由混搭</td></tr>
 <tr><td class="lbl">運費</td><td class="val">${psEsc(m.ship)}</td></tr>
 <tr><td class="lbl">結算</td><td class="val">月結（每月5日對帳）</td></tr>
 <tr><td class="lbl">換貨期限</td><td class="val">${psEsc(m.exchange)}</td></tr></table></div></div></div>
@@ -235,11 +248,12 @@ function psSheetHtml(m, base){
 /* 2026-12-01：通路報價單頁加「客製酒標方案說明」兩份（婚禮・紀念時刻／企業訂製），所有帳號可看、可下載。
    這兩份是固定排版的文宣，不讀主檔：預覽放 assets/plans/*.html，下載直接給排好版的 PDF（不走列印視窗）。
    折數或文案改了，要重產 html 與 pdf 兩個檔並把 PS_DOC_VER 加一版。 */
-const PS_DOC_VER='20261210p';
+const PS_DOC_VER='20261221m';
 const PS_DOCS={
   wedding:  {name:'客製酒標方案說明｜婚禮・紀念時刻', html:'assets/plans/plan_wedding.html',   pdf:'assets/plans/plan_wedding.pdf',   file:'凱文南坡萬實業社 · 客製酒標方案說明（婚禮・紀念時刻）.pdf'},
   corporate:{name:'客製酒標方案說明｜企業訂製',       html:'assets/plans/plan_corporate.html', pdf:'assets/plans/plan_corporate.pdf', file:'凱文南坡萬實業社 · 客製酒標方案說明（企業訂製）.pdf'},
-  odm:      {name:'專屬配方方案說明｜ODM／OEM',     html:'assets/plans/plan_odm.html',       pdf:'assets/plans/plan_odm.pdf',       file:'凱文南坡萬實業社 · 專屬配方方案說明（ODM／OEM）.pdf'}
+  odm:      {name:'專屬配方方案說明｜ODM／OEM',     html:'assets/plans/plan_odm.html',       pdf:'assets/plans/plan_odm.pdf',       file:'凱文南坡萬實業社 · 專屬配方方案說明（ODM／OEM）.pdf'},
+  bistro:   {name:'餐酒商務方案說明｜1L 商務瓶・100ml 寄售', html:'assets/plans/plan_bistro.html', pdf:'assets/plans/plan_bistro.pdf', file:'凱文南坡萬實業社 · 餐酒商務方案說明.pdf'}
 };
 function psDocKey(){ const s=document.getElementById('ps-doc'); const v=s?s.value:'channel'; return PS_DOCS[v]?v:'channel'; }
 function psShowDocUi(key){
@@ -265,7 +279,7 @@ async function loadPriceSheet(force){
     const sel=document.getElementById('ps-consign'); const cd=sel?parseFloat(sel.value):NaN;
     PS_MODEL=psBuildModel(OWNBRAND_PRODUCTS, OWNBRAND_TIERS, CONSIGN_TERMS, new Date(), {consignDisc:cd>0?cd:null, email:psUserEmail(typeof USER_NAME!=='undefined'?USER_NAME:'')});
     if(sel && !sel.dataset.init){ sel.dataset.init='1'; sel.options[0].text=`標準 ${psConsignText(PS_MODEL.stdConsign)}`; }
-    if(!PS_MODEL.items.length) throw new Error('公版酒主檔沒有 100／500／1000ml 的價格');
+    if(!PS_MODEL.items.length) throw new Error('公版酒主檔沒有 100ml 的價格');
     const fr=document.getElementById('ps-frame');
     const base=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
     fr.srcdoc=psSheetHtml(PS_MODEL, base);
