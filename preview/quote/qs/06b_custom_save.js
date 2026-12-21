@@ -37,6 +37,9 @@ async function saveCustomToBackend(){
     _busy.customSave=false; btnBusy('c-save-backend',false); return;
   }
   if(!(parseJsonSafe(q.items_json,[]).length)){ toast('請先填寫內容再儲存','err'); _busy.customSave=false; btnBusy('c-save-backend',false); return; }
+  // 2026-12-21：統編欄誤填電話 → 存檔前擋（空白照舊放行）
+  { const _tax=(document.getElementById('c-tax')?.value||'').trim();
+    if(_tax && !twTaxIdOk(_tax)){ toast(taxIdHint(_tax),'err'); const _t=document.getElementById('c-tax'); if(_t){ try{ _t.focus(); taxIdMark(_t); }catch(e){} } _busy.customSave=false; btnBusy('c-save-backend',false); return; } }
   // 2026-12-08 勾了「取代舊單」→ 單號要像樣；純報價與取代互斥
   const rq=(typeof cxReplaceWanted==='function')?cxReplaceWanted():null;
   if(rq===false){ _busy.customSave=false; btnBusy('c-save-backend',false); return; }
@@ -102,6 +105,8 @@ async function loadCustomQuoteByNo(no, asCopy, opts){
   // 客戶統編/發票抬頭/電話/地址/出貨資訊（舊單若無 client_json，欄位維持空白，不影響載入）
   const ci=parseJsonSafe(q.client_json,{});
   set('c-tax',ci.tax_id||''); set('c-inv',ci.invoice_title||''); set('c-ph',ci.phone||''); set('c-ad',ci.address||'');
+  if(typeof taxIdMark==='function') taxIdMark(document.getElementById('c-tax'));                                  // 2026-12-21
+  if(typeof cusTaxCheckOnLoad==='function') cusTaxCheckOnLoad({ clientName:(q.client||'') }, 'c-tax');            // 2026-12-21
   set('c-shipcon',ci.ship_contact||''); set('c-shipph',ci.ship_phone||''); set('c-shipad',ci.ship_address||'');
   { const sc=document.getElementById('c-shipsame'); if(sc) sc.checked=(ci.ship_same!==false); toggleShipSame('c'); }
   if(asCopy){ set('c-no',''); set('c-dt',fmtD(new Date())); set('c-ex',''); }

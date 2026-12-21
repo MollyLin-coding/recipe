@@ -752,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.92-preview';
+const APP_VERSION='v4.93-preview';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -984,6 +984,37 @@ function toast(msg, dur=2200) {
   document.body.appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, dur);
+}
+
+// ── 統一編號檢核（財政部新制；第 7 位為 7 有特例）──────────────
+// v4.93 2026-12-21：客戶主檔統編被誤填成聯絡電話（聯發科 926935390），前後端都沒擋 → 所有統編欄一律走這支
+function twTaxIdOk(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!/^\d{8}$/.test(s)) return false;
+  const w = [1, 2, 1, 2, 1, 2, 4, 1];
+  let sum = 0;
+  for (let i = 0; i < 8; i++) { const p = (+s[i]) * w[i]; sum += Math.floor(p / 10) + (p % 10); }
+  if (sum % 5 === 0) return true;
+  return s[6] === '7' && (sum + 1) % 5 === 0;
+}
+function looksLikePhone(s) {
+  s = String(s == null ? '' : s).trim();
+  if (/[-\s()]/.test(s)) return true;
+  const d = s.replace(/\D/g, '');
+  return d.length >= 9 && (d[0] === '0' || d[0] === '9');
+}
+function taxIdHint(s) {
+  s = String(s == null ? '' : s).trim();
+  if (looksLikePhone(s)) return '統編要 8 碼數字，「' + s + '」看起來是電話，請改填到電話欄';
+  if (!/^\d{8}$/.test(s)) return '統編要 8 碼數字（目前 ' + s.length + ' 碼）';
+  return '統編「' + s + '」檢核碼不對，請再核對一次';
+}
+function taxIdMark(el) {
+  if (!el) return;
+  const v = (el.value || '').trim();
+  const bad = v && !twTaxIdOk(v);
+  el.style.borderColor = bad ? '#c0392b' : '';
+  el.title = bad ? taxIdHint(v) : '';
 }
 
 // ── Modal ────────────────────────────────────────────────────
@@ -3848,7 +3879,7 @@ function deliveryFieldsHtml(v) {
     </div>
     <div class="fg"><label>收件地址</label><input class="inp" id="dlv_addr" value="${v.recvAddr || ''}" style="margin:0 0 6px;font-size:13px;"></div>
     <div class="form-row" style="gap:6px;">
-      <div class="fg" style="flex:1 1 110px"><label>客戶公司統編</label><input class="inp" id="dlv_taxid" inputmode="numeric" value="${v.taxId || ''}" style="margin:0;font-size:13px;"></div>
+      <div class="fg" style="flex:1 1 110px"><label>客戶公司統編</label><input class="inp" id="dlv_taxid" inputmode="numeric" maxlength="8" placeholder="8 碼" value="${v.taxId || ''}" oninput="taxIdMark(this)" onblur="taxIdMark(this)" style="margin:0;font-size:13px;"></div>
       <div class="fg" style="flex:1 1 110px"><label>發票後五碼</label><input class="inp" id="dlv_last5" inputmode="numeric" value="${v.invoiceLast5 || ''}" style="margin:0;font-size:13px;"></div>
     </div>
     <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:2px 0 6px;">
@@ -7305,7 +7336,7 @@ function msEditCust(id) {
   const m = makeModal('<div class="modal-title">' + (id ? '✏️ ' + _mE(c.name) + ' <span style="font-size:12px;color:var(--ink3);">' + _mE(id) + '</span>' : '＋ 新增客戶') + '</div>'
     + '<div class="form-row">' + _mF('msc_name', '名稱（品牌名）', c.name) + '<div class="fg" style="flex:0 0 120px"><label>類型</label><select id="msc_type">' + typeOpts + '</select></div></div>'
     + '<div class="form-row">' + _mF('msc_type_note', '類型備註', c.type_note) + _mF('msc_qs', '報價系統公司代碼', c.qs_company_id) + '</div>'
-    + '<div class="form-row">' + _mF('msc_inv', '發票抬頭', c.invoice_title) + _mF('msc_tax', '統編', c.tax_id) + _mF('msc_rep', '代表人（合約用）', c.rep) + '</div>'
+    + '<div class="form-row">' + _mF('msc_inv', '發票抬頭', c.invoice_title) + _mF('msc_tax', '統編', c.tax_id, ' inputmode="numeric" maxlength="8" placeholder="8 碼（選填）" oninput="taxIdMark(this)" onblur="taxIdMark(this)"') + _mF('msc_rep', '代表人（合約用）', c.rep) + '</div>'
     + '<div class="form-row">' + _mF('msc_contact', '聯絡人', c.contact) + _mF('msc_phone', '電話', c.phone) + _mF('msc_email', 'Email', c.email) + '</div>'
     + '<div class="form-row">' + _mF('msc_addr', '地址', c.address) + '</div>'
     + '<div class="form-row">' + _mF('msc_sc', '收件人', c.ship_contact) + _mF('msc_sp', '收件電話', c.ship_phone) + '</div>'
@@ -7328,6 +7359,8 @@ async function msSaveCust(id, cs, m) {
     ship_contact: g('msc_sc'), ship_phone: g('msc_sp'), ship_address: g('msc_sa'), pay_habit: g('msc_pay'), rep: g('msc_rep'), note: g('msc_note'),
     legacy_price: document.getElementById('msc_legacy').checked, active: document.getElementById('msc_active').checked };
   if (!data.name) { toast('名稱必填'); return; }
+  if (data.tax_id && !twTaxIdOk(data.tax_id)) { toast(taxIdHint(data.tax_id), 5000); return; }   // v4.93
+  if (data.invoice_title && !data.tax_id && !confirm('「' + data.invoice_title + '」有發票抬頭但沒填統編，之後開發票會卡。確定先這樣存？')) return;   // v4.93
   const r = await api({ action: 'masterSave', kind: 'customer', id: id || '', data: JSON.stringify(data) });
   if (!r || !r.ok) { toast('儲存失敗：' + ((r && r.error) || ''), 4000); return; }
   const notes = (r.notes || []).slice();
@@ -9458,7 +9491,7 @@ async function showConsignDealerModal(i) {
     const key = d ? d.key : g('cd_key');
     if (!key) { toast('請填經銷商鍵'); return; }
     const taxId = g('cd_taxid');
-    if (taxId && !/^\d{8}$/.test(taxId)) { toast('統一編號須為 8 碼數字'); return; }
+    if (taxId && !twTaxIdOk(taxId)) { toast(taxIdHint(taxId), 5000); return; }   // v4.93 原本只檢查 8 碼數字，66061303 這種檢核碼錯的會過
     const disc = Number(g('cd_disc')) / 100;
     const pv = {}; m.querySelectorAll('.cd_pv:checked').forEach(c => { (pv[c.dataset.product] = pv[c.dataset.product] || []).push(c.dataset.volume); });
     const products = Object.keys(pv).map(p => ({ product: p, volumes: pv[p] }));

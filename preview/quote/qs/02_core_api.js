@@ -575,6 +575,14 @@ async function saveQuote(){
             try{ _c.focus(); _c.scrollIntoView({block:'center'}); }catch(e){} }
     return;
   }
+  /* 2026-12-21：統編欄被填成聯絡電話（聯發科兩張單），存檔前擋下來。空白照舊放行（統編選填）。 */
+  const _tax=(document.getElementById('f-tax')?.value||'').trim();
+  if(_tax && !twTaxIdOk(_tax)){
+    toast(taxIdHint(_tax),'err');
+    const _t=document.getElementById('f-tax');
+    if(_t){ try{ _t.focus(); _t.scrollIntoView({block:'center'}); taxIdMark(_t); }catch(e){} }
+    return;
+  }
   const rq=rqWanted();   // 2026-12-01：勾了「取代舊單」→ {old}；單號沒填好＝false（已提示，不存）
   if(rq===false) return;
   const quote=collectQuote();
@@ -1373,6 +1381,8 @@ function loadQuoteIntoForm(q){
   if(LOADED_PAY_DETAIL!=null){ try{ restorePayFieldsFromText(LOADED_PAY_DETAIL); }catch(e){} }
   calc();
   FORM_DIRTY=false; // 剛載入的舊單視為已儲存狀態
+  if(typeof taxIdMark==='function') taxIdMark(document.getElementById('f-tax'));                 // 2026-12-21
+  if(typeof cusTaxCheckOnLoad==='function') cusTaxCheckOnLoad(q, 'f-tax');                        // 2026-12-21 主檔統編改過就提示套用
 }
 
 /* ---- 開新（清空編輯狀態）---- */
