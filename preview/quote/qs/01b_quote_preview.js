@@ -339,7 +339,9 @@ function pvFitMobile(){
   const w = con.clientWidth || window.innerWidth;
   const s = (w && w < 740) ? Math.max(.3, Math.min(1, (w - 10) / 718)) : 1;
   if(s >= 1){ inner.style.transform=''; inner.style.width=''; con.style.height=''; return; }
-  inner.style.transform = 'scale(' + s + ')';
+  // 以左上角為準縮，再推到中間。原本以「中央」為準：內層 718px 比螢幕寬，縮完會整張偏右、右半邊被切掉
+  inner.style.transformOrigin = '0 0';
+  inner.style.transform = 'translateX(' + Math.max(0, (w - 718 * s) / 2) + 'px) scale(' + s + ')';
   inner.style.width = '718px';
   // transform 不會收縮佔位高度，手動把容器高度跟著縮，底下才不會留一大段空白
   con.style.height = Math.ceil(inner.getBoundingClientRect().height) + 'px';

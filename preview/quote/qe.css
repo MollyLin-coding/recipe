@@ -64,7 +64,7 @@ body{display:flex;flex-direction:column;background:var(--qe-bg);font-family:'DM 
 #qe-custom .page{padding:0}
 #qe-custom .card{margin-bottom:10px}
 .fi,.fta,select.fi{font-size:15px}
-.pov{z-index:250}
+.pov,.v2ov{z-index:500}   /* 要高過頂部列（400），不然預覽自己的 ✕／列印按鈕會被蓋住 */
 @media(max-width:900px){
   .qe-body{grid-template-columns:minmax(0,1fr)}
   .qe-live{display:none}

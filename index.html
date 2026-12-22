@@ -705,6 +705,7 @@ tbody tr:hover td{background:#faf3e8;}
 </div>
 <div id="loadOverlay"><div class="spinner"></div></div>
 <div id="toast"></div>
+<script src="quote/print_sheet.js?v=20261222a"></script>   <!-- v4.97 手機列印頁：有 ✕ 可關 -->
 <script src="ui_enhance.js?v=20261214a"></script>   <!-- v4.80 客戶下拉可打字搜尋、數字欄手機數字鍵盤（Molly 12/14） -->
 
 <script>
@@ -752,7 +753,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.96';
+const APP_VERSION='v4.97';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -2250,7 +2251,7 @@ async function rdRenderSavedList(force) {
     <div class="card-title" style="margin-bottom:4px;">💾 已儲存試算記錄（${rows.length}）${(curUser && curUser.role !== 'admin') ? '<span style="font-size:11px;font-weight:400;color:var(--ink3);margin-left:6px;">只顯示你自己建立的</span>' : ''}</div>
     <div style="font-size:11px;color:var(--ink3);margin-bottom:4px;">點一筆查看詳細試算內容；可從詳情載入編輯或送出申請。</div>
     ${rows.map(r => `<div onclick="rdShowDetail('${rcEsc(r.id)}')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:var(--card);">
-      <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span style="font-weight:600;font-size:13px;">${rcEsc(r.name || '未命名')}</span><span style="font-size:11px;color:var(--ink3);margin-left:6px;">${rcEsc(r.client || '—')}</span></div>
+      <div style="min-width:0;overflow-wrap:anywhere;line-height:1.5;"><span style="font-weight:600;font-size:13px;">${rcEsc(r.name || '未命名')}</span><span style="font-size:11px;color:var(--ink3);margin-left:6px;">${rcEsc(r.client || '—')}</span></div>
       ${rdQcBtnHtml(r)}<div style="font-size:11px;color:var(--ink3);flex:0 0 auto;">${rcEsc(r.creator || '')} · ${rcEsc(String(r.createdAt).substring(0, 10))}</div>
     </div>`).join('')}
   </div>`;
@@ -3999,7 +4000,7 @@ function renderUnboundRc(){
     ${rows.map(x=>{
       const done=x.status==='完成'||x.finalDone;
       return `<div onclick="rcOpenCard('${rcEsc(x.id)}')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:var(--card);">
-        <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span style="font-weight:600;font-size:13px;">📋 ${rcEsc(x.product||'（未填酒款）')}</span><span style="font-size:11px;color:var(--ink3);margin-left:6px;">${rcEsc(x.client||'')}</span><span style="font-size:11px;color:var(--ink3);margin-left:6px;">${rcEsc(x.id)}</span></div>
+        <div style="min-width:0;overflow-wrap:anywhere;line-height:1.5;"><span style="font-weight:600;font-size:13px;">📋 ${rcEsc(x.product||'（未填酒款）')}</span><span style="font-size:11px;color:var(--ink3);margin-left:6px;">${rcEsc(x.client||'')}</span><span style="font-size:11px;color:var(--ink3);margin-left:6px;">${rcEsc(x.id)}</span></div>
         <span class="badge ${done?'bg-green':'bg-yellow'}" style="font-size:9px;flex:0 0 auto;">${done?'已完成':(x.status||'進行中')}</span>
       </div>`; }).join('')}
   </div>`;

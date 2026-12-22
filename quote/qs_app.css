@@ -495,12 +495,13 @@ a.rec-act-btn{text-decoration:none;display:inline-block}
   .v2box{max-width:calc(100vw - 20px)!important;width:calc(100vw - 20px);padding:16px 18px}
   .v2ov{padding:14px 10px}
   .pdoc{max-width:100%;overflow:visible}
-  .pov{padding:10px 4px}
+  .pov{padding:0}
   /* 2026-12-22（Molly）：報價單每頁固定 718px，手機上要左右滑才看得完。
      改成整張等比縮到螢幕寬（縮放比例由 pvFitMobile 算），一眼看到整頁。 */
   #pcon{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:0 0 4px 4px}
-  #pcon>div{transform-origin:top center}
-  .phead{padding:11px 14px;flex-wrap:wrap;row-gap:8px}
+  #pcon>div{transform-origin:0 0}
+  .phead{position:sticky;top:0;z-index:5;padding:14px 64px 11px 14px;flex-wrap:wrap;row-gap:8px}
+  .pv-x{position:absolute;top:6px;right:8px;width:44px;height:44px;margin:0!important;color:#fff!important;font-size:22px!important}
   .phbtns{flex-wrap:wrap;gap:6px}
   .cal{gap:3px}
   /* 2026-09-07：手機版格子也跟著加高（手機一格更窄，換行後更需要高度） */
