@@ -752,7 +752,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.92';
+const APP_VERSION='v4.95';
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
@@ -7877,10 +7877,10 @@ const QC_INST = [
   ['brix', '糖度 Brix', '°Bx', '0.1', '必填'], ['ph', 'pH', '', '0.01', '必填'],
   ['abv', '相對酒精度（以樣品為基準）', '%', '0.1', '必填；密度型酒精計，樣品＝8%']   // v3.82 主公指示：取消酸度欄（留 pH）、酒精度改相對值   // v3.81 主公指示：總酸改 g/1000ml、酒精度改量透明基酒、刪樣品溫度
 ];
-const QC_VCOLOR = { '放行': 'var(--green)', '待補': '#b7791f', '待試飲': '#b7791f', '退回': '#c0392b', '紀錄': '#4a6fa5' };   // v3.90 '紀錄'＝研發品鑑不判定
-const QC_VBG = { '放行': '#e8f2ea', '待補': '#fbf1dc', '待試飲': '#fbf1dc', '退回': '#fbe9e7', '紀錄': '#e9eef7' };
-const QC_VICON = { '放行': '✔', '待補': '⏳', '待試飲': '⏳', '退回': '✖', '紀錄': '📝' };
-const QC_VLABEL = v => v === '放行' ? '品檢完成' : v === '待試飲' ? '待主公試飲' : v;   // v4.72 主公 2026-12-12：取消「待主公試飲」關卡，五項齊全＝品檢完成（資料值仍是「放行」）；缺項＝「待補」
+const QC_VCOLOR = { '放行': 'var(--green)', '待補': '#b7791f', '待試飲': '#b7791f', '退回': '#c0392b', '紀錄': '#4a6fa5', '免做': '#5f6b7a' };   // v3.90 '紀錄'＝研發品鑑不判定
+const QC_VBG = { '放行': '#e8f2ea', '待補': '#fbf1dc', '待試飲': '#fbf1dc', '退回': '#fbe9e7', '紀錄': '#e9eef7', '免做': '#eef0f3' };
+const QC_VICON = { '放行': '✔', '待補': '⏳', '待試飲': '⏳', '退回': '✖', '紀錄': '📝', '免做': '🚫' };
+const QC_VLABEL = v => v === '放行' ? '品檢完成' : v === '待試飲' ? '待主公試飲' : v === '免做' ? '免做品管' : v;   // v4.72 主公 2026-12-12：取消「待主公試飲」關卡，五項齊全＝品檢完成（資料值仍是「放行」）；缺項＝「待補」
 const QC_MISS_TXT = st => (st && st.verdict === '待補' && st.miss && st.miss.length) ? ('：缺' + st.miss.join('、')) : '';
 function qcCanUse() { return !!(curUser && curUser.role !== 'FB觀看' && curUser.role !== '經銷商'); }
 function qcIsAdmin() { return !!(curUser && curUser.role === 'admin'); }
@@ -7903,6 +7903,7 @@ function qcBtnHtml(o, it, i, compact) {
   const click = `event.stopPropagation();qcOpen('${o.orderNo}',${i})`;
   if (st === undefined) return `<button class="btn btn-sm" style="${common}border:1px solid var(--border);background:transparent;color:var(--ink3);" onclick="${click}">🔬 ${nm}出貨品管</button>`;
   if (!st) return `<button class="btn btn-sm" style="${common}border:1px dashed #c0392b;background:transparent;color:#c0392b;" onclick="${click}">🔬 ${nm}出貨品管（未做）</button>`;
+  if (st.waived) return `<button class="btn btn-sm" title="免做原因：${rcEsc(st.waiveReason || '')}" style="${common}border:1px solid ${QC_VCOLOR['免做']};background:${QC_VBG['免做']};color:${QC_VCOLOR['免做']};font-weight:600;" onclick="${click}">🔬 ${nm}🚫 免做品管</button>`;   // v4.95
   const v = st.verdict || '待補';
   return `<button class="btn btn-sm" style="${common}border:1px solid ${QC_VCOLOR[v]};background:${QC_VBG[v]};color:${QC_VCOLOR[v]};font-weight:600;" onclick="${click}">🔬 ${nm}${QC_VICON[v]} ${QC_VLABEL(v)}${QC_MISS_TXT(st)}${st.date ? ' ' + String(st.date).slice(5) : ''}${st.n > 1 ? '（' + st.n + '張）' : ''}</button>`;
 }
@@ -8063,7 +8064,7 @@ async function tsOpen(orderNo) {
 // 出貨登記時的提醒（不硬擋）：寄倉中且最新品管不是「放行」的款
 function qcShipWarnHtml(o, products) {
   if (!window._qcIdx || !qcCanUse()) return '';
-  const bad = (products || []).map(p => { const st = window._qcIdx.get(o.orderNo + '||' + p); return (!st || st.verdict !== '放行') ? (p + '：' + (st ? st.verdict : '未做品管')) : ''; }).filter(x => x);
+  const bad = (products || []).map(p => { const st = window._qcIdx.get(o.orderNo + '||' + p); return (st && st.waived) ? '' : (!st || st.verdict !== '放行') ? (p + '：' + (st ? st.verdict : '未做品管')) : ''; }).filter(x => x);
   if (!bad.length) return '';
   return `<div style="margin:6px 0;padding:8px 10px;border:2px solid #c0392b;border-radius:8px;background:#fbe9e7;color:#c0392b;font-size:12px;font-weight:600;">🔬 以下酒款尚未「品管放行」：<br>${bad.map(rcEsc).join('<br>')}<div style="font-weight:400;color:var(--ink);margin-top:3px;">建議先完成出貨品管再出貨（酒肉朋友 Lot2 退貨教訓）。仍要出貨可照常儲存。</div></div>`;
 }
@@ -8218,15 +8219,67 @@ async function qcOpen(orderNo, ii) {
     </div>
     <div style="font-size:12px;color:var(--ink3);margin:4px 0 8px;">${o._rd ? ('研發試算 ' + rcEsc(o._rdId) + '「' + rcEsc(o._rdName) + '」 · ' + rcEsc(o.client || '—') + ' · 批量 ' + rcEsc(String(it.qty || '')) + ' ml' + (o.lot ? ' · 版本 ' + rcEsc(o.lot) : '')) : (o.orderNo + ' · ' + clientLabel(o.client) + (o.lot ? ' · Lot ' + rcEsc(o.lot) : '') + ' · ' + it.qty + ' 瓶 × ' + rcEsc(it.volume || ''))}</div>
     ${stdBox}
+    ${qcWaiveBoxHtml(o, r.waive || null)}
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
       <b style="font-size:13px;">本單品管紀錄（${(r.list || []).length}）</b>
       <button class="btn btn-primary btn-sm" onclick="qcEdit('${o.orderNo}',${ii},'')">＋ 新增品管單</button>
     </div>
-    ${rows || ('<div style="color:var(--ink3);font-size:12px;padding:10px;text-align:center;">' + (o._rd ? '尚無品鑑紀錄——試作後做一張，第二版會自動疊上這一版的雷達。' : '尚無品管單——出貨前請先做一張。') + '</div>')}
+    ${rows || ('<div style="color:var(--ink3);font-size:12px;padding:10px;text-align:center;">' + (o._rd ? '尚無品鑑紀錄——試作後做一張，第二版會自動疊上這一版的雷達。' : (r.waive ? '此 Run Card 已設為不需做品管單，不用再新增。' : '尚無品管單——出貨前請先做一張。')) + '</div>')}
     <div style="font-size:11px;color:var(--ink3);margin-top:10px;line-height:1.6;">${o._rd ? '研發品鑑：每張只記錄儀器、感官雷達、色澤照片與備註，<b>不判定放行／退回</b>；主公核可的那一版按「⭐ 設為標準」，之後各版自動疊前一版雷達並顯示面積差供參考。' : ''}${o._rd ? '' : '判定規則：'}任一異味／任一感官或色澤給 1、5 分／<b>感官雷達面積與前一批（無前批則與標準樣）相差超過 ${QC_AREA_TOL * 100}%</b>／任一儀器超出容許差 2 倍 → <b style="color:#c0392b;">退回</b>；儀器略超、3 項以上感官 2 或 4 分、混濁沉澱、尚無標準樣 → <b style="color:#b7791f;">待主公試飲</b>；其餘 <b style="color:var(--green);">放行</b>。容許差：Brix ±${QC_TOL.brix}、pH ±${QC_TOL.ph}、相對酒精度 ±${QC_TOL.abv}。</div>`);
   m.classList.add('qc-modal');
   m.querySelector('.modal-box').style.maxWidth = '720px';
-  window._qcCtx = { o, ii, it, std, list: r.list || [], hist: r.hist || [] };
+  window._qcCtx = { o, ii, it, std, list: r.list || [], hist: r.hist || [], waive: r.waive || null };
+}
+// ═══ v4.95（主公 2026-12-22 交辦）品管單免做：PM／admin 可用下拉選單把這張 Run Card（訂單×酒款）設為「不需做品管單」，原因必填 ═══
+//   後台 v76 qcWaive／qcIndex 的 waived 欄／qcGet 的 waive；研發品鑑（RD-）不適用。
+function qcCanWaive() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM')); }
+function qcWaiveBoxHtml(o, w) {
+  if (o._rd) return '';
+  const info = w ? `<div style="margin-top:6px;font-size:12px;line-height:1.6;color:#3f4a59;">🚫 <b>此 Run Card 已設為不需做品管單</b><br>原因：${rcEsc(w.reason || '')}<span style="color:var(--ink3);">（${rcEsc(w.by || '')}・${rcEsc(String(w.at || '').slice(0, 16))}）</span></div>` : '';
+  if (!qcCanWaive()) return w ? `<div style="margin-top:8px;padding:8px 10px;border:1px solid #9aa5b4;border-radius:8px;background:#eef0f3;">${info.replace('margin-top:6px;', '')}</div>` : '';
+  return `<div id="qcWaiveBox" style="margin-top:8px;padding:8px 10px;border:1px solid ${w ? '#9aa5b4' : 'var(--border)'};border-radius:8px;background:${w ? '#eef0f3' : 'transparent'};">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;">
+      <b>這張 Run Card 要不要做品管單？</b>
+      <select id="qcWaiveSel" class="inp" style="margin:0;flex:1 1 220px;max-width:300px;font-size:13px;" onchange="qcWaiveSelChange()">
+        <option value="0"${w ? '' : ' selected'}>需要做品管單</option>
+        <option value="1"${w ? ' selected' : ''}>此 Run Card 不需做品管單</option>
+      </select>
+    </div>
+    ${info}
+    <div id="qcWaiveForm" style="display:none;margin-top:8px;">
+      <label style="font-size:12px;font-weight:600;">不需做品管單的原因 <span style="color:#c0392b;">＊必填</span></label>
+      <textarea id="qcWaiveReason" class="inp" rows="2" maxlength="300" style="margin:2px 0 0;font-size:13px;" placeholder="例：與訂單 261201-001 同一批次生產，品管單做在那一張，不重複做">${w ? rcEsc(w.reason || '') : ''}</textarea>
+      <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;">
+        <button class="btn btn-ghost btn-sm" onclick="qcWaiveCancel()">取消</button>
+        <button class="btn btn-primary btn-sm" onclick="qcWaiveSave()">${w ? '儲存修改後的原因' : '儲存：不需做品管單'}</button>
+      </div>
+    </div>
+    ${w ? '<div style="margin-top:6px;text-align:right;"><a href="#" style="font-size:12px;" onclick="event.preventDefault();qcWaiveEdit()">✏️ 修改原因</a></div>' : ''}
+  </div>`;
+}
+function qcWaiveEdit() { const f = document.getElementById('qcWaiveForm'); if (f) { f.style.display = ''; const t = document.getElementById('qcWaiveReason'); if (t) t.focus(); } }
+function qcWaiveCancel() {
+  const ctx = window._qcCtx || {}, f = document.getElementById('qcWaiveForm'), s = document.getElementById('qcWaiveSel'), t = document.getElementById('qcWaiveReason');
+  if (f) f.style.display = 'none';
+  if (s) s.value = ctx.waive ? '1' : '0';
+  if (t) { t.value = ctx.waive ? (ctx.waive.reason || '') : ''; t.classList.remove('inp-req'); }
+}
+async function qcWaiveSelChange() {
+  const ctx = window._qcCtx, s = document.getElementById('qcWaiveSel'); if (!ctx || !s) return;
+  if (s.value === '1') { qcWaiveEdit(); return; }
+  if (!ctx.waive) { qcWaiveCancel(); return; }
+  if (!await askConfirm({ title: '改回「需要做品管單」？', rows: acOrderRows(ctx.o.orderNo).concat([['酒款', ctx.it.product || '']]), note: '原本填的免做原因會移除（異動紀錄仍查得到），這張 Run Card 會回到要做品管單的狀態。', ok: '改回需要做', danger: false })) { s.value = '1'; return; }
+  const r = await apiBusy({ action: 'qcWaive', orderNo: ctx.o.orderNo, product: ctx.it.product, client: ctx.o.client || '', on: '0' }, '儲存中…');
+  if (!r || !r.ok) { s.value = '1'; reqWarn('儲存失敗', rcEsc((r && r.error) || '請稍後再試')); return; }
+  toast('已改回：需要做品管單'); await ensureQcIndex(true); _qcAfterSave(ctx.o); qcOpen(ctx.o.orderNo, ctx.ii);
+}
+async function qcWaiveSave() {
+  const ctx = window._qcCtx, t = document.getElementById('qcWaiveReason'); if (!ctx || !t) return;
+  const reason = String(t.value || '').trim();
+  if (reason.replace(/\s/g, '').length < 4) { reqWarn('請填寫原因', '選擇「此 Run Card 不需做品管單」時，一定要寫明原因（至少 4 個字）。<br>例：與訂單 261201-001 同一批次生產，品管單做在那一張。', t); return; }
+  const r = await apiBusy({ action: 'qcWaive', orderNo: ctx.o.orderNo, product: ctx.it.product, client: ctx.o.client || '', on: '1', reason }, '儲存中…');
+  if (!r || !r.ok) { reqWarn('儲存失敗', rcEsc((r && r.error) || '請稍後再試')); return; }
+  toast('🚫 已設為不需做品管單'); await ensureQcIndex(true); _qcAfterSave(ctx.o); qcOpen(ctx.o.orderNo, ctx.ii);
 }
 async function qcSetStd(orderNo, ii, id, on) {
   if (on && !await askConfirm({ title: '設為標準樣？', rows: acOrderRows(orderNo).concat([['酒款', (window._qcCtx && window._qcCtx.it.product) || '']]), note: '同酒款原本的標準會被取代；之後的批次都會跟這張比。', ok: '設為標準', danger: false })) return;
