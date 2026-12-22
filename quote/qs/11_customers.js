@@ -670,3 +670,33 @@ async function applyCusSync(){
   }catch(e){ toast(e.message||'更新失敗','err'); }
 }
 onHook('afterSaveQuote', function(quote){ try{ cusSyncPrompt(quote); }catch(e){ console.error('[cus] sync 提示失敗', e); } });
+
+/* ---- 2026-12-21：載入舊單時，統編跟客戶主檔不一樣就提示（以主檔為準）----
+   起因：聯發科客戶主檔統編改對了（84149961），兩張舊報價單的快照還是錯的（926935390），
+   重印 PDF 給客戶照樣是錯的，而且沒人會發現。統編只有一個正解，所以只比這一欄，不吵其他欄位。 */
+async function cusTaxCheckOnLoad(q, inputId){
+  try{
+    if(!q || typeof AUTH_TOKEN==='undefined' || !AUTH_TOKEN) return;
+    const nm = String(q.clientName||q.client||'').trim();
+    if(!nm) return;
+    await cusEnsureMaster();
+    const k = cusKey(nm);
+    const m = CUS_MASTER.find(x=>cusKey(x.name)===k)
+           || CUS_MASTER.find(x=>cusKey(x.invoice_title||'')===k);
+    if(!m) return;
+    const mt = String(m.tax_id||'').trim();
+    const el = document.getElementById(inputId||'f-tax');
+    if(!el) return;
+    const qt = String(el.value||'').trim();
+    if(!mt || mt===qt) return;
+    const msg = qt
+      ? '這張單的統編是「'+qt+'」，客戶主檔（客戶與價目）是「'+mt+'」。\n\n要改成主檔的 '+mt+' 嗎？\n（改完要按「儲存」才會寫進這張單）'
+      : '這張單沒填統編，客戶主檔有「'+mt+'」。\n\n要帶入嗎？\n（帶入後要按「儲存」才會寫進這張單）';
+    if(confirm(msg)){
+      el.value = mt;
+      if(typeof taxIdMark==='function') taxIdMark(el);
+      try{ FORM_DIRTY = true; }catch(e){}
+      toast('已帶入主檔統編 '+mt+'，記得按儲存','ok');
+    } else if(typeof taxIdMark==='function') taxIdMark(el);
+  }catch(e){ console.error('[cus] 統編比對失敗', e); }
+}

@@ -313,3 +313,10 @@ function taxIdMark(el){
   el.style.borderColor = bad ? '#c0392b' : '';
   el.title = bad ? taxIdHint(v) : '';
 }
+
+/* 2026-12-22（Molly：iPhone 另存 PDF 變兩頁）：報價單每頁高 1047px，剛好頂滿 A4 扣 10mm 邊界；
+   iPhone／iPad 的可印範圍比較小，頁尾就被擠到第二頁。手機匯出時每頁縮 8% 留餘裕；電腦不變。 */
+function touchPrintCss(){
+  const touch=(navigator.maxTouchPoints||0)>0 && !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  return touch ? 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}.cpage{zoom:.92;margin-left:auto;margin-right:auto;page-break-inside:avoid;break-inside:avoid}' : '';
+}

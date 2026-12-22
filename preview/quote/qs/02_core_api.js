@@ -1514,6 +1514,7 @@ function exportPDF(){
       html,body{margin:0;padding:0}
       .cpage{page-break-after:always}
       .cpage:last-child{page-break-after:auto}
+      ${touchPrintCss()}
       img{page-break-inside:avoid}
     </style>
     </head><body>${pages}</body></html>`);

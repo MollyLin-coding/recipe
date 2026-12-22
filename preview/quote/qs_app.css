@@ -496,7 +496,10 @@ a.rec-act-btn{text-decoration:none;display:inline-block}
   .v2ov{padding:14px 10px}
   .pdoc{max-width:100%;overflow:visible}
   .pov{padding:10px 4px}
+  /* 2026-12-22（Molly）：報價單每頁固定 718px，手機上要左右滑才看得完。
+     改成整張等比縮到螢幕寬（縮放比例由 pvFitMobile 算），一眼看到整頁。 */
   #pcon{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:0 0 4px 4px}
+  #pcon>div{transform-origin:top center}
   .phead{padding:11px 14px;flex-wrap:wrap;row-gap:8px}
   .phbtns{flex-wrap:wrap;gap:6px}
   .cal{gap:3px}

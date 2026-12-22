@@ -339,6 +339,7 @@ function openCustomPreview(){
   const btn2 = document.getElementById('pv-btn-secondary');
   btn2.innerHTML = '<i class="ti ti-file-text"></i>匯出 Word';
   document.getElementById('pov').style.display = 'block';
+  if(typeof pvFitMobile==='function') pvFitMobile();   // 2026-12-22：自訂報價單預覽也要縮到螢幕寬
 }
 
 /* ---- 預覽視窗內按鈕：依模式分派 ---- */
@@ -378,6 +379,7 @@ function exportCustomPDF(){
       html,body{margin:0;padding:0}
       .cpage{page-break-after:always}
       .cpage:last-child{page-break-after:auto}
+      ${touchPrintCss()}
       img{page-break-inside:avoid}
     </style>
     </head><body>${pages}</body></html>`);

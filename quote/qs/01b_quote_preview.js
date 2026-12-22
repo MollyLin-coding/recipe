@@ -329,7 +329,23 @@ function openPreview(){
   document.getElementById('pv-btn-secondary').innerHTML = '<i class="ti ti-file-text"></i>下載 Word';   // 廠務
   document.getElementById('pov').style.display='block';
   closeMobileNav();
+  pvFitMobile();   // 2026-12-22：手機版整張縮到螢幕寬
 }
+/* 2026-12-22（Molly）：報價單每頁固定 718px 寬，手機（390px）要左右滑才看得完。
+   視窗放不下就整張等比縮，放得下就不動；桌機完全不受影響。 */
+function pvFitMobile(){
+  const con = document.getElementById('pcon'); if(!con) return;
+  const inner = con.firstElementChild; if(!inner) return;
+  const w = con.clientWidth || window.innerWidth;
+  const s = (w && w < 740) ? Math.max(.3, Math.min(1, (w - 10) / 718)) : 1;
+  if(s >= 1){ inner.style.transform=''; inner.style.width=''; con.style.height=''; return; }
+  inner.style.transform = 'scale(' + s + ')';
+  inner.style.width = '718px';
+  // transform 不會收縮佔位高度，手動把容器高度跟著縮，底下才不會留一大段空白
+  con.style.height = Math.ceil(inner.getBoundingClientRect().height) + 'px';
+  con.style.overflowX = 'hidden';
+}
+window.addEventListener('resize', () => { const p=document.getElementById('pov'); if(p && p.style.display==='block') pvFitMobile(); });
 
 /* 2026-09-03：從別的頁（例如訂單追蹤）點「預覽報價單」時，記住原本在哪一頁，
    關掉預覽就自動回去，不會把人丟在報價單填寫頁。null＝照舊留在目前這頁。 */

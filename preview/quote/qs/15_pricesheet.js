@@ -305,6 +305,22 @@ function psDownload(){
   }
   const fr=document.getElementById('ps-frame');
   if(!PS_MODEL||!fr||!fr.contentWindow){ toast('報價單還沒載入完成','err'); return; }
+  /* 2026-12-18 手機／平板（iPhone、iPad、Android）：iOS 的 Safari 從 iframe 呼叫 print() 時印的是整個廠務頁面（報價單只是裡面的一個框，
+     不會套到報價單自己的列印設定），框的高度被切成兩頁。改成把報價單開在新分頁、在新分頁裡列印；新分頁上方另有「列印／另存 PDF」按鈕備用。 */
+  const touch=(navigator.maxTouchPoints||0)>0 && !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  if(touch){
+    const w=window.open('','_blank');
+    if(!w){ toast('瀏覽器擋住了新分頁，請允許後再按一次','err'); return; }
+    const base=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
+    const bar='<div class="ps-printbar" style="position:fixed;top:0;left:0;right:0;z-index:9;background:#2f2724;color:#fff;font:15px/1.4 sans-serif;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between">'+
+      '<span>通路報價單</span><button onclick="window.print()" style="font-size:15px;padding:8px 14px;border:0;border-radius:6px;background:#c9a46a;color:#2f2724">列印／另存 PDF</button></div>'+
+      '<style>@media screen{body{padding-top:56px}}@media print{.ps-printbar{display:none!important}}</style>';
+    const html=psSheetHtml(PS_MODEL, base).replace('</body>', bar+'</body>');
+    w.document.open(); w.document.write(html); w.document.close();
+    try{ w.document.title=PS_MODEL.fileName; }catch(_){}
+    setTimeout(()=>{ try{ w.focus(); w.print(); }catch(_){} }, 800);
+    return;
+  }
   /* 另存 PDF 的預設檔名取自頁面標題：列印期間把系統頁標題也換成報價單檔名，印完還原 */
   const oldTitle=document.title;
   try{

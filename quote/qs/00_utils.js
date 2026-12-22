@@ -282,3 +282,41 @@ function btnBusy(id, on, busyText){
     }
   }catch(e){}
 }
+
+// ── 統一編號檢核（財政部新制；第 7 位為 7 有特例）──────────────
+// 2026-12-21：報價單統編欄被填成聯絡電話（聯發科 20261007-01 存成 0926935390）→ 統編欄一律走這支
+function twTaxIdOk(s){
+  s = String(s==null?'':s).trim();
+  if(!/^\d{8}$/.test(s)) return false;
+  const w=[1,2,1,2,1,2,4,1];
+  let sum=0;
+  for(let i=0;i<8;i++){ const p=(+s[i])*w[i]; sum+=Math.floor(p/10)+(p%10); }
+  if(sum%5===0) return true;
+  return s[6]==='7' && (sum+1)%5===0;
+}
+function looksLikePhone(s){
+  s = String(s==null?'':s).trim();
+  if(/[-\s()]/.test(s)) return true;
+  const d=s.replace(/\D/g,'');
+  return d.length>=9 && (d[0]==='0'||d[0]==='9');
+}
+function taxIdHint(s){
+  s = String(s==null?'':s).trim();
+  if(looksLikePhone(s)) return '統編要 8 碼數字，「'+s+'」看起來是電話，請改填到電話欄';
+  if(!/^\d{8}$/.test(s)) return '統編要 8 碼數字（目前 '+s.length+' 碼）';
+  return '統編「'+s+'」檢核碼不對，請再核對一次';
+}
+function taxIdMark(el){
+  if(!el) return;
+  const v=(el.value||'').trim();
+  const bad = v && !twTaxIdOk(v);
+  el.style.borderColor = bad ? '#c0392b' : '';
+  el.title = bad ? taxIdHint(v) : '';
+}
+
+/* 2026-12-22（Molly：iPhone 另存 PDF 變兩頁）：報價單每頁高 1047px，剛好頂滿 A4 扣 10mm 邊界；
+   iPhone／iPad 的可印範圍比較小，頁尾就被擠到第二頁。手機匯出時每頁縮 8% 留餘裕；電腦不變。 */
+function touchPrintCss(){
+  const touch=(navigator.maxTouchPoints||0)>0 && !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  return touch ? 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}.cpage{zoom:.92;margin-left:auto;margin-right:auto;page-break-inside:avoid;break-inside:avoid}' : '';
+}

@@ -358,11 +358,12 @@ let CS_FX_PENDING={ loaded:false, orders:[], at:'', err:'' };
 /* 單號：CS-<客戶代碼>-<20YYMMDD><9><廠務單流水 3 碼><第幾趟 2 碼>（例：客戶 6、廠務單 261123-001 第 1 趟 → CS-6-20261123900101）
    ・格式跟其他寄售驗收單一樣（14 碼數字、含日期 → QR 驗證碼照常要）
    ・時間那段第一碼固定 9（不可能是真的時間）：不會跟「用建檔時間推的單號」撞號，也不會被「同一天 15 分鐘內」的舊留底配對認走
+   ・2026-12-22 起寄售單號帶 C（261223-C01）→ 流水段記 501，跟同一天舊格式 001 不撞號
    ・廠務單號不是 YYMMDD-流水號的格式 → 回空字串（不給先開，免得編出對不回來的號） */
 function csFxPendingVfNo(cid, orderNo, seq){
-  const m=String(orderNo||'').trim().match(/^(\d{6})-(\d{1,3})$/); if(!m) return '';
+  const m=String(orderNo||'').trim().match(/^(\d{6})-(C?)(\d{1,3})$/); if(!m) return '';
   const q=Math.max(1, Math.min(99, parseInt(seq,10)||1));
-  return 'CS-'+String(cid||'').replace(/[^A-Za-z0-9]/g,'')+'-20'+m[1]+'9'+m[2].padStart(3,'0')+String(q).padStart(2,'0');
+  return 'CS-'+String(cid||'').replace(/[^A-Za-z0-9]/g,'')+'-20'+m[1]+'9'+String((m[2]?500:0)+parseInt(m[3],10)).padStart(3,'0')+String(q).padStart(2,'0');
 }
 /* 這位客戶對到多家廠務經銷商時的門市名（跟後端 fxcBranchLabel_ 同一套）：「誠品生活_南西店（B085）」→「南西店（B085）」；只對一家＝不用標 → '' */
 function csFxBranchOf(cid, dealerKey){
