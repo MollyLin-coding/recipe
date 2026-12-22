@@ -15,6 +15,11 @@
   // 文件裡寫給 html／body 的樣式，改套到列印頁自己的外框
   const reSel=css=>css.replace(/:root(?=\s*[{,])/g,'.ps-body').replace(/(^|[\s,{}>])(?:html|body)(?=[\s,{.:>])/g,'$1.ps-body');
 
+  const PG_CSS='.ps-pg{--k:var(--kp);margin:0 auto}.ps-pg>*{transform-origin:0 0;margin:0!important;zoom:1!important;break-before:auto!important;break-after:auto!important;break-inside:auto!important;page-break-before:auto!important;page-break-after:auto!important;page-break-inside:auto!important}'
+    +'.ps-pg>.page{width:730px!important;height:auto!important;padding:0!important;overflow:visible!important}'
+    +'@media screen{.ps-pg{width:var(--w);height:var(--h)}}'
+    +'@media print and (orientation:landscape){.ps-pg{--k:var(--kl)}}'
+    +'@media print{.ps-pg{overflow:hidden;break-inside:avoid}.ps-pg+.ps-pg{break-before:page;page-break-before:always}}';
   function openSheet(){
     const old=D.getElementById(ID); if(old) old.remove();
     const oldTitle=D.title;
@@ -39,9 +44,22 @@
     const view=box.querySelector('.ps-view');
     let buf='', closed=false, asked=false;
 
+    /* 固定版面的頁（報價單 .cpage、驗收單 .vpage、通路報價單 .page）：每頁外面包一個實際大小的框，裡面用 transform 縮。
+       WebKit（iPhone／iPad）列印的換算（2026-12-22 用 WebKit 實測＋Molly 手機截圖量測）：
+         版面寬＝可印寬(pt)×1.25，內容更寬才會再縮；所以「把內容縮窄」時，一頁能放的高度(px)也跟著變少，光調比例會一直差一點。
+         iPhone 直式 A4 可印約 495×695pt → 619×869px；橫式約 742×448pt → 927×560px。下面的上限再各留約 6% 餘裕。 */
+    function boxPages(){
+      root.querySelectorAll('.cpage,.vpage,.page').forEach(pg=>{
+        let b=pg.parentElement;
+        if(!b || !b.classList.contains('ps-pg')){ b=D.createElement('div'); b.className='ps-pg'; pg.before(b); b.append(pg); }
+        const w=pg.offsetWidth, h=pg.offsetHeight; if(!w||!h) return;
+        b.style.setProperty('--w',w+'px'); b.style.setProperty('--h',h+'px');
+        b.style.setProperty('--kp',Math.min(1,600/w,815/h).toFixed(4)); b.style.setProperty('--kl',Math.min(1,900/w,520/h).toFixed(4));
+      });
+    }
     function fit(){
       const wrap=root.querySelector('.ps-wrap'), b=root.querySelector('.ps-body'); if(!b) return;
-      b.style.transform='none'; b.style.width='794px'; wrap.style.height='';
+      b.style.transform='none'; b.style.width='794px'; wrap.style.height=''; boxPages();
       const W=Math.max(794,b.scrollWidth), vw=view.clientWidth, s=Math.min(1,(vw-12)/W);
       b.style.width=W+'px';
       b.style.transform='translateX('+Math.max(0,(vw-W*s)/2)+'px) scale('+s+')';
@@ -63,7 +81,8 @@
       const inline=d.body.getAttribute('style')||'';
       root.innerHTML='<style>'+reSel(css)+'</style>'
         +'<style>:host{all:initial;display:block}.ps-wrap{overflow:hidden}.ps-body{transform-origin:0 0;background:#fff;color:#000}'
-        +'@media print{.vpage{zoom:.8;margin-left:auto;margin-right:auto}.page{zoom:.84!important}.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}}</style>'
+        +PG_CSS
+        +'@media print{.ps-pg{width:calc(var(--w)*var(--k));height:calc(var(--h)*var(--k))}.ps-pg>*{transform:scale(var(--k))}.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}}</style>'
         +'<div class="ps-wrap"><div class="ps-body" style="'+inline.replace(/"/g,'&quot;')+'">'+d.body.innerHTML+'</div></div>';
       if(d.title) D.title=d.title;   // 存 PDF 的預設檔名
       fit();
