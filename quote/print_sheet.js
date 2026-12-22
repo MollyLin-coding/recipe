@@ -13,7 +13,7 @@
   const nativeOpen=window.open.bind(window);
 
   // 文件裡寫給 html／body 的樣式，改套到列印頁自己的外框
-  const reSel=css=>css.replace(/(^|[\s,{}>])(?:html|body)(?=[\s,{.:>])/g,'$1.ps-body');
+  const reSel=css=>css.replace(/:root(?=\s*[{,])/g,'.ps-body').replace(/(^|[\s,{}>])(?:html|body)(?=[\s,{.:>])/g,'$1.ps-body');
 
   function openSheet(){
     const old=D.getElementById(ID); if(old) old.remove();
@@ -56,14 +56,14 @@
       d.querySelectorAll('.noprint,.ps-printbar').forEach(n=>n.remove());   // 上方已經有同樣的按鈕
       let css='', page='';
       d.querySelectorAll('style').forEach(s=>{ css+=s.textContent+'\n'; s.remove(); });
-      css=css.replace(/@page[^{]*\{[^}]*\}/g,m=>{ page+=m; return ''; });
+      css=css.replace(/\/\*[\s\S]*?\*\//g,'').replace(/@page[^{]*\{[^}]*\}/g,m=>{ page+=m; return ''; });
       box.querySelector('.ps-page').textContent=page;
       d.querySelectorAll('link[rel="stylesheet"]').forEach(l=>{ css='@import url("'+new URL(l.getAttribute('href'),base).href+'");\n'+css; l.remove(); });
       d.querySelectorAll('img[src]').forEach(i=>{ i.src=new URL(i.getAttribute('src'),base).href; });
       const inline=d.body.getAttribute('style')||'';
       root.innerHTML='<style>'+reSel(css)+'</style>'
         +'<style>:host{all:initial;display:block}.ps-wrap{overflow:hidden}.ps-body{transform-origin:0 0;background:#fff;color:#000}'
-        +'@media print{.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}}</style>'
+        +'@media print{.vpage{zoom:.8;margin-left:auto;margin-right:auto}.page{zoom:.84!important}.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}}</style>'
         +'<div class="ps-wrap"><div class="ps-body" style="'+inline.replace(/"/g,'&quot;')+'">'+d.body.innerHTML+'</div></div>';
       if(d.title) D.title=d.title;   // 存 PDF 的預設檔名
       fit();

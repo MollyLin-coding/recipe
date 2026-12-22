@@ -315,8 +315,10 @@ function taxIdMark(el){
 }
 
 /* 2026-12-22（Molly：iPhone 另存 PDF 變兩頁）：報價單每頁高 1047px，剛好頂滿 A4 扣 10mm 邊界；
-   iPhone／iPad 的可印範圍比較小，頁尾就被擠到第二頁。手機匯出時每頁縮 8% 留餘裕；電腦不變。 */
+   iPhone／iPad 的可印範圍比較小，頁尾就被擠到第二頁。電腦不變。
+   實機量測（Molly 12/22 截圖）：iOS 會在頁尾印網址和日期，A4 上方留 15mm、下方約 37mm，實際可印高約 245mm；
+   縮 8% 後還有 255mm 仍放不下，改縮 16%＝233mm。 */
 function touchPrintCss(){
   const touch=(navigator.maxTouchPoints||0)>0 && !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
-  return touch ? 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}.cpage{zoom:.92;margin-left:auto;margin-right:auto;page-break-inside:avoid;break-inside:avoid}' : '';
+  return touch ? 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}.cpage{zoom:.84;margin-left:auto;margin-right:auto;page-break-inside:avoid;break-inside:avoid}' : '';
 }

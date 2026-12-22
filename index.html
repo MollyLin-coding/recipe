@@ -705,7 +705,7 @@ tbody tr:hover td{background:#faf3e8;}
 </div>
 <div id="loadOverlay"><div class="spinner"></div></div>
 <div id="toast"></div>
-<script src="quote/print_sheet.js?v=20261222a"></script>   <!-- v4.97 手機列印頁：有 ✕ 可關 -->
+<script src="quote/print_sheet.js?v=20261222b"></script>   <!-- v4.97 手機列印頁：有 ✕ 可關 -->
 <script src="ui_enhance.js?v=20261214a"></script>   <!-- v4.80 客戶下拉可打字搜尋、數字欄手機數字鍵盤（Molly 12/14） -->
 
 <script>
@@ -753,7 +753,34 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v4.97';
+const APP_VERSION='v4.98';
+/* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
+   開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
+(function () {
+  let last = 0, shown = '';
+  async function check() {
+    if (Date.now() - last < 60000) return; last = Date.now();
+    try {
+      const h = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+      const lm = Date.parse(h.headers.get('last-modified') || ''); if (!h.ok || !lm || lm - Date.parse(document.lastModified) < 2000) return;
+      const m = (await (await fetch(location.pathname, { cache: 'no-store' })).text()).match(/APP_VERSION='([^']+)'/);
+      if (!m || m[1] === APP_VERSION || m[1] === shown) return;
+      const pw = document.getElementById('loginPass'), us = document.getElementById('loginUser');
+      const idle = !curUser && !document.body.classList.contains('sess-restoring') && !(pw && pw.value) && document.activeElement !== pw && document.activeElement !== us;
+      if (idle && sessionStorage.getItem('np_upd') !== m[1]) { sessionStorage.setItem('np_upd', m[1]); location.reload(); return; }
+      shown = m[1];
+      const old = document.getElementById('updBar'); if (old) old.remove();
+      const b = document.createElement('button'); b.id = 'updBar'; b.type = 'button';
+      b.textContent = '有新版 ' + m[1] + '，點這裡更新（正在填的請先存檔）';
+      b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + 12px + var(--safe-b));z-index:450;background:#0e2415;color:#e7c47d;border:1px solid #b8893a;border-radius:12px;min-height:44px;padding:8px 16px;font-size:14px;font-weight:700;width:max-content;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.25);';
+      b.onclick = () => location.reload();
+      document.body.appendChild(b);
+    } catch (e) {}
+  }
+  window.addEventListener('load', () => setTimeout(check, 1500));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) check(); });
+})();
 window.addEventListener('DOMContentLoaded', function () {
   const v=document.getElementById('appVer'); if(v) v.textContent='版本 '+APP_VERSION;
 });
