@@ -15,10 +15,9 @@
   // 文件裡寫給 html／body 的樣式，改套到列印頁自己的外框
   const reSel=css=>css.replace(/:root(?=\s*[{,])/g,'.ps-body').replace(/(^|[\s,{}>])(?:html|body)(?=[\s,{.:>])/g,'$1.ps-body');
 
-  const PG_CSS='.ps-pg{--k:var(--kp);margin:0 auto}.ps-pg>*{transform-origin:0 0;margin:0!important;zoom:1!important;break-before:auto!important;break-after:auto!important;break-inside:auto!important;page-break-before:auto!important;page-break-after:auto!important;page-break-inside:auto!important}'
+  const PG_CSS='.ps-pg{margin:0 auto}.ps-pg>*{transform-origin:0 0;margin:0!important;zoom:1!important;break-before:auto!important;break-after:auto!important;break-inside:auto!important;page-break-before:auto!important;page-break-after:auto!important;page-break-inside:auto!important}'
     +'.ps-pg>.page{width:730px!important;height:auto!important;padding:0!important;overflow:visible!important}'
     +'@media screen{.ps-pg{width:var(--w);height:var(--h)}}'
-    +'@media print{.ps-wrap{container-type:inline-size}@container (min-width:800px){.ps-pg{--k:var(--kl)}}}'   // 橫印：WebKit 列印時 orientation 判斷不準，改看實際版面寬
     +'@media print{.ps-pg{overflow:hidden;break-inside:avoid}.ps-pg+.ps-pg{break-before:page;page-break-before:always}}';
   function openSheet(){
     const old=D.getElementById(ID); if(old) old.remove();
@@ -45,27 +44,28 @@
     let buf='', closed=false, asked=false;
 
     /* 固定版面的頁（報價單 .cpage、驗收單 .vpage、通路報價單 .page）：每頁外面包一個實際大小的框，裡面用 transform 縮。
-       WebKit（iPhone／iPad）列印的換算（2026-12-22 用 WebKit 實測＋Molly 手機截圖量測）：
-         版面寬＝可印寬(pt)×1.25，內容更寬才會再縮；所以「把內容縮窄」時，一頁能放的高度(px)也跟著變少，光調比例會一直差一點。
-         iPhone 直式 A4 可印約 495×695pt → 619×869px；橫式約 742×448pt → 927×560px。下面的上限再各留約 6% 餘裕。 */
+       ⚠ 不要再用「一頁可以放幾 px 高」去算。瀏覽器列印時整體倍率會變（iPhone 實測 1.1485、電腦版 WebKit 1.25），px 高度沒有固定值，
+         v4.96～v5.00 都是這樣差幾 pt、每頁多一張空白。不變的是「可印範圍的高寬比」：
+         iPhone A4 直式 705.2÷498.9＝1.413、橫式約 458.6÷745.5＝0.615（2026-12-23 Molly 實機 PDF 量測）。
+       作法：把框加寬到「高÷寬」明顯小於可印範圍的比例。內容一定會縮到塞滿紙寬，所以不管倍率多少，高度都放得下。 */
+    const RATIO_P=1.33, RATIO_L=0.575;   // 各留約 6% 餘裕
     function boxPages(){
       root.querySelectorAll('.cpage,.vpage,.page').forEach(pg=>{
         let b=pg.parentElement;
         if(!b || !b.classList.contains('ps-pg')){ b=D.createElement('div'); b.className='ps-pg'; pg.before(b); b.append(pg); }
         const w=pg.offsetWidth, h=pg.offsetHeight; if(!w||!h) return;
         b.style.setProperty('--w',w+'px'); b.style.setProperty('--h',h+'px');
-        b.style.setProperty('--kp',Math.min(1,600/w,815/h).toFixed(4)); b.style.setProperty('--kl',Math.min(1,900/w,520/h).toFixed(4));
+        const land=w>h, W=land?900:640, k=Math.min(1,W/w,W*(land?RATIO_L:RATIO_P)/h);   // W 要大於瀏覽器的版面寬下限，才會由內容決定倍率
+        b.style.setProperty('--k',k.toFixed(4)); b.style.setProperty('--pw',W+'px');
       });
     }
     /* 內容長度不固定的（會議議題表、Run Card、月結單…）：只差一點點就多一頁時，把版面放寬一些（列印時等於整體縮小，最多約 18%）收回來。 */
     function flowFit(b){
       b.classList.toggle('ps-flow',!root.querySelector('.ps-pg')); if(!b.classList.contains('ps-flow')) return;
-      [['--fp',619,869],['--fl',927,560]].forEach(([k,W,H])=>{
-        const pages=w=>{ b.style.width=w+'px'; return Math.ceil(b.scrollHeight/(H*w/W*.96)); };
-        const n=pages(W); let best=W;
-        if(n>1) for(let f=1.03;f<=1.23;f+=.03) if(pages(Math.round(W*f))<n){ best=Math.round(W*f); break; }
-        b.style.setProperty(k,best+'px');
-      });
+      const pages=w=>{ b.style.width=w+'px'; return Math.ceil(b.scrollHeight/(w*RATIO_P)); };
+      const W=640, n=pages(W); let best=W;
+      if(n>1) for(let f=1.03;f<=1.23;f+=.03) if(pages(Math.round(W*f))<n){ best=Math.round(W*f); break; }
+      b.style.setProperty('--fp',best+'px');
       b.style.width='794px';
       if(!b.dataset.keep){ b.dataset.keep='1';   // 小表格整張不拆頁，前面的標題、說明跟著表格走
         b.querySelectorAll('table').forEach(t=>{
@@ -101,9 +101,8 @@
       root.innerHTML='<style>'+reSel(css)+'</style>'
         +'<style>:host{all:initial;display:block}.ps-wrap{overflow:hidden}.ps-body{transform-origin:0 0;background:#fff;color:#000}'
         +PG_CSS
-        +'@media print{.ps-pg{width:calc(var(--w)*var(--k));height:calc(var(--h)*var(--k))}.ps-pg>*{transform:scale(var(--k))}.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}.ps-flow{width:var(--fp)!important}'
-        +'.ps-flow .ps-keep,.ps-flow tr,.ps-flow img{break-inside:avoid;page-break-inside:avoid}.ps-flow thead{display:table-header-group}.ps-flow h1,.ps-flow h2,.ps-flow h3,.ps-flow .sec,.ps-flow .hint{break-after:avoid;page-break-after:avoid}}'
-        +'@media print{@container (min-width:800px){.ps-flow{width:var(--fl)!important}}}</style>'
+        +'@media print{.ps-pg{width:var(--pw);height:calc(var(--h)*var(--k))}.ps-pg>*{transform:translateX(calc((var(--pw) - var(--w)*var(--k))/2)) scale(var(--k))}.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}.ps-flow{width:auto!important;min-width:var(--fp)}'
+        +'.ps-flow .ps-keep,.ps-flow tr,.ps-flow img{break-inside:avoid;page-break-inside:avoid}.ps-flow thead{display:table-header-group}.ps-flow h1,.ps-flow h2,.ps-flow h3,.ps-flow .sec,.ps-flow .hint{break-after:avoid;page-break-after:avoid}}</style>'
         +'<div class="ps-wrap"><div class="ps-body" style="'+inline.replace(/"/g,'&quot;')+'">'+d.body.innerHTML+'</div></div>';
       if(d.title) D.title=d.title;   // 存 PDF 的預設檔名
       fit();
