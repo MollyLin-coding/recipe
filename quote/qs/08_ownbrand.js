@@ -182,11 +182,64 @@ function autoDiscForRow(id, force){
   if(!force && (!auto || !auto.checked)){ recalcOwnRow(id); return; }
   if(!force && di.dataset.manual==='1'){ recalcOwnRow(id); return; }
   const q=gv(row,'qty');
-  const d01=q>0?(qType==='ownlabel'?labelDiscountForQty(q):buyoutDiscountForQty(q, obRowVolMl(row))):1;
+  /* 2026-12-23：品項自己有量價級距（1L 商務瓶濃縮原液）→ 照品項級距依瓶數算，不套公升折扣 */
+  const own=(qType==='ownbrand')?obOwnTierDisc(row,q):null;
+  const d01=own!=null?own:(q>0?(qType==='ownlabel'?labelDiscountForQty(q):buyoutDiscountForQty(q, obRowVolMl(row))):1);
   di.value = d01>=1 ? '' : +(d01*10).toFixed(2);   // ×1（原價）→ 折欄留空；否則填折數（6/5.5/5）
   if(force) delete di.dataset.manual;
   recalcOwnRow(id);
 }
+/* ---- 2026-12-23（Molly）1L 商務瓶濃縮原液（餐酒商務方案，主檔代碼 CON）----
+   ・價格：照品項主檔的量價級距（同款瓶數；不同酒款不合併），不套一次性採購的公升折扣
+   ・運費：黑貓 6 瓶一箱，所有 1L 酒款合併算箱；滿箱免運，不滿一箱的零頭收 210
+   ・付款：下訂時付清 */
+const OB_BISTRO_BOX=6, OB_BISTRO_SHIP=210, OB_BISTRO_SHIP_NAME='運費（1L 商務瓶未滿一箱）';
+function obProdOfRow(row){ return (row&&row.dataset.sku)?ownbrandBySku(row.dataset.sku):null; }
+function obIsBistro(p){ return !!p && /^CON\d/i.test(String(p.product_id||'')); }
+function obProdTiers(p){
+  if(!p||!p.tier_json) return null;
+  const a=(typeof p.tier_json==='string')?parseJsonSafe(p.tier_json,[]):p.tier_json;
+  const ts=(Array.isArray(a)?a:[]).map(t=>({min:parseFloat(t.min)||0, price:parseFloat(t.price)})).filter(t=>t.price>0).sort((x,y)=>x.min-y.min);
+  return ts.length?ts:null;
+}
+/* 回傳這一列該用的折數（0～1）；null＝這個品項沒有自己的級距，照原本規則 */
+function obOwnTierDisc(row, q){
+  const p=obProdOfRow(row); if(!p) return null;
+  const ts=obProdTiers(p);
+  if(!ts) return obIsBistro(p)?1:null;   // 1L 商務瓶讀不到級距：寧可原價，也不能套公升折扣
+  const lp=parseFloat((row.querySelector('[data-f="lp"]')||{}).value)||0;
+  if(!(q>0) || !(lp>0)) return 1;
+  let price=null; ts.forEach(t=>{ if(q>=t.min) price=t.price; });   // 取門檻最大的一段
+  return (price==null||price>=lp)?1:price/lp;
+}
+function obBistroBottles(){
+  let n=0; botItems.forEach(id=>{ const row=document.getElementById(`r-${id}`); if(row && obIsBistro(obProdOfRow(row))) n+=(gv(row,'qty')||0); });
+  return n;
+}
+function obBistroAddShip(){ if(!extras.some(e=>e.n===OB_BISTRO_SHIP_NAME)) pushExt(OB_BISTRO_SHIP_NAME, OB_BISTRO_SHIP); }
+function obBistroNote(){
+  const host=document.getElementById('ob-moqwarn'); if(!host) return;
+  let el=document.getElementById('ob-bistro');
+  if(!el){ el=document.createElement('div'); el.id='ob-bistro'; host.parentNode.insertBefore(el, host.nextSibling); }
+  const n=(qType==='ownbrand')?obBistroBottles():0;
+  if(!n){ el.innerHTML=''; return; }
+  const boxes=Math.floor(n/OB_BISTRO_BOX), rem=n%OB_BISTRO_BOX;
+  const mine=extras.find(e=>e.n===OB_BISTRO_SHIP_NAME), anyShip=extras.some(e=>/運費/.test(e.n));
+  const btn=(fn,txt)=>` <button type="button" class="btn" style="padding:2px 10px;font-size:12px;margin-left:6px" onclick="${fn}()">${txt}</button>`;
+  const lines=[];
+  let t=`🧴 1L 商務瓶共 ${n} 瓶：`+(boxes?`${boxes} 箱（${boxes*OB_BISTRO_BOX} 瓶）免運`:'')+(boxes&&rem?'，':'')+(rem?`零頭 ${rem} 瓶未滿一箱，運費 $${OB_BISTRO_SHIP}`:'');
+  if(rem) t+= anyShip ? '（已列運費 ✓）' : btn('obBistroAddShip','加入運費 $'+OB_BISTRO_SHIP);
+  else if(mine) t+='　⚠ 現在是整箱免運，請把下面的運費列刪掉';
+  lines.push(t);
+  const noLv=[]; botItems.forEach(id=>{ const row=document.getElementById(`r-${id}`); const p=row&&obProdOfRow(row); if(obIsBistro(p)&&!obProdTiers(p)) noLv.push(gs(row,'name')); });
+  if(noLv.length) lines.push('⚠ 讀不到量價級距（'+escHtml(noLv.join('、'))+'），先以原價計，請到「客戶與價目」確認該品項的級距');
+  const dp=document.getElementById('dep-pct');
+  const mixed=botItems.some(id=>{ const row=document.getElementById(`r-${id}`); return row && gv(row,'qty')>0 && !obIsBistro(obProdOfRow(row)); });   // 跟其他酒款混在同一張單就不提醒付清
+  if(!mixed && dp && typeof payTab!=='undefined' && payTab===0 && parseFloat(dp.value)!==100)
+    lines.push(`💰 餐酒商務方案是下訂時付清，目前付款條件是訂金 ${escHtml(String(dp.value||''))}%，請記得調整`);
+  el.innerHTML=lines.map(w=>`<div class="moq-warn">${w}</div>`).join('');
+}
+onHook('afterCalc', obBistroNote);
 /* 相容舊呼叫：等同自動填折數 */
 function applyOwnbrandTierForRow(id, force){ autoDiscForRow(id, force); }
 /* 全部公版列重新套折（切換 autotier 或按「重新套用」時，強制依瓶數覆寫折數）*/

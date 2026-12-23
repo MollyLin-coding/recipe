@@ -10,9 +10,12 @@ let QE_M = null, QE_M_P = null;
 function qeMasters(force) {
   if (QE_M && !force) return Promise.resolve(QE_M);
   if (QE_M_P && !force) return QE_M_P;
-  QE_M_P = fxPost({ action: 'qeMasters' }).then(d => {
+  // 2026-12-23：品項自己的量價級距（tier_json，1L 商務瓶用）qeMasters 沒帶 → 從主檔補到公版酒清單上
+  QE_M_P = Promise.all([fxPost({ action: 'qeMasters' }), fxPost({ action: 'getMasters' }).catch(() => null)]).then(([d, mm]) => {
     QE_M_P = null;
     if (!d || !d.ok) throw new Error((d && d.error) || '讀不到廠務主檔');
+    const tj = {}; ((mm && mm.ok && mm.products) || []).forEach(p => { if (p.tier_json) tj[p.product_id] = p.tier_json; });
+    (d.ownbrand_products || []).forEach(p => { if (tj[p.product_id]) p.tier_json = tj[p.product_id]; });
     QE_M = d; return d;
   }, e => { QE_M_P = null; throw e; });
   return QE_M_P;

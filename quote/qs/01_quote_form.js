@@ -385,6 +385,7 @@ function updateObMoqWarn(){
     if(minTh>0) botItems.forEach(id=>{
       const row=document.getElementById(`r-${id}`); if(!row) return;
       const q=gv(row,'qty');
+      if(typeof obProdOfRow==='function'){ const bp=obProdOfRow(row); if(bp && (obIsBistro(bp)||obProdTiers(bp))) return; }   // 2026-12-23：有自己級距的品項（1L 商務瓶）不比公升門檻
       const vol=(typeof obRowVolMl==='function')?obRowVolMl(row):100;
       const L=(typeof obLiters==='function')?obLiters(q,vol):q*vol/1000;
       if(q>0 && L+1e-9<minTh){
