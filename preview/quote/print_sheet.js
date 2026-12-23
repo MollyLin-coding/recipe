@@ -18,7 +18,7 @@
   const PG_CSS='.ps-pg{--k:var(--kp);margin:0 auto}.ps-pg>*{transform-origin:0 0;margin:0!important;zoom:1!important;break-before:auto!important;break-after:auto!important;break-inside:auto!important;page-break-before:auto!important;page-break-after:auto!important;page-break-inside:auto!important}'
     +'.ps-pg>.page{width:730px!important;height:auto!important;padding:0!important;overflow:visible!important}'
     +'@media screen{.ps-pg{width:var(--w);height:var(--h)}}'
-    +'@media print and (orientation:landscape){.ps-pg{--k:var(--kl)}}'
+    +'@media print{.ps-wrap{container-type:inline-size}@container (min-width:800px){.ps-pg{--k:var(--kl)}}}'   // 橫印：WebKit 列印時 orientation 判斷不準，改看實際版面寬
     +'@media print{.ps-pg{overflow:hidden;break-inside:avoid}.ps-pg+.ps-pg{break-before:page;page-break-before:always}}';
   function openSheet(){
     const old=D.getElementById(ID); if(old) old.remove();
@@ -57,9 +57,28 @@
         b.style.setProperty('--kp',Math.min(1,600/w,815/h).toFixed(4)); b.style.setProperty('--kl',Math.min(1,900/w,520/h).toFixed(4));
       });
     }
+    /* 內容長度不固定的（會議議題表、Run Card、月結單…）：只差一點點就多一頁時，把版面放寬一些（列印時等於整體縮小，最多約 18%）收回來。 */
+    function flowFit(b){
+      b.classList.toggle('ps-flow',!root.querySelector('.ps-pg')); if(!b.classList.contains('ps-flow')) return;
+      [['--fp',619,869],['--fl',927,560]].forEach(([k,W,H])=>{
+        const pages=w=>{ b.style.width=w+'px'; return Math.ceil(b.scrollHeight/(H*w/W*.96)); };
+        const n=pages(W); let best=W;
+        if(n>1) for(let f=1.03;f<=1.23;f+=.03) if(pages(Math.round(W*f))<n){ best=Math.round(W*f); break; }
+        b.style.setProperty(k,best+'px');
+      });
+      b.style.width='794px';
+      if(!b.dataset.keep){ b.dataset.keep='1';   // 小表格整張不拆頁，前面的標題、說明跟著表格走
+        b.querySelectorAll('table').forEach(t=>{
+          if(t.offsetHeight>=260 || t.closest('.ps-keep')) return;
+          const g=D.createElement('div'); g.className='ps-keep'; const hs=[]; let p=t.previousElementSibling;
+          while(p && hs.length<2 && (/^H[1-4]$/.test(p.tagName) || /^(sec|hint)$/.test(p.className))){ hs.unshift(p); if(p.tagName==='H1') break; p=p.previousElementSibling; }
+          t.before(g); g.append(...hs,t);
+        });
+      }
+    }
     function fit(){
       const wrap=root.querySelector('.ps-wrap'), b=root.querySelector('.ps-body'); if(!b) return;
-      b.style.transform='none'; b.style.width='794px'; wrap.style.height=''; boxPages();
+      b.style.transform='none'; b.style.width='794px'; wrap.style.height=''; boxPages(); flowFit(b);
       const W=Math.max(794,b.scrollWidth), vw=view.clientWidth, s=Math.min(1,(vw-12)/W);
       b.style.width=W+'px';
       b.style.transform='translateX('+Math.max(0,(vw-W*s)/2)+'px) scale('+s+')';
@@ -82,7 +101,9 @@
       root.innerHTML='<style>'+reSel(css)+'</style>'
         +'<style>:host{all:initial;display:block}.ps-wrap{overflow:hidden}.ps-body{transform-origin:0 0;background:#fff;color:#000}'
         +PG_CSS
-        +'@media print{.ps-pg{width:calc(var(--w)*var(--k));height:calc(var(--h)*var(--k))}.ps-pg>*{transform:scale(var(--k))}.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}}</style>'
+        +'@media print{.ps-pg{width:calc(var(--w)*var(--k));height:calc(var(--h)*var(--k))}.ps-pg>*{transform:scale(var(--k))}.ps-wrap{height:auto!important;overflow:visible!important}.ps-body{transform:none!important;width:auto!important}.ps-flow{width:var(--fp)!important}'
+        +'.ps-flow .ps-keep,.ps-flow tr,.ps-flow img{break-inside:avoid;page-break-inside:avoid}.ps-flow thead{display:table-header-group}.ps-flow h1,.ps-flow h2,.ps-flow h3,.ps-flow .sec,.ps-flow .hint{break-after:avoid;page-break-after:avoid}}'
+        +'@media print{@container (min-width:800px){.ps-flow{width:var(--fl)!important}}}</style>'
         +'<div class="ps-wrap"><div class="ps-body" style="'+inline.replace(/"/g,'&quot;')+'">'+d.body.innerHTML+'</div></div>';
       if(d.title) D.title=d.title;   // 存 PDF 的預設檔名
       fit();
