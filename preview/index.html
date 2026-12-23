@@ -52,7 +52,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
 /* v3.43 F5 還原期間：整個登入表單藏起來，只留標題與「恢復登入中」——
    否則驗證的幾秒內表單完全可見可操作，任何人都會以為被登出而重新輸入密碼（主公 9/6 的實際遭遇） */
 body.sess-restoring #loginUserGrid, body.sess-restoring .login-user-label,
-body.sess-restoring #loginPass, body.sess-restoring #loginBtn { display:none !important; }
+body.sess-restoring #loginPass, body.sess-restoring #loginBtn, body.sess-restoring #loginKeepRow { display:none !important; }
 body.sess-restoring #loginErr { color: var(--ink) !important; font-size:19px; font-weight:700; padding:30px 0; }   /* v3.43.1 主公指示放大 */
 body.sess-restoring #loginErr .ld-spin { width:22px; height:22px; border-width:3px; vertical-align:-4px; margin-right:10px; }
 
@@ -641,9 +641,10 @@ tbody tr:hover td{background:#faf3e8;}
         <button type="button" class="login-user-btn" onclick="selectLoginUser(this)" style="display:none;">上海Jason</button><!-- v3.3 主公指示隱藏（帳號資料未刪，要復原拿掉 display:none 即可） -->
       </div>
       <div style="text-align:center;margin:2px 0 8px;"><a href="javascript:void(0)" onclick="loginOtherUser()" style="font-size:12px;color:var(--ink3);">用其他帳號登入</a></div><!-- v4.03 -->
-      <div id="loginOtherBox" style="display:none;"><input class="inp" id="loginOtherInp" type="text" placeholder="輸入帳號名稱" autocomplete="username" oninput="document.getElementById('loginUser').value=this.value.trim()"></div>
+      <div id="loginOtherBox" style="display:none;"><input class="inp" id="loginOtherInp" type="text" placeholder="輸入帳號名稱" autocomplete="username" oninput="document.getElementById('loginUser').value=this.value.trim();_keepRowSync()"></div>
       <input type="hidden" id="loginUser" value="">
       <input class="inp" id="loginPass" type="password" placeholder="密碼" inputmode="numeric">
+      <label id="loginKeepRow" style="display:none;align-items:center;gap:8px;font-size:13px;color:var(--ink2);margin:2px 0 10px;cursor:pointer;"><input type="checkbox" id="loginKeep" style="width:18px;height:18px;margin:0;flex:none;"> 這台裝置保持登入，開新視窗免密碼</label><!-- v5.03 只開給 Molly -->
       <button class="btn btn-primary btn-full" id="loginBtn" onclick="doLogin()">登入</button>
       <div id="loginErr"></div>
       <div id="loginKickInfo" style="display:none;font-size:11px;color:var(--ink3);margin:4px 0 8px;word-break:break-all;text-align:center;"></div>
@@ -753,7 +754,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.02-preview';
+const APP_VERSION='v5.03-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -1081,6 +1082,7 @@ async function doLogin() {
   }
   loginBtn.innerHTML = '<span class="btn-spin"></span>載入資料中…';
   curToken = res.token || null;
+  if (_sessKeepUser(username)) { try { const on = !!(document.getElementById('loginKeep') || {}).checked; localStorage.setItem('np_keep_opt', on ? '1' : '0'); if (!on) localStorage.removeItem(SESS_KEEP_KEY); } catch (e) {} }   // v5.03
   _sessSave(username, res.role); // v3.12 F5 不掉線：session 存 sessionStorage
   await _bootApp(username, res.role);
   loginBtn.disabled = false; loginBtn.textContent = '登入';
@@ -1173,8 +1175,30 @@ async function _bootApp(username, role) {
 }
 // ── v3.12 F5 重新整理不掉線（主公拍板）──────────────────────
 // session 存 sessionStorage：同分頁重新整理存活、關閉分頁即清；token 仍受後端 6h TTL 管
-function _sessSave(username, role) { try { sessionStorage.setItem('np_sess', JSON.stringify({ t: curToken, u: username, r: role, at: Date.now() })); } catch (e) {} }
-function _sessClear() { try { sessionStorage.removeItem('np_sess'); } catch (e) {} }
+/* v5.03（Molly 12/23）：開新視窗／新分頁不用重打密碼。只開給 Molly，而且要在登入頁勾「這台裝置保持登入」才生效。
+   原因：登入狀態存在 sessionStorage，每個分頁各自一份，所以新視窗一定要重登。這裡多存一份到 localStorage 給新視窗接手。
+   ・正式與沙盒是同一個網域、token 卻不同 → key 依 API 分開存。
+   ・登出、token 失效、取消勾選都會清掉；後端閒置 6 小時仍會過期（沒有改後端）。 */
+const SESS_KEEP_USERS = ['molly', '測molly'];
+const SESS_KEEP_KEY = 'np_keep_' + API.split('/').pop();
+function _sessKeepUser(u) { return SESS_KEEP_USERS.indexOf(String(u || '').trim().toLowerCase()) >= 0; }
+function _sessKeepOpt() { try { return localStorage.getItem('np_keep_opt') === '1'; } catch (e) { return false; } }
+function _keepRowSync() {
+  const row = document.getElementById('loginKeepRow'), cb = document.getElementById('loginKeep'); if (!row || !cb) return;
+  const on = _sessKeepUser((document.getElementById('loginUser') || {}).value);
+  if (on && row.style.display === 'none') cb.checked = _sessKeepOpt();
+  row.style.display = on ? 'flex' : 'none';
+}
+function _sessSave(username, role) {
+  const v = JSON.stringify({ t: curToken, u: username, r: role, at: Date.now() });
+  try { sessionStorage.setItem('np_sess', v); } catch (e) {}
+  try { if (_sessKeepUser(username) && _sessKeepOpt()) localStorage.setItem(SESS_KEEP_KEY, v); } catch (e) {}
+}
+// tok＝要清掉的那個登入；保持登入那份只有 token 相同才清（別的帳號登出不會把 Molly 的清掉）
+function _sessClear(tok) {
+  try { sessionStorage.removeItem('np_sess'); } catch (e) {}
+  try { const k = JSON.parse(localStorage.getItem(SESS_KEEP_KEY) || 'null'); if (k && tok && k.t === tok) localStorage.removeItem(SESS_KEEP_KEY); } catch (e) {}
+}
 // v3.42.1 登出黑盒子：記錄每次「被登出／session 被清」的確切原因（localStorage 跨 F5 存活，最近 5 筆）。
 //   背景：主公 2026-09-06 17:06 於正式站 F5 被踢，但沙盒重現不了、後端事後檢查健康——
 //   間歇性問題無法事後定罪，只能在下一次發生的當下抓現行。登入頁會顯示最近一筆。
@@ -1198,6 +1222,8 @@ function _kickLogShow() {
 function _sessTab(tab) { try { const s = JSON.parse(sessionStorage.getItem('np_sess') || 'null'); if (s) { s.tab = tab; sessionStorage.setItem('np_sess', JSON.stringify(s)); } } catch (e) {} }
 async function _sessRestore() {
   let s = null; try { s = JSON.parse(sessionStorage.getItem('np_sess') || 'null'); } catch (e) {}
+  let fromKeep = false;   // v5.03 新視窗：這個分頁沒有登入紀錄時，接手「保持登入」那份（只有 Molly 且有勾）
+  if (!s || !s.t || !s.u) { try { const k = JSON.parse(localStorage.getItem(SESS_KEEP_KEY) || 'null'); if (k && k.t && k.u && _sessKeepUser(k.u) && _sessKeepOpt()) { s = { t: k.t, u: k.u, r: k.r, at: k.at }; fromKeep = true; } } catch (e) {} }
   if (!s || !s.t || !s.u) {
     // v3.42.1：區分「新分頁本來就沒 session」與「session 有殘骸但缺 token」——後者才是異常
     if (s) _kickLog('F5還原-session殘缺', 'keys=' + Object.keys(s).join(',') + ' hasT=' + !!s.t);
@@ -1222,12 +1248,13 @@ async function _sessRestore() {
     if (probe && probe._offline) {
       if (err) { err.style.color = ''; err.textContent = '⚠ 網路連線失敗，請再重新整理一次（登入狀態已保留）'; }
     } else {
-      _sessClear();
+      _sessClear(s.t);
       if (err) { err.style.color = ''; err.textContent = ''; }
       _kickLogShow();
     }
     return false;
   }
+  if (fromKeep) { try { sessionStorage.setItem('np_sess', JSON.stringify(s)); } catch (e) {} }   // v5.03 之後這個分頁照原本的方式記
   window._restoreTab = s.tab || null; // v3.19 回到重新整理前的分頁
   // v3.43.1：摘 class 移到 _bootApp「之後」——v3.43 在此先摘＝bootstrap 冷啟的 10~100 秒表單又現形
   if (err) { err.innerHTML = '<span class="ld-spin"></span>登入已確認，載入資料中…'; }
@@ -1238,7 +1265,7 @@ async function _sessRestore() {
 // 開頁即嘗試還原（script 位於 body 末端，DOM 已就緒）
 _sessRestore();
 function doLogout() {
-  _sessClear(); // v3.12 登出/逾時即清 session
+  _sessClear(curToken); // v3.12 登出/逾時即清 session（v5.03 連同這台裝置的保持登入）
   _perfDirty = false;   // v3.39 登出即放棄業績模型未存變更（避免下次登入切分頁被舊 dirty 擋）
   const _ab = document.getElementById('stockAlertBar'); if (_ab) _ab.remove();
   const _sb = document.getElementById('shipDateAlertBar'); if (_sb) _sb.remove();
@@ -7619,7 +7646,7 @@ function loginOtherUser() {
   const box = document.getElementById('loginOtherBox'); if (!box) return;
   box.style.display = '';
   document.querySelectorAll('#loginUserGrid .login-user-btn').forEach(function (b) { b.classList.remove('sel'); });
-  const inp = document.getElementById('loginOtherInp'); document.getElementById('loginUser').value = (inp.value || '').trim();
+  const inp = document.getElementById('loginOtherInp'); document.getElementById('loginUser').value = (inp.value || '').trim(); _keepRowSync();
   setTimeout(function () { inp.focus(); }, 50);
 }
 
@@ -7628,6 +7655,7 @@ function selectLoginUser(btn) {
   document.querySelectorAll('#loginUserGrid .login-user-btn').forEach(b => b.classList.remove('sel'));
   btn.classList.add('sel');
   document.getElementById('loginUser').value = btn.textContent.trim();
+  _keepRowSync();   // v5.03
   document.getElementById('loginErr').textContent = '';
   setTimeout(() => document.getElementById('loginPass').focus(), 50);
 }
