@@ -753,7 +753,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.01-preview';
+const APP_VERSION='v5.02-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -3326,7 +3326,7 @@ async function loadOrderMgmt(_retried) {
 let _orderLineSeq = 0;
 // v2.9 瓶型清單與玻璃瓶庫存對齊：玻璃瓶庫存品名（動態）＋非玻璃庫存容器；建單/完成回報/Run Card 共用
 const BOTTLE_STOCK_FALLBACK = ['100ml江小白', '100ml山形香水瓶', '100ml平底香水瓶', '500ml伏特加瓶', '500ml大香水瓶'];
-const NON_STOCK_CONTAINERS = ['波士頓', '4L桶', '雷神瓶', '10L Keg桶', '20公升無龍頭PP桶', '20公升有水龍頭桶', '700ml真空袋'];   // v4.10 700ml真空袋＝紅骨頭客供袋材（不列玻璃瓶庫存）
+const NON_STOCK_CONTAINERS = ['波士頓', '4L桶', '雷神瓶', '10L Keg桶', '20公升無龍頭PP桶', '20公升有水龍頭桶', '700ml真空袋', '昇龍自備之700ml雕花瓶'];   // v4.10 700ml真空袋＝紅骨頭客供袋材（不列玻璃瓶庫存）；v5.02 昇龍自備之700ml雕花瓶＝昇龍客供瓶（主公 12/23，不列玻璃瓶庫存）
 // 舊訂單瓶型 → 庫存品名 別名（新單直接存庫存品名）；BSPEC 成本表仍用舊鍵，查詢一律走 _bspecOf
 const BOTTLE_ALIAS = { '江小白': '100ml江小白', '伏特加': '500ml伏特加瓶', '山形香水瓶': '100ml山形香水瓶', '山形瓶': '100ml山形香水瓶', '大香水瓶': '500ml大香水瓶' };
 function _bspecOf(bt) { if (BSPEC[bt]) return BSPEC[bt]; const legacy = Object.keys(BOTTLE_ALIAS).find(k => BOTTLE_ALIAS[k] === bt && BSPEC[k]); return (legacy && BSPEC[legacy]) || {}; }
@@ -3745,6 +3745,7 @@ function _defaultBottleFor(client) {
   if (client === 'OEM-日富一日') return '500ml伏特加瓶'; // v3.52 依研發試算定版（500ml 伏特加瓶）
   if (/^OEM-(拾山|雋荖廚房)$/.test(client)) return '100ml江小白';   // v3.59 依既有訂單 260722-002 瓶型
   if (client === 'OEM-紅骨頭') return '700ml真空袋';   // v4.10 客供 700 mL 真空袋
+  if (client === 'OEM-昇龍') return '昇龍自備之700ml雕花瓶';   // v5.02 客供 700 mL 雕花瓶（合約 V2.5 第四條）
   if (String(client || '').startsWith('換前標-')) return '100ml山形香水瓶';
   const t = document.getElementById('om_type');
   if (t && (_isOwnStockOutType(t.value) || t.value === TYPE_NO_FINANCE)) return '100ml山形香水瓶'; // v3.13 樣品亦預設 100ml山形香水瓶
