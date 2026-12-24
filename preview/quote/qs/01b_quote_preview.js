@@ -75,7 +75,7 @@ function buildStdDocParts(){
       if(!n&&!sub) return;
       const _gift = row.querySelector('[data-f="gift"]') && row.querySelector('[data-f="gift"]').checked;
       const _mk = colMark && row.querySelector('[data-f="mark"]') && row.querySelector('[data-f="mark"]').checked;
-      const _mkLabel = (qType==='ownlabel') ? '客製標' : (_mk ? 'OEM' : '');
+      const _mkLabel = (qType==='ownlabel') ? (qpRowIsOwnWine(row) ? '客製標' : '') : (_mk ? 'OEM' : '');   // 2026-12-24（Molly）客製標只標酒款列，提盒／吊卡／服務這類列不標
       const _mkTag = _mkLabel ? ` <span style="display:inline-block;font-size:10px;font-weight:700;color:#7A5A1E;background:#F3ECDD;border-radius:4px;padding:1px 6px;margin-left:4px;vertical-align:1px">${_mkLabel}</span>` : '';
       let cells = `<td style="padding:11px 12px;font-weight:600;color:#22241F">${n||'—'}${_mkTag}</td>`;
       if(showLotDoc) cells += `<td style="padding:11px 8px;text-align:center;color:#6B6B63">${lot}</td>`;
@@ -374,3 +374,12 @@ function pvEditThis(){
 }
 
 /* ===== 正式版 API 層 ===== */
+
+/* 2026-12-24（Molly）公版酒／客製標的報價單：〔客製標〕只標在酒款那幾列。
+   判斷＝這一列的品名含有公版酒主檔裡的酒名；主檔還沒讀到時，退而看這列是不是從公版酒清單帶入的。 */
+function qpRowIsOwnWine(row){
+  const nm=gs(row,'name')||'';
+  const list=(typeof OWNBRAND_PRODUCTS!=='undefined' && OWNBRAND_PRODUCTS) || [];
+  if(!list.length) return !!row.dataset.sku;
+  return list.some(p=>{ const a=String(p.name||''), b=String(p.public_name||''); return (a && nm.includes(a)) || (b && nm.includes(b)); });
+}

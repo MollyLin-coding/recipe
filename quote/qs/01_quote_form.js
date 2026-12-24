@@ -1168,8 +1168,10 @@ function handleExtPreset(sel){
   if(v==='sgs') presQty('SGS 檢驗費',4000);
   else if(v==='gs1') presQty('GS1條碼登記費',1500);
   else if(v==='freeship') pres('整批出貨免運',0);
+  else if(v==='freeshipdeal') pres('本專案享免運費優惠',0);   // 2026-12-24（Molly）
   else if(v==='shipping') presAmt('運費');
   else if(v==='customlabel') presAmt('客製化前標',0);
+  else if(v==='labeldesign') presAmt('客製前標設計與完稿協助',0);   // 2026-12-24（Molly）
   else if(v==='chamber') presDiscount('商會特別優惠');
 }
 function presDiscount(n){
