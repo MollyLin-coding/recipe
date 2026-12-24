@@ -45,7 +45,7 @@ function buildStdDocParts(){
     const showLotDoc = colLot && !colOwn;   // 自有品牌批號為內部記錄用，不顯示給客戶
     if(showLotDoc) headCols += `<th style="padding:10px 8px;text-align:center;color:#6B6B63;font-weight:600;font-size:10.5px;border-bottom:1.5px solid #22241F">批次</th>`;
     /* 2026-11-12 Molly：「禮盒不需顯示容量」→ 沒填容量的品項（禮盒組等）容量格留白；整張都沒有容量就連「容量」欄都不印 */
-    const anyVol = botItems.some(id=>{ const r=document.getElementById(`r-${id}`); return r && gv(r,'vol'); });
+    const anyVol = botItems.some(id=>{ const r=document.getElementById(`r-${id}`); return r && qpVol(r); });
     if(anyVol) headCols += `<th style="padding:10px 8px;text-align:center;color:#6B6B63;font-weight:600;font-size:10.5px;border-bottom:1.5px solid #22241F">容量</th>`;
     headCols += `
       <th style="padding:10px 8px;text-align:right;color:#6B6B63;font-weight:600;font-size:10.5px;border-bottom:1.5px solid #22241F">單價${taxTag}</th>`;
@@ -53,9 +53,9 @@ function buildStdDocParts(){
     if(colLogo) headCols += `<th style="padding:10px 8px;text-align:right;color:#6B6B63;font-weight:600;font-size:10.5px;border-bottom:1.5px solid #22241F">LOGO</th>`;
     /* 2026-11-12 Molly：品項有禮盒組這類「沒有容量」的東西時，表頭「瓶數」改「數量」，每列數量後面標單位（瓶／盒…）；
        整張都是酒（每列都有容量）就維持「瓶數」、不標單位。單位看品名：有容量＝瓶；品名含盒＝盒、組＝組、杯＝個。 */
-    const qtyUnit=(row)=>{ const v=gv(row,'vol'), nm=String(gs(row,'name')||'');
-      if(v) return '瓶'; if(/盒/.test(nm)) return '盒'; if(/組/.test(nm)) return '組'; if(/杯/.test(nm)) return '個'; return ''; };
-    const mixedUnit = botItems.some(id=>{ const r=document.getElementById(`r-${id}`); return r && String(gs(r,'name')||'').trim() && !gv(r,'vol'); });
+    /* 2026-12-24 Molly：提盒的容量欄填了 1，印成「1ml／1 瓶」→ 配件列改看品名，不看容量欄（見檔尾 qpVol／qpAccUnit） */
+    const qtyUnit=(row)=>{ return qpVol(row) ? '瓶' : qpAccUnit(String(gs(row,'name')||'')); };
+    const mixedUnit = botItems.some(id=>{ const r=document.getElementById(`r-${id}`); return r && String(gs(r,'name')||'').trim() && !qpVol(r); });
     headCols += `<th style="padding:10px 8px;text-align:right;color:#6B6B63;font-weight:600;font-size:10.5px;border-bottom:1.5px solid #22241F">${mixedUnit?'數量':'瓶數'}</th>
       <th style="padding:10px 8px;text-align:right;color:#6B6B63;font-weight:600;font-size:10.5px;border-bottom:1.5px solid #22241F">小計</th>`;
     theadStr = `<thead><tr>${headCols}</tr></thead>`;
@@ -70,7 +70,7 @@ function buildStdDocParts(){
     botItems.forEach(id=>{
       const row=document.getElementById(`r-${id}`); if(!row) return;
       // 2026-12-04 單價打折：小計用折後單價；單價格印原價劃線＋「9折 $450」（Molly 選「原價劃線＋折後價」）
-      const n=escHtml(gs(row,'name')),lot=escHtml(gs(row,'lot')),vol=gv(row,'vol'),p0=gv(row,'price'),pdN=botPDiscOf(row),p=botUnitPrice(row),d=colDed?gv(row,'ded'):0,l=colLogo?gv(row,'logo'):0,q=gv(row,'qty');
+      const n=escHtml(gs(row,'name')),lot=escHtml(gs(row,'lot')),vol=qpVol(row),p0=gv(row,'price'),pdN=botPDiscOf(row),p=botUnitPrice(row),d=colDed?gv(row,'ded'):0,l=colLogo?gv(row,'logo'):0,q=gv(row,'qty');
       const sub=(p+d+l)*q;
       if(!n&&!sub) return;
       const _gift = row.querySelector('[data-f="gift"]') && row.querySelector('[data-f="gift"]').checked;
@@ -382,4 +382,23 @@ function qpRowIsOwnWine(row){
   const list=(typeof OWNBRAND_PRODUCTS!=='undefined' && OWNBRAND_PRODUCTS) || [];
   if(!list.length) return !!row.dataset.sku;
   return list.some(p=>{ const a=String(p.name||''), b=String(p.public_name||''); return (a && nm.includes(a)) || (b && nm.includes(b)); });
+}
+
+/* 2026-12-24（Molly）報價單上的「容量」與數量單位：
+   ・酒款列：印容量、單位「瓶」
+   ・配件列（提盒、吊卡、提袋、杯…）：不印容量，單位照品名（盒／張／個／組）
+   配件的判斷＝品名有配件字樣、不是公版酒酒名、容量欄沒填或填的不是真的瓶裝容量（小於 20ml）。
+   容量填了 20ml 以上的一律當酒（例：「○○ 禮盒裝 500ml」仍是瓶）。 */
+function qpAccUnit(nm){
+  if(/盒/.test(nm)) return '盒';
+  if(/吊卡|小卡|卡片|酒卡|貼紙/.test(nm)) return '張';
+  if(/組/.test(nm)) return '組';
+  if(/袋|杯/.test(nm)) return '個';
+  return '';
+}
+function qpVol(row){
+  const v=gv(row,'vol'); if(!v) return 0;
+  if(v>=20) return v;
+  const nm=String(gs(row,'name')||'');
+  return (qpAccUnit(nm) && !qpRowIsOwnWine(row)) ? 0 : v;
 }
