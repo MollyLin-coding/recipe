@@ -324,15 +324,22 @@ function psDownload(){
     setTimeout(()=>{ try{ w.focus(); w.print(); }catch(_){} }, 800);
     return;
   }
-  /* 另存 PDF 的預設檔名取自頁面標題：列印期間把系統頁標題也換成報價單檔名，印完還原 */
-  const oldTitle=document.title;
+  /* 另存 PDF 的預設檔名，瀏覽器取的是「最上層頁面」的標題。
+     2026-12-25（Molly：存出來叫「凱文南坡萬 廠務系統.pdf」）：這一頁 12/12 起是嵌在廠務裡的框，原本只換了這一頁自己的標題，
+     最上層的廠務頁沒換到。改成從這一頁一路換到最上層，印完（afterprint）全部還原。 */
+  const docs=[document];
+  try{ let w=window; while(w.parent && w.parent!==w){ w=w.parent; docs.push(w.document); } }catch(_){}   // 不同網域的上層碰不到就停
+  const olds=docs.map(d=>d.title);
+  let restored=false;
+  const restore=()=>{ if(restored) return; restored=true; docs.forEach((d,i)=>{ try{ d.title=olds[i]; }catch(_){} }); };
   try{
     try{ fr.contentDocument.title=PS_MODEL.fileName; }catch(_){}
-    document.title=PS_MODEL.fileName;
+    docs.forEach(d=>{ try{ d.title=PS_MODEL.fileName; }catch(_){} });
+    try{ fr.contentWindow.addEventListener('afterprint', ()=>setTimeout(restore,300), {once:true}); }catch(_){}
     fr.contentWindow.focus(); fr.contentWindow.print();
   }
-  catch(e){ toast('無法開啟列印：'+(e.message||e),'err'); }
-  finally{ setTimeout(()=>{ document.title=oldTitle; }, 1000); }
+  catch(e){ toast('無法開啟列印：'+(e.message||e),'err'); restore(); }
+  finally{ setTimeout(restore, 120000); }   // 保險：沒收到 afterprint 也會還原
 }
 if(typeof window!=='undefined') window.addEventListener('resize',()=>{ if(typeof currentPage!=='undefined' && currentPage==='pricesheet') psFit(); });
 
