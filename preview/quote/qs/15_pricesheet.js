@@ -67,7 +67,9 @@ function psBuildModel(products, tiers, terms, now, opts){
   (products||[]).forEach(p=>{
     if(String(p.active==null?'Y':p.active).toUpperCase()==='N') return;
     const vol=psVolNum(p.volume); if(!PS_VOLS.includes(vol)) return;   // 8000ml 桶裝等不列在通路報價單
-    const price=psNum(p.list_price); if(price==null||price<=0) return;
+    /* 2026-12-25：「舊價客戶」（島羽、downstairs、日光等第一批客戶）改用主檔 legacy_price；該品項沒填舊價就用牌價 */
+    const lg=opts.legacy?psNum(p.legacy_price):null;
+    const price=(lg!=null&&lg>0)?lg:psNum(p.list_price); if(price==null||price<=0) return;
     const nm=String(p.name||'').trim(); if(!nm) return;
     const o=byName[nm]||(byName[nm]={name:nm, abv:psAbv(p.abv), prices:{}});
     if(o.abv==null) o.abv=psAbv(p.abv);
@@ -138,8 +140,8 @@ function psBuildModel(products, tiers, terms, now, opts){
     foq, ship: String(terms.ship_note||'運費買方負擔').replace(/^運費/,'')||'買方負擔',
     exchange: `${exMonths}個月內（外觀完好）`,
     /* 2026-11-24：PDF 檔名＝「凱文南坡萬實業社 · 通路報價單 2026年11月」；選了非標準寄售折數再加「（寄售7折）」 */
-    dateText: ym, fileName:`凱文南坡萬實業社 · 通路報價單 ${now.getFullYear()}年${now.getMonth()+1}月`+(consignDisc!==stdConsign?`（寄售${psConsignText(consignDisc)}）`:''),
-    stdConsign, email: opts.email||PS_DEFAULT_EMAIL,
+    dateText: ym, fileName:`凱文南坡萬實業社 · 通路報價單 ${now.getFullYear()}年${now.getMonth()+1}月`+(opts.legacy?'（舊價）':'')+(consignDisc!==stdConsign?`（寄售${psConsignText(consignDisc)}）`:''),
+    stdConsign, legacy:!!opts.legacy, email: opts.email||PS_DEFAULT_EMAIL,
     uniform: groups.length===1
   };
 }
@@ -199,7 +201,7 @@ table.ptab{font-size:11pt}table.ptab td{padding:7px 6px}.ptab thead .h1 td{font-
 .badge .bi img.cmbl{height:6.4mm;width:auto;vertical-align:middle;margin-top:.3mm}
 /* 2026-12-18 列印：iPhone／iPad 的 Safari 不照 @page margin:0、會自己留邊，固定 297mm 高的頁面放不下，最後的警語被擠到第 2 頁。
    改成所有瀏覽器都用 12mm 邊界、頁面高度跟內容走並縮 90%（Safari 自留邊界到 22mm 內都放得下），各瀏覽器印出來一致且一定一頁。 */
-@media print{@page{size:A4 portrait;margin:12mm}html,body{height:auto}.page{width:auto;height:auto;overflow:visible;padding:0;margin:0;zoom:.9!important}}`;
+@media print{@page{size:A4 portrait;margin:12mm}html,body{height:auto}.page{width:auto;height:auto;overflow:visible;padding:0;margin:0;zoom:var(--pz,.9)!important}}`;
 
 function psAsset(name, base){ return name==='fig' ? PS_FIG : (base||'')+'assets/logo.png'; }   // 廠務：base＝quote/，logo 在 quote/assets/
 function psEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -242,7 +244,7 @@ function psSheetHtml(m, base){
 <div class="note"><b>備　註</b>　以上報價均為含稅價（已含菸酒稅・營業稅）。報價有效期 <b>90 日</b>，逾期請重新洽詢。客製酒標（ODM）方案另洽。<br>初次合作提供免費試飲樣品組，無採購承諾。</div>
 <div class="footer"><div>凱文南坡萬實業社｜${psEsc(m.email)}｜kevinnumber1-cocktail.com.tw</div><div><span class="dept">品牌開發部</span>　統一編號 92719710</div></div>
 <div class="warn">禁止酒駕　・　飲酒過量，有害健康<br>未滿十八歲禁止飲酒</div>
-</div><script>(function(){var p=document.querySelector('.page');if(!p)return;function fit(){p.style.zoom='';var h=p.scrollHeight,H=p.clientHeight;if(h>H+1)p.style.zoom=(H/h).toFixed(3);}fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);})();<\/script></body></html>`;
+</div><script>(function(){var p=document.querySelector('.page');if(!p)return;function fit(){p.style.zoom='';var h=p.scrollHeight,H=p.clientHeight;if(h>H+1)p.style.zoom=(H/h).toFixed(3);var cs=getComputedStyle(p),hc=h-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);p.style.setProperty('--pz',Math.min(.9,1000/hc).toFixed(3));}fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);})();<\/script></body></html>`;
 }
 
 /* 2026-12-01：通路報價單頁加「客製酒標方案說明」兩份（婚禮・紀念時刻／企業訂製），所有帳號可看、可下載。
@@ -258,6 +260,7 @@ const PS_DOCS={
 function psDocKey(){ const s=document.getElementById('ps-doc'); const v=s?s.value:'channel'; return PS_DOCS[v]?v:'channel'; }
 function psShowDocUi(key){
   const cw=document.getElementById('ps-consign-wrap'); if(cw) cw.style.display=(key==='channel')?'flex':'none';
+  const lw=document.getElementById('ps-legacy-wrap'); if(lw) lw.style.display=(key==='channel')?'flex':'none';
   const h=document.getElementById('ps-hint');
   if(h) h.textContent=(key==='channel')?'下載 PDF：會開啟列印視窗，目的地選「另存為 PDF」。':'下載 PDF：直接下載排好版的 PDF 檔。';
 }
@@ -277,7 +280,7 @@ async function loadPriceSheet(force){
   try{
     await loadOwnbrandData(!!force);
     const sel=document.getElementById('ps-consign'); const cd=sel?parseFloat(sel.value):NaN;
-    PS_MODEL=psBuildModel(OWNBRAND_PRODUCTS, OWNBRAND_TIERS, CONSIGN_TERMS, new Date(), {consignDisc:cd>0?cd:null, email:psUserEmail(typeof USER_NAME!=='undefined'?USER_NAME:'')});
+    PS_MODEL=psBuildModel(OWNBRAND_PRODUCTS, OWNBRAND_TIERS, CONSIGN_TERMS, new Date(), {consignDisc:cd>0?cd:null, legacy:!!(document.getElementById('ps-legacy')||{}).checked, email:psUserEmail(typeof USER_NAME!=='undefined'?USER_NAME:'')});
     if(sel && !sel.dataset.init){ sel.dataset.init='1'; sel.options[0].text=`標準 ${psConsignText(PS_MODEL.stdConsign)}`; }
     if(!PS_MODEL.items.length) throw new Error('公版酒主檔沒有 100ml 的價格');
     const fr=document.getElementById('ps-frame');
