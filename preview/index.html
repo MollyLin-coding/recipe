@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.11-preview';
+const APP_VERSION='v5.12-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -10781,6 +10781,16 @@ let _poInit = null, _poInv = null, _poList = null, _poKey = 0;
 function poBlank() { return { pur: '', open: false, ord: '', other: '', cat: '食材', want: '', memo: '', grp: '', pick: '', lines: [], err: '', sent: null }; }
 const poCatOfGroup = g => /資材|包裝/.test(g) ? '資材' : (/酒|龍舌蘭|白蘭地|威士忌|伏特加|高粱/.test(g) ? '酒材' : '食材');   // D15
 const poUnitOfCat = c => c === '酒材' ? '瓶' : (c === '資材' ? '個' : '包');
+// 2026-12-28（Molly：一海香荔枝糖漿 5000ml 叫料單印成「3 包」）叫料的預設單位改看品項本身，不再只看會計分類
+//   （原本酒以外、資材以外一律帶「包」，糖漿、果汁、鮮奶、純露這些液體全錯）。帶錯仍可在清單上改。
+function poUnitOf(it, grp) {
+  const g = String(grp || ''), nm = String((it && it.name) || ''), v = Number(it && it.vol) || 0;
+  if (/資材|包裝/.test(g)) return '個';
+  if ((it && it.isSolid) || /花草|蜜餞|配料|香料|木頭|茶葉|茶包|粉類|添加劑/.test(g) || /粉|泥/.test(nm)) return '包';   // 固體、粉、果泥
+  if (v >= 4000) return '桶';                                  // 4 公升以上的液體（糖漿 5L、酒精 18L）
+  if (/氣泡/.test(g) && v > 0 && v <= 355) return '罐';        // 罐裝氣泡飲
+  return '瓶';
+}
 const poMd = s => s ? Number(s.slice(5, 7)) + '/' + Number(s.slice(8, 10)) : '';
 // 2026-12-28（Molly）原料庫裡歸在「南坡萬自製」、其實是跟廠商買的品項：在這裡指定叫料時放哪個大分類、跟誰叫、叫料單上怎麼寫。
 //   不直接改原料庫的分類——酒譜的原料名稱＝品牌＋品名＋分類（fullIngName），分類一改，用到它的酒譜會全部對不上。
@@ -10931,7 +10941,7 @@ function poAdd() {
     const name = poItemName(it), vendor = String(it.platform || '').trim();
     const ex = S.lines.find(l => !l.custom && l.name === name && l.vendor === vendor);
     if (ex) ex.qty = Math.round((Number(ex.qty) + 1) * 100) / 100;
-    else { const cat = poCatOfGroup(S.grp); S.lines.push({ bigCat: S.grp, name, qty: 1, unit: poUnitOfCat(cat), vendor, category: cat, refPrice: Number(it.price) || 0, custom: false, spec: '' }); }
+    else { const cat = poCatOfGroup(S.grp); S.lines.push({ bigCat: S.grp, name, qty: 1, unit: poUnitOf(it, S.grp), vendor, category: cat, refPrice: Number(it.price) || 0, custom: false, spec: '' }); }
   }
   S.pick = ''; S.err = ''; poR();
   toast('已加入清單');
