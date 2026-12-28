@@ -1366,7 +1366,7 @@ function loadQuoteIntoForm(q){
   // payment
   // 舊單若存過已移除的 Tab5（酒款訂金＋其他費用，2026-08-05 併回 Tab0），一律回到 Tab0；
   // 付款文字仍由下方 LOADED_PAY_DETAIL 沿用存檔當下的版本，客戶看到的內容不會被改掉
-  let pt=parseInt(q.paymentType)||0; if(pt<0||pt>4) pt=0;
+  let pt=parseInt(q.paymentType)||0; if(pt<0||pt>6||pt===5) pt=0;   // 6＝全款付清（2026-12-28）；5＝已移除的舊分頁，回 Tab0
   // 2026-09-24：「隔月指定日付款」已併進 Tab0（0%＋隔 N 月 N 號）；舊單的月數／日期由下方 restorePayFieldsFromText 從原文解回
   if(pt===2) pt=0;
   { const dd=document.getElementById('dep-dual'); if(dd) dd.checked=false; if(typeof dualPrefReset==='function') dualPrefReset(); }   // 2026-10-01：先取消，下面 restorePayFieldsFromText 看條款寫法再決定要不要勾回來

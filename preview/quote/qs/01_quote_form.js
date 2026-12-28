@@ -986,6 +986,8 @@ function restorePayFieldsFromText(txt){
     put('p1-vdays', s.match(/應於\s*(\d+)\s*日內完成驗收/));
     put('p1-pct',   s.match(/元整之\s*(\d+(?:\.\d+)?)\s*%/));
     put('p1-note', note);
+  } else if(payTab===6){
+    put('p6-note', note);
   } else if(payTab===2){
     put('p2-mon', s.match(/第\s*(\d+)\s*個月/));
     put('p2-day', s.match(/(\d+)\s*號/));
@@ -1013,6 +1015,7 @@ function depFWhen(){
 if(typeof onHook==='function') onHook('afterReset', depFModeSync);
 function calcPay(){
   const b=payBreakdown();
+  { const fa=document.getElementById('p6-amt'), tt=document.getElementById('t-tot'); if(fa && tt) fa.textContent=tt.textContent; }   // 全款付清：應付全額＝總計
   const da=document.getElementById('dep-amt'); if(da) da.textContent='$'+b.dep.toLocaleString();
   const db=document.getElementById('dep-bal'); if(db) db.textContent='$'+b.bal.toLocaleString();
   /* 2026-10-01：勾「同時列出未稅／含稅」→ 兩個金額框下面多一行未稅金額，框名標「（含稅）」 */
@@ -1491,5 +1494,13 @@ function getPayTerms(){
     return ((typeof escHtml==='function')?escHtml(raw):raw).replace(/\r?\n/g,'<br>');
   }
   if(payTab===4) return '';
+  if(payTab===6){
+    /* 2026-12-28 Molly：全款付清（條款文字 12/23 Molly 核可）。
+       轉成廠務訂單時，後端讀不到「支付訂金／支付尾款」字樣，會走原本的保守路徑：訂金留空、尾款＝總額（不猜）。 */
+    const n=(typeof escHtml==='function')?escHtml(String(document.getElementById('p6-note')?.value||'')):(document.getElementById('p6-note')?.value||'');
+    let t=`甲方於下訂時一次付清全額新台幣 ${tot} 元整，乙方於收款後安排出貨。`;
+    if(n) t+=`<br>付款條件備註：${n}`;
+    return t;
+  }
   return '';
 }

@@ -31,7 +31,7 @@ async function qfApplyLastPay(client){
       const full=await readCall({ action:'getQuoteById', token:AUTH_TOKEN, quoteNo:q.quoteNo }).catch(()=>null);
       const fq=full&&full.quote; if(!fq) continue;
       const detail=String(fq.paymentDetail||'');
-      let pt=parseInt(fq.paymentType); if(isNaN(pt)||pt<0||pt>4) continue;
+      let pt=parseInt(fq.paymentType); if(isNaN(pt)||pt<0||pt>6||pt===5) continue;
       if(pt!==4 && !detail.trim()) continue;          // 沒存到條款文字的舊單跳過，往前找
       if(seq!==QF_PAY_SEQ || qfPayBlocked()) return false;
       if(pt===2) pt=0;                                 // 「隔月指定日」已併進比例訂金＋尾款
@@ -98,7 +98,7 @@ function qsSideDraw(){
   if(qsTxt('t-ext') && qsTxt('t-ext')!=='$0') row('額外費用', qsTxt('t-ext'));
   row('總計', qsTxt('t-tot')||'$0', 'qs-tot');
   const pt=(typeof payTab!=='undefined')?payTab:0;
-  const payName=['比例訂金＋尾款','到貨驗收後付款','隔月指定日付款','自訂','不顯示'][pt]||'';
+  const payName=['比例訂金＋尾款','到貨驗收後付款','隔月指定日付款','自訂','不顯示','','全款付清'][pt]||'';
   let pay=`<div class="qs-pay-h">付款條件<span>${escHtml(payName)}</span></div>`;
   if(pt===0) pay+=`<div class="qs-r"><span>訂金</span><b>${qsTxt('dep-amt')||'$0'}</b></div><div class="qs-r"><span>尾款</span><b>${qsTxt('dep-bal')||'$0'}</b></div>`;
   if(QF_PAY_FROM) pay+=`<div class="qs-note">沿用上一張 ${escHtml(QF_PAY_FROM)} 的設定</div>`;

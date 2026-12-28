@@ -174,6 +174,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-se
 .pay-tabs{display:flex;gap:0;border:1px solid var(--bd);border-radius:7px;overflow:hidden;margin-bottom:14px}
 .ptab{flex:1;padding:8px 6px;text-align:center;font-size:11.5px;cursor:pointer;background:var(--bg);color:var(--sub);border:none;border-right:1px solid var(--bd);transition:.15s}
 .ptab:last-child{border-right:none}
+/* 2026-12-28 全款付清：DOM 排最後（位置＝paymentType 5），畫面排第二個 */
+.pay-tabs .ptab{order:2}
+.pay-tabs .ptab:first-child{order:0}
+.pay-tabs .ptab.ptab-full{order:1;border-right:1px solid var(--bd)}
+.pay-tabs #ptab-hide{border-right:none}
 .ptab.on{background:var(--ink);color:#fff;font-weight:600}
 .pay-panel{display:none}
 .pay-panel.on{display:block}

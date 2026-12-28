@@ -217,6 +217,7 @@ function obBistroBottles(){
   return n;
 }
 function obBistroAddShip(){ if(!extras.some(e=>e.n===OB_BISTRO_SHIP_NAME)) pushExt(OB_BISTRO_SHIP_NAME, OB_BISTRO_SHIP); }
+function obBistroPayFull(){ if(typeof setPay==='function'){ setPay(6); calc(); } }
 function obBistroNote(){
   const host=document.getElementById('ob-moqwarn'); if(!host) return;
   let el=document.getElementById('ob-bistro');
@@ -235,8 +236,8 @@ function obBistroNote(){
   if(noLv.length) lines.push('⚠ 讀不到量價級距（'+escHtml(noLv.join('、'))+'），先以原價計，請到「客戶與價目」確認該品項的級距');
   const dp=document.getElementById('dep-pct');
   const mixed=botItems.some(id=>{ const row=document.getElementById(`r-${id}`); return row && gv(row,'qty')>0 && !obIsBistro(obProdOfRow(row)); });   // 跟其他酒款混在同一張單就不提醒付清
-  if(!mixed && dp && typeof payTab!=='undefined' && payTab===0 && parseFloat(dp.value)!==100)
-    lines.push(`💰 餐酒商務方案是下訂時付清，目前付款條件是訂金 ${escHtml(String(dp.value||''))}%，請記得調整`);
+  if(!mixed && typeof payTab!=='undefined' && payTab!==6 && payTab!==3 && payTab!==4)
+    lines.push('💰 餐酒商務方案是下訂時付清'+btn('obBistroPayFull','付款條件改成「全款付清」'));
   el.innerHTML=lines.map(w=>`<div class="moq-warn">${w}</div>`).join('');
 }
 onHook('afterCalc', obBistroNote);
