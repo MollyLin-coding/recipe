@@ -500,8 +500,9 @@ body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',san
         </div>
         <div class="pay-panel" id="pp5"></div>
         <div class="pay-panel" id="pp6">
-          <div style="font-size:12px;color:var(--hint);margin-bottom:12px">下訂時一次付清全額（含額外費用與稅），收款後才安排出貨。金額會跟著總計自動更新。</div>
+          <div style="font-size:12px;color:var(--hint);margin-bottom:12px">製造前幾日內一次付清全額（含額外費用與稅），收款後才安排出貨。金額會跟著總計自動更新。</div>
           <div class="fg fg3" style="margin-bottom:14px">
+            <div class="fl"><label>製造前幾日內付清</label><input class="fi" id="p6-days" type="number" value="15" min="0" oninput="calcPay()"></div>
             <div class="pc"><div class="pl">應付全額</div><div class="pv" id="p6-amt">$0</div></div>
           </div>
           <div class="fl"><label>付款條件備註 <span class="opt">選填</span></label><input class="fi" id="p6-note" placeholder="請輸入備註說明（選填）"></div>
@@ -964,7 +965,7 @@ body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',san
 </div>
 <script src="print_sheet.js?v=20261223a"></script>
 <script src="qs/00_utils.js?v=20261222d"></script>
-<script src="qs/01_quote_form.js?v=20261228a"></script>
+<script src="qs/01_quote_form.js?v=20261228b"></script>
 <script src="qs/01b_quote_preview.js?v=20261224b"></script>
 <script src="qs/02_core_api.js?v=20261228a"></script>
 <script src="qs/03_quote_custom.js?v=20261222b"></script>

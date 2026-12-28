@@ -987,6 +987,7 @@ function restorePayFieldsFromText(txt){
     put('p1-pct',   s.match(/元整之\s*(\d+(?:\.\d+)?)\s*%/));
     put('p1-note', note);
   } else if(payTab===6){
+    put('p6-days', s.match(/製造前\s*(\d+)\s*日內/));
     put('p6-note', note);
   } else if(payTab===2){
     put('p2-mon', s.match(/第\s*(\d+)\s*個月/));
@@ -1498,7 +1499,8 @@ function getPayTerms(){
     /* 2026-12-28 Molly：全款付清（條款文字 12/23 Molly 核可）。
        轉成廠務訂單時，後端讀不到「支付訂金／支付尾款」字樣，會走原本的保守路徑：訂金留空、尾款＝總額（不猜）。 */
     const n=(typeof escHtml==='function')?escHtml(String(document.getElementById('p6-note')?.value||'')):(document.getElementById('p6-note')?.value||'');
-    let t=`甲方於下訂時一次付清全額新台幣 ${tot} 元整，乙方於收款後安排出貨。`;
+    const d6=document.getElementById('p6-days')?.value||'15';   // 2026-12-28 Molly：「下訂時」改成製造前 N 日內（預設 15，同訂金的寫法）
+    let t=`甲方於乙方製造前 ${d6} 日內，一次付清全額新台幣 ${tot} 元整，乙方於收款後安排出貨。`;
     if(n) t+=`<br>付款條件備註：${n}`;
     return t;
   }
