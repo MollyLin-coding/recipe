@@ -1612,9 +1612,9 @@ function recalcSummary() {
     totalPct += pct;
   });
   const abv = Math.round(totalAbv * 10) / 10;
-  // v5.15（Molly 12/29）酒稅用登記酒精度算（後端 v79 回 abvDeclared；跟算出來的差超過 2 度就照舊用計算值）
+  // v5.15（Molly 12/29）酒稅用登記酒精度算（後端 v79 回 abvDeclared；跟算出來的差超過 1.5 度就照舊用計算值）
   const _abvD = Number(rdata.abvDeclared) || 0;
-  const tax = calcTax((_abvD > 0 && Math.abs(_abvD - abv) <= 2) ? _abvD : abv, rdata.totalVol || 0);
+  const tax = calcTax((_abvD > 0 && Math.abs(_abvD - abv) <= 1.5) ? _abvD : abv, rdata.totalVol || 0);
   const quote = totalCost * 1.15;
   const e = id => document.getElementById(id);
   if (e('rmAbv'))   e('rmAbv').textContent   = nt(abv,1) + '%';
