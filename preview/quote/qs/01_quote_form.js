@@ -254,6 +254,7 @@ function snapshotBotRows(){
       gift:(q('gift')?(q('gift').checked?1:0):(botGiftCache[id]||0)),
       lp:(q('lp')?q('lp').value:'')||'', disc:(q('disc')?q('disc').value:'')||'',
       discManual:(q('disc')&&q('disc').dataset.manual==='1')?1:0,
+      rnd:(row.dataset.rnd==='1')?1:0,
       pdisc:(q('pdisc')?q('pdisc').value:(botPDiscCache[id]||''))||'',   // 2026-12-04 單價打折
       sku:row.dataset.sku||'', listprice:row.dataset.listprice||'',
       /* 2026-09-01 複檢：原本少了 pid／tierBaseQty／priceSrc，切換單別重建品項表之後
@@ -335,6 +336,7 @@ function addBotRow(prefill){
     if(prefill && prefill.listprice) div.dataset.listprice=prefill.listprice;
     const di=div.querySelector('[data-f="disc"]');
     if(di && prefill && prefill.discManual) di.dataset.manual='1';
+    if(prefill && prefill.rnd) div.dataset.rnd='1';   // 2026-12-29 舊單進位價照舊（見 08_ownbrand.js obPriceOf）
     const qi=div.querySelector('[data-f="qty"]');
     if(qi){ qi.addEventListener('input',()=>autoDiscForRow(id)); }
     recalcOwnRow(id);
@@ -457,6 +459,7 @@ function copyBotRow(id){
     ded:dedEl?dedEl.value:(botDedCache[id]||''),
     logo:logoEl?logoEl.value:(botLogoCache[id]||''),
     lp:val('lp'), disc:diEl?diEl.value:'', discManual:(diEl&&diEl.dataset.manual==='1')?1:0,
+    rnd:(document.getElementById(`r-${id}`)||{dataset:{}}).dataset.rnd==='1'?1:0,
     pdisc:pdEl?pdEl.value:(botPDiscCache[id]||''),   // 2026-12-04 單價打折跟著複製
     gift:(giftEl?(giftEl.checked?1:0):(botGiftCache[id]||0)), mark:(markEl&&markEl.checked)?1:0,
     pid:row.dataset.pid||'', sku:row.dataset.sku||'', listprice:row.dataset.listprice||'',
@@ -728,7 +731,7 @@ function calc(){
       const row=document.getElementById(`r-${id}`); if(!row) return;
       if(colOwn){   // 自有品牌：計價單價＝原價×折（折欄空＝原價），即時回填 readonly 的計價欄
         const lpEl=row.querySelector('[data-f="lp"]'),diEl=row.querySelector('[data-f="disc"]'),pEl=row.querySelector('[data-f="price"]');
-        if(lpEl&&diEl&&pEl){ const lp=parseFloat(lpEl.value)||0; const dv=diEl.value.trim(); const f=dv===''?1:((parseFloat(dv)||0)/10); pEl.value=lp>0?Math.round(lp*f):''; }
+        if(lpEl&&diEl&&pEl){ const lp=parseFloat(lpEl.value)||0; const dv=diEl.value.trim(); const f=dv===''?1:((parseFloat(dv)||0)/10); pEl.value=lp>0?obPriceOf(row,lp,f):''; }
       }
       // 2026-12-04 單價打折：計價用折後單價（botUnitPrice；沒開欄位／沒打折＝單價欄）
       const p=botUnitPrice(row),d=colDed?gv(row,'ded'):0,l=colLogo?gv(row,'logo'):0,q=gv(row,'qty');
@@ -746,8 +749,8 @@ function calc(){
         const pdEl=(colPDisc&&!colOwn)?row.querySelector('[data-f="pdisc"]'):null;
         const pdNote = pdN>0 ? `<div style="font-size:10.5px;color:#A6824A;font-weight:600;line-height:1.3">${pdN}折 $${p.toLocaleString(undefined,{maximumFractionDigits:2})}</div>`
           : ((pdEl && pdiscVal(pdEl.value)===-1) ? '<div style="font-size:10.5px;color:#B4472E;line-height:1.3">折數請填 1～9.9（9＝9折）</div>' : '');
-        if(isGift) el.innerHTML = (lineRaw?`<span style="text-decoration:line-through;color:#A8A69C">$${Math.round(lineRaw).toLocaleString()}</span> <span style="color:#A6824A;font-weight:700">贈</span>`:'—')+pdNote;
-        else el.innerHTML=(lineRaw?'$'+Math.round(lineRaw).toLocaleString():'—')+pdNote;
+        if(isGift) el.innerHTML = (lineRaw?`<span style="text-decoration:line-through;color:#A8A69C">${moneyKeep(lineRaw)}</span> <span style="color:#A6824A;font-weight:700">贈</span>`:'—')+pdNote;
+        else el.innerHTML=(lineRaw?moneyKeep(lineRaw):'—')+pdNote;
       }
     });
   } else {

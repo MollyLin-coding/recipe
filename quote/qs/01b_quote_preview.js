@@ -90,9 +90,10 @@ function buildStdDocParts(){
          這兩欄本來就是每瓶加價，跟單價同性質，一律走 cvP()。 */
       if(colDed) cells += `<td style="padding:11px 8px;text-align:right;color:#6B6B63">${d?cvP(d).toLocaleString():''}</td>`;
       if(colLogo) cells += `<td style="padding:11px 8px;text-align:right;color:#6B6B63">${l?'$'+cvP(l).toLocaleString():'—'}</td>`;
+      const _subTxt = exFac===1 ? moneyKeep(sub) : '$'+Math.round(cvA(sub)).toLocaleString();   // 2026-12-29 沒換算未稅時小計照實顯示（212.5×5＝1,062.5），總計才進位
       const subCell = _gift
-        ? `<span style="text-decoration:line-through;color:#9a968c">$${Math.round(cvA(sub)).toLocaleString()}</span> <span style="color:#A6824A;font-weight:700">贈</span>`
-        : `$${Math.round(cvA(sub)).toLocaleString()}`;
+        ? `<span style="text-decoration:line-through;color:#9a968c">${_subTxt}</span> <span style="color:#A6824A;font-weight:700">贈</span>`
+        : _subTxt;
       const _u = mixedUnit ? qtyUnit(row) : '';
       cells += `<td style="padding:11px 8px;text-align:right;color:#6B6B63;white-space:nowrap">${q}${_u?' '+_u:''}</td>
         <td style="padding:11px 8px;text-align:right;font-weight:700;color:#22241F">${subCell}</td>`;

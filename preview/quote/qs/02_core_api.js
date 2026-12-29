@@ -1287,7 +1287,7 @@ function loadQuoteIntoForm(q){
          applyAutoRules 才開始按級距換價（也才會出現 MOQ 提醒）。 */
       else { addBotRow({name:it.name,lot:it.lot,vol:it.volume,price:(isPDiscItem(it)?it.listPrice:it.unitPrice),pdisc:(isPDiscItem(it)?String(it.discount).trim():''),ded:it.deduction,logo:it.logoFee,qty:it.qty,mark:((it.is_oem==='Y'||it.is_label==='Y')?1:0), gift:(isGiftItem(it)?1:0),
         pid:(it.flavorList||''), tierBaseQty:((it.flavorList||'')?String(parseFloat(it.qty)||0):''),
-        lp:((it.listPrice!=null&&it.listPrice!=='')?it.listPrice:it.unitPrice), disc:(it.discount!=null?it.discount:''), discManual:((it.discount!=null&&it.discount!=='')?1:0), listprice:(it.listPrice||it.unitPrice)}); }
+        lp:((it.listPrice!=null&&it.listPrice!=='')?it.listPrice:it.unitPrice), disc:(it.discount!=null?it.discount:''), discManual:((it.discount!=null&&it.discount!=='')?1:0), listprice:(it.listPrice||it.unitPrice), rnd:obLegacyRnd(it)}); }
     });
     if(botItems.length===0) addBotRow();
     renderExt();

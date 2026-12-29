@@ -147,6 +147,16 @@ function quickAddOwnbrand(){
   calc();
 }
 /* 計價單價＝原價×折（折欄以「折」為單位：6＝6折；留空＝原價）——回填 readonly 計價欄並更新總額 */
+/* 2026-12-29（Molly：250×8.5 折是 212.5，不要先進位成 213，總計再四捨五入）
+   計價單價留到小數兩位，列小計與總計用沒進位的單價算，只在總計四捨五入一次。
+   舊單例外：存檔時已經進位成整數的列（row.dataset.rnd==='1'）重開照舊用進位價，報過的金額不會變；
+   使用者改了那一列的原價或折數，才改用新算法。 */
+function obPriceOf(row, lp, f){ const v=lp*f; return (row && row.dataset.rnd==='1') ? Math.round(v) : +v.toFixed(2); }
+function obLegacyRnd(it){   // 載入舊單用：這一列當初是不是存成進位後的整數價
+  const lp=parseFloat(it && it.listPrice), d=parseFloat(it && it.discount), up=parseFloat(it && it.unitPrice);
+  if(!(lp>0) || !(d>0 && d<10) || !isFinite(up)) return 0;
+  const v=lp*d/10; return (Math.abs(v-Math.round(v))>1e-9 && up===Math.round(v)) ? 1 : 0;
+}
 function recalcOwnRow(id){
   const row=document.getElementById(`r-${id}`); if(!row) return;
   const lpEl=row.querySelector('[data-f="lp"]'),diEl=row.querySelector('[data-f="disc"]'),pEl=row.querySelector('[data-f="price"]');
@@ -163,17 +173,18 @@ function recalcOwnRow(id){
     }
   }
   const f = dv==='' ? 1 : ((parseFloat(dv)||0)/10);
-  pEl.value = lp>0 ? Math.round(lp*f) : '';
+  pEl.value = lp>0 ? obPriceOf(row,lp,f) : '';
   calc();
 }
 /* 折數欄手動輸入：標記為手改，之後瓶數變動不再自動覆寫 */
 function onDiscInput(id){
   const row=document.getElementById(`r-${id}`); const di=row&&row.querySelector('[data-f="disc"]');
   if(di) di.dataset.manual='1';
+  if(row) delete row.dataset.rnd;
   recalcOwnRow(id);
 }
 /* 原價欄輸入：重算計價 */
-function onLpInput(id){ recalcOwnRow(id); }
+function onLpInput(id){ const row=document.getElementById(`r-${id}`); if(row) delete row.dataset.rnd; recalcOwnRow(id); }
 /* 依「每款瓶數」自動填折數欄（autotier 開啟且該列折數未手改時；force＝按「重新套用」強制覆寫）*/
 function autoDiscForRow(id, force){
   const auto=document.getElementById('ob-autotier');
@@ -185,7 +196,7 @@ function autoDiscForRow(id, force){
   /* 2026-12-23：品項自己有量價級距（1L 商務瓶濃縮原液）→ 照品項級距依瓶數算，不套公升折扣 */
   const own=(qType==='ownbrand')?obOwnTierDisc(row,q):null;
   const d01=own!=null?own:(q>0?(qType==='ownlabel'?labelDiscountForQty(q):buyoutDiscountForQty(q, obRowVolMl(row))):1);
-  di.value = d01>=1 ? '' : +(d01*10).toFixed(2);   // ×1（原價）→ 折欄留空；否則填折數（6/5.5/5）
+  { const nv = d01>=1 ? '' : String(+(d01*10).toFixed(2)); if(String(di.value)!==nv) delete row.dataset.rnd; di.value = nv; }   // ×1（原價）→ 折欄留空；否則填折數（6/5.5/5）
   if(force) delete di.dataset.manual;
   recalcOwnRow(id);
 }

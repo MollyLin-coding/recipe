@@ -211,6 +211,8 @@ function escHtml(s){
 }
 function fmtMoney(v){ v=Math.round(parseFloat(v)||0); return v<0 ? '-$'+Math.abs(v).toLocaleString() : '$'+v.toLocaleString(); }
 function fmtD(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+/* 2026-12-29 列小計：有小數（例 212.5×5＝1,062.5）就照實顯示到小數兩位，不先進位；總計才四捨五入 */
+function moneyKeep(n){ const v=Math.round((parseFloat(n)||0)*100)/100; return (v<0?'-$':'$')+Math.abs(v).toLocaleString(undefined,{maximumFractionDigits:2}); }
 function money(n){ const v=Math.round(parseFloat(n)||0); return v<0 ? '-$'+Math.abs(v).toLocaleString() : '$'+v.toLocaleString(); }
 function parseJsonSafe(s, fb){ try{ const v=JSON.parse(s); return v==null?fb:v; }catch(e){ return fb; } }
 function daysBetween(dstr){ // 今天到 dstr 的天數（負=已過）
