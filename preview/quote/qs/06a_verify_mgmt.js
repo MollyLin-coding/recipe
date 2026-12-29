@@ -52,6 +52,25 @@ function vmClientOf(no){
   if(ORDERS_CACHE){ const o=ORDERS_CACHE.find(x=>x.no===no); if(o){ const c=(o.client||'').split('｜')[0].trim(); if(c && c!=='—') return c; } }
   return '';
 }
+/* 2026-12-29（Molly：驗收單客戶下拉 babyface／Babyface 分成兩個）
+   原因：這頁照「報價單上打的客戶名」原字分組，大小寫或空白不同就變兩個客戶。
+   改成跟客戶管理頁同一套歸戶：先對客戶主檔與舊寫法（name_alias）→ 一律顯示主檔名稱；
+   主檔對不到的，大小寫／空白不同也併成同一個（用第一次看到的寫法）。 */
+let VM_CANON_SEEN={};
+function vmCanonClient(name){
+  const raw=String(name==null?'':name).trim(); if(!raw) return '';
+  const k=s=>String(s==null?'':s).replace(/[\s\u3000]+/g,'').toLowerCase();
+  const key=k(raw);
+  const M=(typeof QE_M!=='undefined' && QE_M) ? QE_M : null;
+  if(M){
+    const cs=M.customers||[];
+    let c=cs.find(x=>k(x.name)===key);
+    if(!c){ const a=(M.aliases||[]).find(x=>k(x.alias)===key); if(a) c=cs.find(x=>String(x.customer_id)===String(a.customer_id)); }
+    if(c && String(c.name||'').trim()) return String(c.name).trim();
+  }
+  if(!VM_CANON_SEEN[key]) VM_CANON_SEEN[key]=raw;
+  return VM_CANON_SEEN[key];
+}
 function vmToday(){ const t=new Date(),p=n=>String(n).padStart(2,'0'); return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate()); }
 
 /* 驗收管理
@@ -86,6 +105,13 @@ async function loadVerifyMgmt(force){
 }
 onCacheClear(function(){ VM_DATA=null; });
 function setVmTab(t){ VM_TAB=t; renderVerifyMgmt(); }
+/* 客戶主檔還沒載到時先照原名畫，主檔到了再補畫一次（歸戶才會對到主檔名稱） */
+let VM_CANON_WAIT=false;
+function vmEnsureMasters(){
+  if(VM_CANON_WAIT || (typeof QE_M!=='undefined' && QE_M) || typeof qeMasters!=='function') return;
+  VM_CANON_WAIT=true;
+  qeMasters().then(()=>{ VM_CANON_WAIT=false; try{ if(VM_DATA && document.getElementById('vm-form-client')) renderVerifyMgmt(); }catch(e){} }, ()=>{ VM_CANON_WAIT=false; });
+}
 function vmNoReportList(){
   if(!VM_DATA) return [];
   /* 複檢 2026-08-13 #3-7：出貨日原本用留底的「建立時間」(last_at)，不是驗收單上印的配送日期。
@@ -214,7 +240,9 @@ function vmRenderForms(){
   forms.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
   if(!forms.length) return `<div class="rec-empty">尚無驗收單留底（之後每次產生驗收單會自動存一筆）</div>`;
   // 客戶名＝用單號歸戶（vmClientOf：回報紀錄→訂單快取）；歸不出來的歸在「(未歸戶)」
-  forms.forEach(f=>{ f._client=vmClientOf(String(f.no||'').trim())||''; });
+  VM_CANON_SEEN={};
+  vmEnsureMasters();
+  forms.forEach(f=>{ f._client=vmCanonClient(vmClientOf(String(f.no||'').trim())||''); });
   const cnt={};
   forms.forEach(f=>{ const k=f._client||'(未歸戶)'; cnt[k]=(cnt[k]||0)+1; });
   const cnames=Object.keys(cnt).sort((a,b)=>a.localeCompare(b,'zh-Hant'));
