@@ -199,12 +199,22 @@ function autoDiscForRow(id, force){
   { const nv = d01>=1 ? '' : String(+(d01*10).toFixed(2)); if(String(di.value)!==nv) delete row.dataset.rnd; di.value = nv; }   // ×1（原價）→ 折欄留空；否則填折數（6/5.5/5）
   if(force) delete di.dataset.manual;
   recalcOwnRow(id);
+  /* 2026-12-29：1L 商務瓶級距看六款合計瓶數 → 這一列瓶數變了，其他 1L 商務瓶列也要重套 */
+  if(own!=null && !OB_BISTRO_RETIER && obIsBistro(obProdOfRow(row))) obBistroRetier(id);
 }
 /* ---- 2026-12-23（Molly）1L 商務瓶濃縮原液（餐酒商務方案，主檔代碼 CON）----
-   ・價格：照品項主檔的量價級距（同款瓶數；不同酒款不合併），不套一次性採購的公升折扣
+   ・價格：照品項主檔的量價級距，不套一次性採購的公升折扣
+     2026-12-29（Molly）價格規則六款統一：級距看「整張單 1L 商務瓶合計瓶數」，不同酒款可合併（原本是同款瓶數、不合併）
    ・運費：黑貓 6 瓶一箱，所有 1L 酒款合併算箱；滿箱免運，不滿一箱的零頭收 210
    ・付款：下訂時付清 */
 const OB_BISTRO_BOX=6, OB_BISTRO_SHIP=210, OB_BISTRO_SHIP_NAME='運費（1L 商務瓶未滿一箱）';
+let OB_BISTRO_RETIER=false;
+/* 其他 1L 商務瓶列依合計瓶數重套折數（不覆寫手改過的折數）；skipId＝剛改的那一列 */
+function obBistroRetier(skipId){
+  OB_BISTRO_RETIER=true;
+  try{ botItems.forEach(id=>{ if(id===skipId) return; const r=document.getElementById(`r-${id}`); if(r && obIsBistro(obProdOfRow(r))) autoDiscForRow(id,false); }); }
+  finally{ OB_BISTRO_RETIER=false; }
+}
 function obProdOfRow(row){ return (row&&row.dataset.sku)?ownbrandBySku(row.dataset.sku):null; }
 function obIsBistro(p){ return !!p && /^CON\d/i.test(String(p.product_id||'')); }
 function obProdTiers(p){
@@ -219,6 +229,7 @@ function obOwnTierDisc(row, q){
   const ts=obProdTiers(p);
   if(!ts) return obIsBistro(p)?1:null;   // 1L 商務瓶讀不到級距：寧可原價，也不能套公升折扣
   const lp=parseFloat((row.querySelector('[data-f="lp"]')||{}).value)||0;
+  if(obIsBistro(p)) q=obBistroBottles();   // 2026-12-29：六款合計瓶數
   if(!(q>0) || !(lp>0)) return 1;
   let price=null; ts.forEach(t=>{ if(q>=t.min) price=t.price; });   // 取門檻最大的一段
   return (price==null||price>=lp)?1:price/lp;

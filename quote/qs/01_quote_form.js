@@ -486,7 +486,9 @@ function copyBotRow(id){
 function delBotRow(id){
   const el=document.getElementById(`r-${id}`); if(el) el.remove();
   delete botDedCache[id]; delete botLogoCache[id]; delete botLotCache[id]; delete botGiftCache[id]; delete botPDiscCache[id];
-  botItems=botItems.filter(i=>i!==id); calc();
+  botItems=botItems.filter(i=>i!==id);
+  if(typeof obBistroRetier==='function') obBistroRetier();   // 2026-12-29：刪掉 1L 商務瓶列，合計瓶數變了要重套
+  calc();
 }
 /* ---- 品項明細調整順序（botItems 陣列是各處的資料順序來源，重排陣列＋DOM 即可）---- */
 function reorderBotDom(){
