@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.14';
+const APP_VERSION='v5.15';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -1514,7 +1514,7 @@ function renderRecipeDetail(area) {
       </div>
       <div class="rm rm-cost"><div class="lb">食材成本（批）</div><div class="vl" id="rmCost">${fm(cost)}</div></div>
       <div class="rm rm-cost"><div class="lb">食材報價（批）</div><div class="vl acc" id="rmQuote">${fm(quote)}</div></div>
-      <div class="rm rm-cost"><div class="lb">酒稅（批）</div><div class="vl" id="rmTax">${fm(tax)}</div></div>
+      <div class="rm rm-cost"><div class="lb" title="依酒譜表頭登記的酒精度計算">酒稅（批）</div><div class="vl" id="rmTax">${fm(tax)}</div></div>
       <div class="rm rm-cost"><div class="lb">食材總成本(含稅)</div><div class="vl sm" id="rmTotal">${fm((cost*1.15+tax)*1.05)}</div></div>
     </div>
     <div class="ing-list" style="margin-bottom:10px;">${rows}</div>
@@ -1612,7 +1612,9 @@ function recalcSummary() {
     totalPct += pct;
   });
   const abv = Math.round(totalAbv * 10) / 10;
-  const tax = calcTax(abv, rdata.totalVol || 0);
+  // v5.15（Molly 12/29）酒稅用登記酒精度算（後端 v79 回 abvDeclared；跟算出來的差超過 2 度就照舊用計算值）
+  const _abvD = Number(rdata.abvDeclared) || 0;
+  const tax = calcTax((_abvD > 0 && Math.abs(_abvD - abv) <= 2) ? _abvD : abv, rdata.totalVol || 0);
   const quote = totalCost * 1.15;
   const e = id => document.getElementById(id);
   if (e('rmAbv'))   e('rmAbv').textContent   = nt(abv,1) + '%';
@@ -3933,8 +3935,8 @@ function deliveryFieldsHtml(v) {
     <div style="margin:8px 0 6px;font-size:13px;font-weight:600;color:var(--gold-dk);">配送資訊</div>
     <div class="form-row" style="gap:6px;">
       <div class="fg" style="flex:1 1 140px"><label>配送方式</label><select class="inp" id="dlv_method" style="margin:0;font-size:13px;"><option value="">—</option>${mOpts}</select></div>
-      <div class="fg" style="flex:1 1 120px"><label>運費支付方</label><select class="inp" id="dlv_feepayer" style="margin:0;font-size:13px;"><option value="">—</option><option${v.shipFeePayer === '南坡萬付運費' ? ' selected' : ''}>南坡萬付運費</option><option${v.shipFeePayer === '客戶付運費' ? ' selected' : ''}>客戶付運費</option></select></div>
-      <div class="fg" style="flex:1 1 90px"><label>運費金額</label><input class="inp" id="dlv_fee" type="number" min="0" value="${(v.shipFee === '' || v.shipFee == null) ? '' : v.shipFee}" style="margin:0;font-size:13px;"></div>
+      <div class="fg" style="flex:1 1 120px"><label>向客戶收運費</label><select class="inp" id="dlv_feepayer" style="margin:0;font-size:13px;"><option value="">不收</option>${v.shipFeePayer === '南坡萬付運費' ? '<option selected>南坡萬付運費</option>' : ''}<option${v.shipFeePayer === '客戶付運費' ? ' selected' : ''}>客戶付運費</option></select></div>
+      <div class="fg" style="flex:1 1 90px"><label title="選「客戶付運費」時會加進應收；公司實際付的運費，出貨後在訂單明細「金流」頁按「＋ 記運費」">收多少</label><input class="inp" id="dlv_fee" type="number" min="0" value="${(v.shipFee === '' || v.shipFee == null) ? '' : v.shipFee}" style="margin:0;font-size:13px;"></div>
     </div>
     <div class="form-row" style="gap:6px;">
       <div class="fg" style="flex:1 1 100px"><label>收件人名稱</label><input class="inp" id="dlv_name" value="${v.recvName || ''}" style="margin:0;font-size:13px;"></div>
@@ -4610,6 +4612,7 @@ function stgFromOrder(k) {
 }
 function showOrderDetail(orderNo) {
   setTimeout(odStgFill, 50);
+  setTimeout(() => ocLoad(orderNo), 80);   // v5.15 本單成本
   const list = window._mgmtOrders || [];
   const idx = list.findIndex(x => x.orderNo === orderNo); if (idx < 0) return;
   const o = list[idx];
@@ -4667,7 +4670,7 @@ function showOrderDetail(orderNo) {
     <div style="margin:4px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">酒款明細（共 ${(o.items || []).length} 款）</div>
     ${items}
     </div>
-    <div class="od-pane" data-p="money">${moneyHtml}</div>
+    <div class="od-pane" data-p="money">${moneyHtml}${ocHtml(o)}</div>
     <div class="od-pane" data-p="ship">
     ${dlvHtml}
     ${o.orderType === TYPE_NO_FINANCE ? `<div style="margin:4px 0 4px;font-size:13px;font-weight:600;color:var(--gold-dk);">📥 入成品庫存（投產單不出貨，做好直接入庫）</div><div id="prodInArea" style="font-size:12px;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div>` : (o.orderType === TYPE_CONSIGN_SETTLE || _isProdDone(o)) ? '' : `<div style="margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">🚚 實際出貨紀錄（分批出貨）</div>
@@ -10242,7 +10245,9 @@ function expRender() {
     ${vks.length ? `<div class="tbl-wrap"><table><thead><tr><th>廠商</th><th class="tr">筆數</th><th class="tr">金額</th><th>發票</th></tr></thead><tbody>${vks.map(v => `<tr style="cursor:pointer;" onclick="_expFilterQ='${_escf(v === '（未填廠商）' ? '' : v)}';expRender()"><td>${_escf(v)}</td><td class="tr">${byV[v].n}</td><td class="tr"><b>NT$${expW(byV[v].amt)}</b></td><td>${byV[v].noInv ? '<span class="exp-flag warn">' + byV[v].noInv + ' 筆未歸位</span>' : '<span class="exp-flag ok">齊</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div style="font-size:12px;color:var(--ink3);">本月沒有月結支出</div>'}
     ${unpHtml}
   </div>`;
-  area.innerHTML = tiles + monthly + structure + list;
+  // v5.15 儲值金餘額／運費月結未付（後端 v79 funds；只從 funds.since 起算，舊資料不動）
+  const F = D.funds, fundsHtml = F ? `<div class="card" style="margin-bottom:10px;padding:10px 14px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;"><span>🛵 Lalamove 儲值餘額 <b style="color:${F.wallet < 0 ? 'var(--red)' : 'var(--gold-dk)'};">${F.wallet < 0 ? '−' : ''}NT$${expW(Math.abs(F.wallet))}</b></span><span>🚚 運費月結未付 <b style="color:${F.monthlyDue > 0 ? 'var(--red)' : 'var(--ink2)'};">${F.monthlyDue < 0 ? '−' : ''}NT$${expW(Math.abs(F.monthlyDue))}</b></span><span style="font-size:11px;color:var(--ink3);">自 ${_escf(String(F.since || '').slice(5))} 起算・儲值記「儲值金儲值」、付月結帳單記「月結付款」</span></div>` : '';
+  area.innerHTML = tiles + fundsHtml + monthly + structure + list;
   expRenderRows();
 }
 function expToggleFold(k) {
@@ -10255,15 +10260,106 @@ function expToggleFold(k) {
   } else expRender();
 }
 function expSetCat(c) { _expFilterCat = (_expFilterCat === c) ? '' : c; expRender(); const el = document.getElementById('expRows'); if (el) el.scrollIntoView({ block: 'nearest' }); }
+// ── v5.15（Molly 12/29）運費記帳／本單成本 ──
+//   錢分三種：向客戶收的運費（訂單上的「客戶付運費」，進應收）／付給貨運的（支出，歸屬訂單）／專車專送的內部成本（付款出處「內部估算」，只進訂單成本）
+const EXP_XFER_CATS = ['零用金補款', '儲值金儲值', '月結付款'], EXP_SRC_INTERNAL = '內部估算';
+function expIsXfer(r) { return EXP_XFER_CATS.indexOf(r.category) >= 0; }
+function expIsInternal(r) { return String(r.source || '') === EXP_SRC_INTERNAL; }
+function expOrderLabel(no) { const o = (window._mgmtOrders || []).find(x => x.orderNo === no); if (!o) return no; const c = String(clientLabel(o.client) || '').split('｜')[0].replace(/^(全客製-|OEM-|經銷商－|經銷商-|換前標-)/, ''); return c + (o.lot ? ' Lot' + o.lot : '（' + no + '）'); }
+async function expFillOrderSel(sel, cur) {
+  if (!sel) return;
+  if (!(window._mgmtOrders || []).length) { try { const o = await api({ action: 'getOrders' }, true); if (o && o.ok) window._mgmtOrders = o.orders || []; } catch (e) {} }
+  const list = (window._mgmtOrders || []).slice().sort((a, b) => String(b.orderNo).localeCompare(String(a.orderNo))).slice(0, 80);
+  if (cur && !list.some(o => o.orderNo === cur)) { const c = (window._mgmtOrders || []).find(o => o.orderNo === cur); if (c) list.unshift(c); }
+  sel.innerHTML = '<option value="">（不歸屬訂單）</option>' + list.map(o => `<option value="${_escf(o.orderNo)}"${o.orderNo === cur ? ' selected' : ''}>${_escf(expOrderLabel(o.orderNo))}｜${_escf(o.orderNo)}</option>`).join('');
+}
+const FR_BOX = { 100: 50, 500: 12, 1000: 6 }, FR_BLACKCAT = 170, FR_OWNCAR = 500;   // 黑貓每箱 170：100ml 50 瓶／500ml 12 瓶／1000ml 6 瓶一箱；專車專送 500／趟
+const FR_MODES = [
+  { k: 'blackcat', lb: '黑貓宅配', vendor: '黑貓', src: '月結' },
+  { k: 'lalamove', lb: 'Lalamove', vendor: 'Lalamove', src: 'Lalamove儲值金' },
+  { k: 'other', lb: '其他貨運', vendor: '', src: 'Molly零用金' },
+  { k: 'own', lb: '專車專送（內部成本）', vendor: '南坡萬專車', src: EXP_SRC_INTERNAL }];
+function frBoxes(o) { let n = 0, unk = false; (o.items || []).forEach(it => { const v = parseInt(String(it.volume || '').replace(/[^0-9]/g, '')) || 0, q = Number(it.qty) || 0; if (!q) return; if (FR_BOX[v]) n += Math.ceil(q / FR_BOX[v]); else unk = true; }); return unk ? 0 : n; }
+function ocCanSee() { return !!(curUser && curUser.role === 'admin'); }
+function ocHtml(o) {
+  if (!ocCanSee()) return '';
+  return `<div style="margin:14px 0 4px;font-size:13px;font-weight:600;color:var(--gold-dk);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">🧾 本單成本<button class="btn btn-ghost btn-sm" style="font-size:12px;" onclick="frShowModal('${_escf(o.orderNo)}')">＋ 記運費</button></div>
+    <div id="ordCostArea" data-no="${_escf(o.orderNo)}" style="font-size:12px;color:var(--ink3);"><span class="ld-spin"></span>載入中…</div>`;
+}
+async function ocLoad(orderNo) {
+  const el = document.getElementById('ordCostArea'); if (!el || el.dataset.no !== orderNo) return;
+  const r = await api({ action: 'orderCosts', orderNo }, true).catch(() => null);
+  if (!document.body.contains(el)) return;
+  if (!r || !r.ok) { el.innerHTML = '<span style="color:var(--red);">本單成本讀取失敗' + (r && r.error ? '：' + _escf(r.error) : '') + '</span>'; return; }
+  const o = (window._mgmtOrders || []).find(x => x.orderNo === orderNo) || {};
+  const charge = (o.shipFeePayer === '客戶付運費' && Number(o.shipFee) > 0) ? Number(o.shipFee) : 0;
+  const T = r.totals, rows = r.rows || [];
+  const tbl = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>日期</th><th>項目</th><th>付款出處</th><th class="tr">金額</th><th></th></tr></thead><tbody>${rows.map(x => `<tr><td>${_escf(String(x.date).slice(5))}</td><td>${EXP_CAT_ICON[x.category] || ''} ${_escf(x.item)}</td><td>${x.internal ? '<span style="color:var(--ink3);">內部估算（不是現金支出）</span>' : _escf(x.source)}</td><td class="tr">NT$${expW(x.amount)}</td><td>${x.slipId ? '' : `<button class="btn btn-ghost btn-sm" style="color:var(--red);padding:2px 6px;" title="刪除這筆" onclick="ocDelete('${_escf(x.id)}','${_escf(orderNo)}')">🗑</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<div style="padding:4px 0;">還沒有算進這張單的支出。出貨後按「＋ 記運費」，或在「支出」頁新增時選這張訂單。</div>';
+  el.innerHTML = tbl + `<div style="margin-top:6px;color:var(--ink2);line-height:1.7;">實付 <b>NT$${expW(T.cash)}</b>${T.internal ? '・內部估算 <b>NT$' + expW(T.internal) + '</b>' : ''}・合計成本 <b>NT$${expW(T.total)}</b>${T.freight ? '（其中運費 NT$' + expW(T.freight) + '）' : ''}${charge ? '<br>向客戶收運費 <b>NT$' + expW(charge) + '</b>（已算進應收）' : ''}<br><span style="font-size:11px;color:var(--ink3);">這裡只列有歸屬這張訂單的支出（運費、訂單用的叫料），不含食材公攤與人事。</span></div>`;
+}
+async function ocDelete(id, orderNo) {
+  if (!await askConfirm({ title: '刪除這筆成本？', rows: [['說明', '會同時從「支出」刪掉；用零用金付的，零用金結餘會加回來']], ok: '刪除' })) return;
+  const r = await api({ action: 'expDelete', id });
+  if (!r || !r.ok) { toast('刪除失敗：' + ((r && r.error) || ''), 4000); return; }
+  expHistReset(); toast('已刪除'); ocLoad(orderNo);
+}
+function frShowModal(orderNo) {
+  const o = (window._mgmtOrders || []).find(x => x.orderNo === orderNo); if (!o) { toast('找不到訂單，請重新整理'); return; }
+  const boxes = frBoxes(o), def = FR_MODES[/專車/.test(String(o.shipMethod || '')) ? 3 : 0];
+  const srcs = ['Molly零用金', '月結', 'Lalamove儲值金', 'Kevin轉帳', 'Kevin現金', 'Kevin信用卡', '其他'];
+  const bg = makeModal(`
+    <div class="sec-hd"><div class="card-title" style="margin:0;">＋ 記運費｜${_escf(expOrderLabel(orderNo))}</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
+    <div class="form-row">
+      <div class="fg" style="flex:1 1 150px"><label>配送方式 *</label><select id="fr_mode">${FR_MODES.map(m => `<option value="${m.k}"${m === def ? ' selected' : ''}>${m.lb}</option>`).join('')}</select></div>
+      <div class="fg" style="flex:1 1 130px"><label>日期 *</label><input class="inp" id="fr_date" type="date" value="${_escf(String(o.lastShipDate || '').slice(0, 10) || _localDate())}"></div>
+    </div>
+    <div class="form-row">
+      <div class="fg" style="flex:1 1 110px"><label>金額 *</label><input class="inp" id="fr_amount" type="number" min="0" step="1" inputmode="decimal"></div>
+      <div class="fg" style="flex:1 1 150px"><label>付款出處 *</label><select id="fr_source">${srcs.map(x => `<option>${x}</option>`).join('')}</select></div>
+      <div class="fg" id="fr_vendorWrap" style="flex:1 1 130px"><label>貨運公司</label><input class="inp" id="fr_vendor"></div>
+    </div>
+    <div id="fr_hint" style="font-size:11.5px;color:var(--ink3);margin:-4px 0 8px;line-height:1.6;"></div>
+    <div class="form-row"><div class="fg"><label>備註</label><input class="inp" id="fr_note"></div></div>
+    <div id="frErr" style="color:var(--red);font-size:12px;min-height:16px;"></div>
+    <div class="fe" style="margin-top:6px;display:flex;gap:8px;justify-content:flex-end;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" onclick="frSave(this,'${_escf(orderNo)}')">💾 儲存</button></div>`, { locked: true });
+  const q = k => bg.querySelector('#fr_' + k);
+  const sync = () => {
+    const m = FR_MODES.find(x => x.k === q('mode').value), own = m.k === 'own';
+    q('amount').value = m.k === 'blackcat' ? (boxes ? boxes * FR_BLACKCAT : '') : own ? FR_OWNCAR : '';
+    q('source').innerHTML = (own ? [EXP_SRC_INTERNAL] : srcs).map(x => `<option${x === m.src ? ' selected' : ''}>${x}</option>`).join(''); q('source').disabled = own;
+    q('vendor').value = m.vendor; q('vendorWrap').style.display = m.k === 'other' ? '' : 'none';
+    q('hint').innerHTML = m.k === 'blackcat' ? (boxes ? `依瓶數估 ${boxes} 箱 × NT$${FR_BLACKCAT}（100ml 50 瓶／500ml 12 瓶／1000ml 6 瓶一箱），可以改；月底對帳單時再修成實際金額。` : '這張單有估不出箱數的容量，請自己填金額（每箱 NT$' + FR_BLACKCAT + '）。') + '付款出處「月結」不扣零用金；付黑貓帳單時到「支出」記一筆「月結付款」。'
+      : m.k === 'lalamove' ? '自己叫車、從儲值扣的選「Lalamove儲值金」；同事先墊、再用零用金撥款的選「Molly零用金」。'
+      : own ? `員工出車的內部估算（預設 NT$${FR_OWNCAR}／趟），只算進這張訂單的成本，不算公司支出、不扣零用金。` : '付款出處選實際付錢的方式。';
+  };
+  q('mode').addEventListener('change', sync); sync();
+}
+async function frSave(btn, orderNo) {
+  const g = k => document.getElementById('fr_' + k), err = document.getElementById('frErr');
+  const o = (window._mgmtOrders || []).find(x => x.orderNo === orderNo) || {}, m = FR_MODES.find(x => x.k === g('mode').value), boxes = frBoxes(o);
+  const amount = Number(g('amount').value);
+  if (!g('date').value) { err.textContent = '請填日期'; return; }
+  if (!(amount > 0)) { err.textContent = '金額須大於 0'; g('amount').focus(); return; }
+  const p = { action: 'expSave', date: g('date').value, category: '運費物流', source: g('source').value, amount,
+    item: ('出貨運費｜' + expOrderLabel(orderNo) + '｜' + m.lb.replace('（內部成本）', '') + (m.k === 'blackcat' && boxes && amount === boxes * FR_BLACKCAT ? ' ' + boxes + '箱' : '')).slice(0, 200),
+    vendor: (m.k === 'other' ? g('vendor').value.trim() : m.vendor), purpose: '出貨運費', buyer: (curUser && curUser.username) || '', invoice: 'FALSE', advance: 'FALSE', advanceSettled: '', note: g('note').value.trim(), orderNo };
+  err.textContent = ''; btn.disabled = true; const t = btn.textContent; btn.innerHTML = '<span class="btn-spin"></span>儲存中…';
+  const res = await api(p);
+  btn.disabled = false; btn.textContent = t;
+  if (!res || !res.ok) { err.textContent = '儲存失敗：' + ((res && res.error) || ''); return; }
+  if (res.warn) { err.textContent = res.warn; return; }
+  expHistReset(); toast('✅ 已記運費 NT$' + expW(amount) + (m.k === 'own' ? '（內部成本）' : ''));
+  btn.closest('.modal-bg').remove(); ocLoad(orderNo);
+}
 function expRenderRows() {
   const el = document.getElementById('expRows'); if (!el || !_expData) return;
   const q = _expFilterQ.trim().toLowerCase();
-  const rows = _expData.rows.filter(r => (!_expFilterCat || r.category === _expFilterCat) && (!_expFilterRev || (!r.reviewed && r.category !== '零用金補款')) && (!q || [r.item, r.vendor, r.note, r.purpose, r.buyer, r.source].join(' ').toLowerCase().includes(q)));
+  const rows = _expData.rows.filter(r => (!_expFilterCat || r.category === _expFilterCat) && (!_expFilterRev || (!r.reviewed && !expIsXfer(r))) && (!q || [r.item, r.vendor, r.note, r.purpose, r.buyer, r.source].join(' ').toLowerCase().includes(q)));
   if (!rows.length) { el.innerHTML = '<div style="font-size:12px;color:var(--ink3);padding:10px 0;">沒有符合的支出</div>'; return; }
-  const sum = rows.filter(r => r.category !== '零用金補款').reduce((a, r) => a + r.amount, 0);
+  const sum = rows.filter(r => !expIsXfer(r) && !expIsInternal(r)).reduce((a, r) => a + r.amount, 0);
   el.innerHTML = rows.map(r => {
-    const topup = r.category === '零用金補款';
-    const flags = [topup ? '' : (r.invoice ? '<span class="exp-flag ok">發票✓</span>' : '<span class="exp-flag warn">發票未歸位</span>'), r.advance ? `<span class="exp-flag ${r.advanceSettled ? 'ok' : 'warn'}">代墊${r.advanceSettled ? '已結清 ' + r.advanceSettled : '未結清'}</span>` : '', r.slipId ? `<span class="exp-flag">🛒 ${_escf(r.slipId)}</span>` : '', topup ? '' : (r.reviewed ? `<span class="exp-flag ok" title="${_escf(r.reviewer + ' ' + r.reviewedAt)}">☑ 已複檢</span>` : '<span class="exp-flag warn">未複檢</span>')].filter(Boolean).join(' ');   // v4.04 叫料來源＋複檢
+    const topup = r.category === '零用金補款', xfer = expIsXfer(r) && !topup, internal = expIsInternal(r);
+    const flags = [xfer ? '<span class="exp-flag">不計入支出</span>' : '', internal ? '<span class="exp-flag">內部成本・不計入支出</span>' : '', r.orderNo ? `<span class="exp-flag ok" title="這筆算進這張訂單的成本">🔗 ${_escf(expOrderLabel(r.orderNo))}</span>` : '', (topup || xfer || internal) ? '' : (r.invoice ? '<span class="exp-flag ok">發票✓</span>' : '<span class="exp-flag warn">發票未歸位</span>'), r.advance ? `<span class="exp-flag ${r.advanceSettled ? 'ok' : 'warn'}">代墊${r.advanceSettled ? '已結清 ' + r.advanceSettled : '未結清'}</span>` : '', r.slipId ? `<span class="exp-flag">🛒 ${_escf(r.slipId)}</span>` : '', topup ? '' : (r.reviewed ? `<span class="exp-flag ok" title="${_escf(r.reviewer + ' ' + r.reviewedAt)}">☑ 已複檢</span>` : '<span class="exp-flag warn">未複檢</span>')].filter(Boolean).join(' ');   // v4.04 叫料來源＋複檢
     return `<div class="exp-row${topup ? ' topup' : ''}">
       <div class="exp-row-main">
         <div class="exp-row-l1"><span class="exp-date">${_escf(r.date.slice(5))}</span> <span class="perf-chip na">${EXP_CAT_ICON[r.category] || ''} ${_escf(r.category)}</span> ${r.vendor ? '<b>' + _escf(r.vendor) + '</b>' : ''} <span class="exp-item">${_escf(r.item)}</span></div>
@@ -10272,7 +10368,7 @@ function expRenderRows() {
       <div class="exp-row-r"><div class="exp-amt${topup ? ' in' : ''}">${topup ? '+' : ''}NT$${expW(r.amount)}</div>
         <div class="exp-acts">${topup ? '' : `<button class="btn btn-ghost btn-sm" onclick="expReviewToggle('${r.id}', ${!r.reviewed})" title="${r.reviewed ? '取消複檢' : '標記為已複檢'}">${r.reviewed ? '☑' : '☐'}</button>`}<button class="btn btn-ghost btn-sm" onclick="expShowModal('${r.id}')" title="編輯">✏️</button><button class="btn btn-ghost btn-sm" style="color:var(--red);" onclick="expDeleteAsk('${r.id}')" title="刪除">🗑</button></div></div>
     </div>`;
-  }).join('') + `<div style="text-align:right;font-size:12px;color:var(--ink2);padding:8px 2px 0;">篩選合計（不含零用金補款）NT$${expW(sum)}・${rows.length} 筆</div>`;
+  }).join('') + `<div style="text-align:right;font-size:12px;color:var(--ink2);padding:8px 2px 0;">篩選合計（不含補款／儲值／月結付款／內部成本）NT$${expW(sum)}・${rows.length} 筆</div>`;
 }
 // ── 新增／編輯 ──
 function expShowModal(id, mode) {
@@ -10282,6 +10378,7 @@ function expShowModal(id, mode) {
   // v4.84（Molly 12/16）：零用金補款不是支出類別——從類別選單拿掉，改用「💵 記零用金補款」按鈕；編輯舊的補款列自動進補款模式
   const isTop = mode === 'topup' || !!(r && r.category === '零用金補款');
   const _cats = isTop ? ['零用金補款'] : D.categories.filter(c => c !== '零用金補款');
+  const _srcs = (D.sources || []).slice(); if (r && r.source && _srcs.indexOf(r.source) < 0) _srcs.push(r.source);   // v5.15 內部估算等不在選單的出處，編輯時保留原值
   if (r && !isTop && _cats.indexOf(r.category) < 0) _cats.push(r.category);   // 舊類別（例：廠務）編輯時保留原值，不偷改
   const v = r || { date: _localDate(), category: isTop ? '零用金補款' : '食材', vendor: '', purpose: '', buyer: (curUser && curUser.username) || '', item: '', amount: '', source: 'Molly零用金', invoice: false, advance: false, advanceSettled: '', note: '' };
   const opt = (arr, cur) => arr.map(x => `<option value="${_escf(x)}"${x === cur ? ' selected' : ''}>${_escf(x)}</option>`).join('');
@@ -10291,7 +10388,7 @@ function expShowModal(id, mode) {
     <div class="form-row">
       <div class="fg" style="flex:1 1 130px"><label>日期 *</label><input class="inp" id="exp_date" type="date" value="${_escf(v.date)}"></div>
       <div class="fg" style="flex:1 1 130px"><label>會計科目 *</label><select id="exp_category"${isTop ? ' disabled' : ''}>${opt(_cats, v.category)}</select></div>
-      <div class="fg" style="flex:1 1 130px"><label>付款出處 *</label><select id="exp_source">${opt(D.sources, v.source)}</select></div>
+      <div class="fg" style="flex:1 1 130px"><label>付款出處 *</label><select id="exp_source">${opt(_srcs, v.source)}</select></div>
     </div>
     ${D.petty ? `<div style="font-size:11.5px;color:var(--ink3);margin:-4px 0 8px;">💵 Molly 零用金目前結餘 <b style="color:${D.petty.current < 0 ? 'var(--red)' : 'var(--gold-dk)'};">${D.petty.current < 0 ? '−' : ''}NT$${expW(Math.abs(D.petty.current))}</b>（付款出處選「Molly零用金」會扣、類別選「零用金補款」會加；Kevin 直接轉帳的不動）</div>` : ''}
     <div class="form-row">
@@ -10309,6 +10406,8 @@ function expShowModal(id, mode) {
       <div class="fg" id="exp_settledWrap" style="flex:1 1 140px;${v.advance ? '' : 'display:none;'}"><label>代墊結清日（留空＝未結清）</label><input class="inp" id="exp_settled" type="date" value="${_escf(v.advanceSettled)}"></div>
     </div>
     <div class="form-row"><div class="fg"><label>備註</label><input class="inp" id="exp_note" value="${_escf(v.note)}"></div></div>
+    ${isTop ? '' : `<div class="form-row"><div class="fg"><label>算進哪張訂單的成本（訂單出貨運費請選；進貨運費、掛號等不用選）</label>${(r && r.slipId) ? `<div style="font-size:12.5px;color:var(--ink2);padding:6px 0;">${r.orderNo ? '🔗 ' + _escf(expOrderLabel(r.orderNo)) : '—'}（叫料到貨產生的支出，歸屬跟著叫料單）</div>` : `<select id="exp_order"><option value="">（不歸屬訂單）</option>${r && r.orderNo ? `<option value="${_escf(r.orderNo)}" selected>${_escf(expOrderLabel(r.orderNo))}</option>` : ''}</select>`}</div></div>
+    <div style="font-size:11.5px;color:var(--ink3);margin:-4px 0 8px;">「儲值金儲值」「月結付款」不算支出，只是把錢換地方放（用零用金付的照扣零用金）；每趟配送或每筆月結運費才算支出。</div>`}
     <div id="expErr" style="color:var(--red);font-size:12px;min-height:16px;"></div>
     <div class="fe" style="margin-top:6px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
       ${r ? `<button class="btn btn-ghost btn-sm" style="color:var(--red);margin-right:auto;" onclick="expDeleteAsk('${r.id}', this.closest('.modal-bg'))">🗑 刪除</button>` : ''}
@@ -10320,6 +10419,7 @@ function expShowModal(id, mode) {
   bg.querySelector('#exp_category').addEventListener('change', _fillItems);
   bg.querySelector('#exp_date').addEventListener('change', _fillItems);
   _fillItems(); expEnsureHist().then(_fillItems);
+  expFillOrderSel(bg.querySelector('#exp_order'), r && r.orderNo);
   setTimeout(() => { const el = bg.querySelector('#exp_item'); if (el && !r) el.focus(); }, 50);
 }
 async function expSaveClick(btn, id) {
@@ -10328,6 +10428,7 @@ async function expSaveClick(btn, id) {
     vendor: g('vendor').value.trim(), purpose: g('purpose').value.trim(), buyer: g('buyer').value.trim(), invoice: g('invoice').checked ? 'TRUE' : 'FALSE',
     advance: g('advance').checked ? 'TRUE' : 'FALSE', advanceSettled: g('advance').checked ? g('settled').value : '', note: g('note').value.trim() };
   if (id) p.id = id;
+  if (g('order')) p.orderNo = g('order').value;   // v5.15 歸屬訂單（空字串＝取消歸屬）
   const err = document.getElementById('expErr');
   if (!p.date) { err.textContent = '請填日期'; return; }
   if (!p.item) { err.textContent = '請填明細'; g('item').focus(); return; }
@@ -10336,6 +10437,7 @@ async function expSaveClick(btn, id) {
   const res = await api(p);
   btn.disabled = false; btn.textContent = t;
   if (!res.ok) { err.textContent = '儲存失敗：' + (res.error || ''); return; }
+  if (res.warn) toast('⚠ ' + res.warn, 5000);
   expHistReset();   // v4.84 前月資料可能改了（例：把「未結」改掉）
   toast(id ? '✅ 已更新' : '✅ 已新增 NT$' + expW(p.amount));
   btn.closest('.modal-bg').remove();
