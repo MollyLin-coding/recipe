@@ -142,7 +142,7 @@ function cxUpdateVis(){
 function onCxQuoteOnlyChange(){
   FORM_DIRTY=true;
   const rp=cxEl('c-replace');
-  if(cxQo() && rp && rp.checked){ rp.checked=false; cxReplaceChange(false); toast('純報價單不能取代舊單（取代＝接手訂單），「取代舊單」的勾已經取消','ok'); }
+  if(cxQo() && rp && rp.checked){ rp.checked=false; cxReplaceChange(false); toast('「僅報價」的單不能取代舊單（取代＝接手訂單），「取代舊單」的勾已經取消','ok'); }
   cxUpdateVis();
 }
 function cxReplaceChange(fromBox){
@@ -152,7 +152,7 @@ function cxReplaceChange(fromBox){
     FORM_DIRTY=true;
     if(on){
       const qo=cxEl('c-quoteonly');
-      if(qo&&qo.checked){ qo.checked=false; cxUpdateVis(); toast('取代舊單＝這張要當正式訂單，「純報價單」的勾已經取消','ok'); }
+      if(qo&&qo.checked){ qo.checked=false; cxUpdateVis(); toast('取代舊單＝這張要當正式訂單，「僅報價」的勾已經取消','ok'); }
       cxFillReplaceList();
     }
   }
@@ -161,7 +161,7 @@ function cxReplaceChange(fromBox){
   if(!on||!no){ info.textContent=''; return; }
   const std=(typeof REC_QUOTES!=='undefined'&&REC_QUOTES||[]).find(x=>String(x.quoteNo)===no);
   const cus=(typeof REC_CUSTOM!=='undefined'&&REC_CUSTOM||[]).find(x=>String(x.quote_no)===no);
-  if(std) info.textContent=`${std.clientName||''}｜${money(std.grandTotal||0)}${std.createdBy?'｜'+std.createdBy:''}${std.status==='純報價'?'｜純報價':''}`;
+  if(std) info.textContent=`${std.clientName||''}｜${money(std.grandTotal||0)}${std.createdBy?'｜'+std.createdBy:''}${std.status==='純報價'?'｜僅報價':''}`;
   else if(cus) info.textContent=`${cus.client||''}｜${money((parseJsonSafe(cus.totals_json,{}).total)||0)}｜自訂單`;
   else info.textContent=/^\d{8}-\d{2,3}$/.test(no)?'（清單裡沒看到這張，存檔時會再確認）':'單號格式：20261027-01';
 }
@@ -178,7 +178,7 @@ async function cxFillReplaceList(){
   const rows=list.filter(x=>x.no&&x.no!==cur);
   const same=x=>(cli && key(x.cli).indexOf(cli)>=0)?0:1;
   rows.sort((a,b)=>same(a)-same(b) || b.no.localeCompare(a.no));
-  dl.innerHTML=rows.slice(0,80).map(x=>`<option value="${escAttr(x.no)}">${escHtml(x.cli+'｜'+money(x.tot)+(x.cus?'｜自訂單':'')+(x.qo?'｜純報價':''))}</option>`).join('');
+  dl.innerHTML=rows.slice(0,80).map(x=>`<option value="${escAttr(x.no)}">${escHtml(x.cli+'｜'+money(x.tot)+(x.cus?'｜自訂單':'')+(x.qo?'｜僅報價':''))}</option>`).join('');
   cxReplaceChange(false);
 }
 /* 存檔前：勾了取代就要有像樣的舊單號；回 {old}／null（沒勾）／false（擋下） */

@@ -669,7 +669,7 @@ async function rqFillList(){
   const list=(REC_QUOTES||[]).filter(q=>q&&q.status!=='已刪除'&&String(q.quoteNo)!==cur);
   const same=q=>(cli && key(q.clientName).indexOf(cli)>=0)?0:1;
   list.sort((a,b)=>same(a)-same(b) || String(b.quoteNo).localeCompare(String(a.quoteNo)));
-  dl.innerHTML=list.slice(0,80).map(q=>`<option value="${escAttr(q.quoteNo)}">${escHtml((q.clientName||'')+'｜'+money(q.grandTotal||0)+(q.status==='純報價'?'｜純報價':''))}</option>`).join('');
+  dl.innerHTML=list.slice(0,80).map(q=>`<option value="${escAttr(q.quoteNo)}">${escHtml((q.clientName||'')+'｜'+money(q.grandTotal||0)+(q.status==='純報價'?'｜僅報價':''))}</option>`).join('');
   onReplaceChange(false);
 }
 function onReplaceChange(fromBox){
@@ -679,7 +679,7 @@ function onReplaceChange(fromBox){
     FORM_DIRTY=true;
     if(on){
       const qo=document.getElementById('f-quoteonly');
-      if(qo&&qo.checked){ qo.checked=false; if(typeof updateOrdProgVisibility==='function') updateOrdProgVisibility(); toast('取代舊單＝這張要當正式訂單，「純報價單」的勾已經取消','ok'); }
+      if(qo&&qo.checked){ qo.checked=false; if(typeof updateOrdProgVisibility==='function') updateOrdProgVisibility(); toast('取代舊單＝這張要當正式訂單，「僅報價」的勾已經取消','ok'); }
       rqFillList();
     }
   }
@@ -687,7 +687,7 @@ function onReplaceChange(fromBox){
   const no=(document.getElementById('f-replace-no')?.value||'').trim();
   if(!on||!no){ info.textContent=''; return; }
   const q=(REC_QUOTES||[]).find(x=>String(x.quoteNo)===no);
-  info.textContent=q ? `${q.clientName||''}｜${money(q.grandTotal||0)}${q.createdBy?'｜'+q.createdBy:''}${q.status==='純報價'?'｜純報價':''}`
+  info.textContent=q ? `${q.clientName||''}｜${money(q.grandTotal||0)}${q.createdBy?'｜'+q.createdBy:''}${q.status==='純報價'?'｜僅報價':''}`
     : (/^\d{8}-\d{2,3}$/.test(no) ? '（清單裡沒看到這張，存檔時會再確認）' : '單號格式：20261027-01');
 }
 /* 存檔前：勾了取代就要有像樣的舊單號；回 {old}／null（沒勾）／false（擋下） */
@@ -713,7 +713,7 @@ async function rqRun(oldNo, newNo, isCustom){
   if(!p||!p.ok){ alert(`報價單 ${newNo} 已存好，但取代舊單 ${oldNo} 沒有做：\n${(p&&p.error)||'不明原因'}\n\n舊單沒有動。`); return; }
   const L=[`用 ${newNo} 取代舊單 ${oldNo}（${p.old.client}，${money(p.old.gt)}${p.old.by?'，'+p.old.by+' 開的':''}）？`, ''];
   L.push(`• 舊單 ${oldNo} 作廢：狀態改「已刪除」，資料都還在（要救回改回狀態就好）；不再出現在報價紀錄、訂單追蹤、月報表`);
-  if(p.to_order) L.push(`• ${newNo} 現在是「純報價」→ 轉成正式訂單`);
+  if(p.to_order) L.push(`• ${newNo} 現在是「僅報價」→ 轉成正式訂單`);
   const carry=(p.os&&p.os.carry)||[];
   L.push(carry.length ? '• 訂單追蹤帶過來（新單沒填的欄位才帶）：'+carry.map(x=>x.label+' '+rqFmt(x)).join('、') : '• 訂單追蹤：沒有要帶過來的');
   if(p.link) L.push(`• 廠務訂單 ${p.link.factory_order_no} 改連到 ${newNo}`+(p.ship_move?`（含 ${p.ship_move} 筆出貨紀錄）`:''));
@@ -965,8 +965,8 @@ function recLotOf(no, tagLot){
   return (typeof shpLotText==='function') ? shpLotText(raw) : raw;
 }
 function recTypeBadge(t){
-  const map={ bottle:['bottle','瓶裝酒代工'], ownbrand:['ownbrand','公版酒買斷'], ownlabel:['ownbrand','公版酒客製標'],
-              consign:['consign','寄售月結'], custom:['custom','自訂報價單'], banquet:['banquet','宴會酒水'] };
+  const map={ bottle:['bottle','瓶裝酒代工'], ownbrand:['ownbrand','公版酒・買斷'], ownlabel:['ownbrand','公版酒・客製貼標'],
+              consign:['consign','寄售月結'], custom:['custom','自訂品項'], banquet:['banquet','宴會酒水'] };
   const x=map[t]||map.banquet;
   return `<span class="rec-badge ${x[0]}">${x[1]}</span>`;
 }
@@ -1026,7 +1026,7 @@ function renderRecords(){
     const seg=document.getElementById('rec-kind');
     if(seg){
       const b=(k,t,n)=>`<button class="rec-seg-btn${REC_KIND===k?' on':''}" onclick="recSetKind('${k}')">${t}<span class="rec-seg-n">${n}</span></button>`;
-      seg.innerHTML=b('','全部',nAll)+b('order','正式訂單',nOrd)+b('qo','純報價',nQo);
+      seg.innerHTML=b('','全部',nAll)+b('order','成交／洽談中',nOrd)+b('qo','僅報價',nQo);
     }
     if(REC_KIND==='order') merged=merged.filter(q=>!recIsQuoteOnly(q));
     else if(REC_KIND==='qo') merged=merged.filter(recIsQuoteOnly);
@@ -1046,7 +1046,7 @@ function renderRecords(){
         head=`<tr class="rec-month"><td colspan="5"><span class="rec-month-t">${ym?ym.replace('-',' 年 ').replace(/ 年 0?(\d+)$/,' 年 $1 月'):'未填日期'}</span><span class="rec-month-s">${g.n} 張・合計 ${money(g.sum)}</span></td></tr>`; }
       const qo=recIsQuoteOnly(q);
       // 2026-08-28 純報價單標記（後端 v67 起清單才帶 quoteOnly，舊後端拿不到就不顯示）
-      const qoBadge=qo?' <span class="rec-badge qo">純報價</span>':'';
+      const qoBadge=qo?' <span class="rec-badge qo">僅報價</span>':'';
       const stg=qo?null:recOrderStage(q.quoteNo);
       const stgBadge=stg?`<span class="rec-stage st-${escAttr(stg.key)}">${escHtml(stg.label)}</span>`:'';
       // 2026-09-03：客戶名稱空白的舊單標紅，讓人一眼看得到要回頭補哪幾張

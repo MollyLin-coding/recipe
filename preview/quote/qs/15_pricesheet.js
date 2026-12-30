@@ -226,7 +226,7 @@ function psSheetHtml(m, base){
 <div class="top-eyebrow">K E V I N N U M B E R 1 . &nbsp; E S T . &nbsp; 2 0 2 3 . &nbsp; T A I W A N</div>
 <div class="header"><div><div class="brand"><img class="calli" src="${psAsset('logo',base)}"><img class="fig" src="${psAsset('fig',base)}"></div>
 <div class="tagline">台灣茶調酒自有品牌・工藝自製・調製到裝瓶全程自主</div></div>
-<div class="title-box"><div class="t">報　價　單</div><div class="meta">報價日期：${m.dateText}<br>有效期限：90 日<br>統一編號：92719710</div></div></div>
+<div class="title-box"><div class="t">通路報價單</div><div class="meta">報價日期：${m.dateText}<br>有效期限：90 日<br>統一編號：92719710</div></div></div>
 <div class="badges">${PS_BADGES.map(b=>`<div class="badge"><div class="bi">${b[0]==='@cmb'?`<img class="cmbl" src="${(base||'')}assets/cmb-merit-2026.png" alt="CMB MERIT 2026">`:b[0]}</div><div class="b1">${b[1]}</div><div class="b2">${b[2]}</div></div>`).join('')}</div>
 <div class="sec-title">價格一覽（NT$，含稅）— ${m.uniform?`全系列 ${m.items.length} 款售價統一`:'同系列各款售價一致'}<span style="font-weight:400;font-size:7.5pt;color:#888;margin-left:6px">一次性採購 MOQ 以每款公升數計，價格下方為各容量起訂瓶數</span></div>
 <table class="ptab">${colg}${head}<tbody>${body}</tbody></table>
@@ -250,12 +250,12 @@ function psSheetHtml(m, base){
 /* 2026-12-01：通路報價單頁加「客製酒標方案說明」兩份（婚禮・紀念時刻／企業訂製），所有帳號可看、可下載。
    這兩份是固定排版的文宣，不讀主檔：預覽放 assets/plans/*.html，下載直接給排好版的 PDF（不走列印視窗）。
    折數或文案改了，要重產 html 與 pdf 兩個檔並把 PS_DOC_VER 加一版。 */
-const PS_DOC_VER='20261230a';
+const PS_DOC_VER='20261230b';
 const PS_DOCS={
-  wedding:  {name:'客製酒標方案說明｜婚禮・紀念時刻', html:'assets/plans/plan_wedding.html',   pdf:'assets/plans/plan_wedding.pdf',   file:'凱文南坡萬實業社 · 客製酒標方案說明（婚禮・紀念時刻）.pdf'},
-  corporate:{name:'客製酒標方案說明｜企業訂製',       html:'assets/plans/plan_corporate.html', pdf:'assets/plans/plan_corporate.pdf', file:'凱文南坡萬實業社 · 客製酒標方案說明（企業訂製）.pdf'},
-  odm:      {name:'專屬配方方案說明｜ODM／OEM',     html:'assets/plans/plan_odm.html',       pdf:'assets/plans/plan_odm.pdf',       file:'凱文南坡萬實業社 · 專屬配方方案說明（ODM／OEM）.pdf'},
-  bistro:   {name:'餐酒商務方案說明｜1L 商務瓶・100ml 寄售', html:'assets/plans/plan_bistro.html', pdf:'assets/plans/plan_bistro.pdf', file:'凱文南坡萬實業社 · 餐酒商務方案說明.pdf'}
+  wedding:  {name:'婚禮／紀念酒標方案', html:'assets/plans/plan_wedding.html',   pdf:'assets/plans/plan_wedding.pdf',   file:'凱文南坡萬實業社 · 婚禮／紀念酒標方案.pdf'},
+  corporate:{name:'企業訂製酒標方案',       html:'assets/plans/plan_corporate.html', pdf:'assets/plans/plan_corporate.pdf', file:'凱文南坡萬實業社 · 企業訂製酒標方案.pdf'},
+  odm:      {name:'專屬配方方案（ODM／OEM）',     html:'assets/plans/plan_odm.html',       pdf:'assets/plans/plan_odm.pdf',       file:'凱文南坡萬實業社 · 專屬配方方案（ODM／OEM）.pdf'},
+  bistro:   {name:'餐酒商務方案（1L／100ml 寄售）', html:'assets/plans/plan_bistro.html', pdf:'assets/plans/plan_bistro.pdf', file:'凱文南坡萬實業社 · 餐酒商務方案.pdf'}
 };
 function psDocKey(){ const s=document.getElementById('ps-doc'); const v=s?s.value:'channel'; return PS_DOCS[v]?v:'channel'; }
 function psShowDocUi(key){
@@ -281,7 +281,7 @@ async function loadPriceSheet(force){
     await loadOwnbrandData(!!force);
     const sel=document.getElementById('ps-consign'); const cd=sel?parseFloat(sel.value):NaN;
     PS_MODEL=psBuildModel(OWNBRAND_PRODUCTS, OWNBRAND_TIERS, CONSIGN_TERMS, new Date(), {consignDisc:cd>0?cd:null, legacy:!!(document.getElementById('ps-legacy')||{}).checked, email:psUserEmail(typeof USER_NAME!=='undefined'?USER_NAME:'')});
-    if(sel && !sel.dataset.init){ sel.dataset.init='1'; sel.options[0].text=`標準 ${psConsignText(PS_MODEL.stdConsign)}`; }
+    if(sel && !sel.dataset.init){ sel.dataset.init='1'; sel.options[0].text=`${psConsignText(PS_MODEL.stdConsign).replace('折',' 折')}（標準）`; }
     if(!PS_MODEL.items.length) throw new Error('公版酒主檔沒有 100ml 的價格');
     const fr=document.getElementById('ps-frame');
     const base=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');

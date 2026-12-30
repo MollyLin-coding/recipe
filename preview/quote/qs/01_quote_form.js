@@ -60,7 +60,7 @@ function onQuoteOnlyChange(){
   FORM_DIRTY=true;
   // 2026-12-01：純報價跟「取代舊單」互斥（取代＝要接手訂單，純報價不是訂單）
   const qo=document.getElementById('f-quoteonly'), rp=document.getElementById('f-replace');
-  if(qo&&qo.checked&&rp&&rp.checked){ rp.checked=false; if(typeof onReplaceChange==='function') onReplaceChange(false); toast('純報價單不能取代舊單（取代＝接手訂單），「取代舊單」的勾已經取消','ok'); }
+  if(qo&&qo.checked&&rp&&rp.checked){ rp.checked=false; if(typeof onReplaceChange==='function') onReplaceChange(false); toast('「僅報價」的單不能取代舊單（取代＝接手訂單），「取代舊單」的勾已經取消','ok'); }
   updateOrdProgVisibility();
 }
 function onTaxDisplayChange(){
@@ -314,7 +314,7 @@ function addBotRow(prefill){
     <input type="number" min="0" placeholder="375" oninput="calc()" data-f="price" value="${prefill?.price||''}">`;
     // 2026-12-04 單價打折：折數欄（9＝9折）；欄位收起來時折數只留在快取（不打折）
     const _pd=(prefill&&prefill.pdisc!=null&&prefill.pdisc!=='')?String(prefill.pdisc):'';
-    if(colPDisc) h += `<input type="number" min="0" max="10" step="0.1" placeholder="不打折" oninput="calc()" data-f="pdisc" value="${escAttr(_pd)}" style="text-align:center" title="單價打折：9＝9折、8.5＝85折；留空＝不打折（例：製程多產出的酒 9 折）">`;
+    if(colPDisc) h += `<input type="number" min="0" max="10" step="0.1" placeholder="不打折" oninput="calc()" data-f="pdisc" value="${escAttr(_pd)}" style="text-align:center" title="單價折扣：9＝9折、8.5＝85折；留空＝不打折（例：製程多產出的酒 9 折）">`;
     else if(_pd) botPDiscCache[id]=_pd;
   }
   if(colOwn && prefill && prefill.pdisc) botPDiscCache[id]=String(prefill.pdisc);   // 切到自有品牌時先收著，切回瓶裝還在

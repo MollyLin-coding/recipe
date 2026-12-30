@@ -181,8 +181,8 @@ function cusSorted(){
 }
 function cusFind(key){ return (CUS_DATA||[]).find(c=>c.key===key)||null; }
 function cusTypeLabel(t){
-  return { bottle:'瓶裝酒代工', banquet:'宴會酒水', ownbrand:'公版酒買斷', ownlabel:'公版酒客製標',
-    consign:'寄售月結', custom:'自訂單' }[t] || '其他';
+  return { bottle:'瓶裝酒代工', banquet:'宴會酒水', ownbrand:'公版酒・買斷', ownlabel:'公版酒・客製貼標',
+    consign:'寄售月結', custom:'自訂品項' }[t] || '其他';
 }
 
 function renderCustomers(){
