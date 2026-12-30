@@ -31,13 +31,13 @@ body{margin:0;background:#f7f4ee;font-family:'Noto Sans TC',sans-serif;color:#1e
 </header>
 <main class="ps-main"><div class="ps-box">
   <div class="ps-tools">
-    <label>文件
-      <select id="ps-doc" onchange="loadPriceSheet(false)"><option value="channel">通路報價單</option><option value="wedding">客製酒標方案說明｜婚禮・紀念時刻</option><option value="corporate">客製酒標方案說明｜企業訂製</option><option value="odm">專屬配方方案說明｜ODM／OEM</option><option value="bistro">餐酒商務方案說明｜1L 商務瓶・100ml 寄售</option></select></label>
-    <label id="ps-consign-wrap">寄售折數
-      <select id="ps-consign" onchange="loadPriceSheet(false)"><option value="">標準</option><option value="0.7">7折</option><option value="0.65">65折</option><option value="0.6">6折</option></select></label>
-    <label id="ps-legacy-wrap" title="島羽、downstairs、日光貳叁等第一批客戶的舊價"><input type="checkbox" id="ps-legacy" onchange="loadPriceSheet(false)"> 舊價客戶</label>
+    <label>選擇文件
+      <select id="ps-doc" onchange="loadPriceSheet(false)"><optgroup label="報價單"><option value="channel">通路報價單</option></optgroup><optgroup label="方案說明"><option value="wedding">婚禮／紀念酒標方案</option><option value="corporate">企業訂製酒標方案</option><option value="odm">專屬配方方案（ODM／OEM）</option><option value="bistro">餐酒商務方案（1L／100ml 寄售）</option></optgroup></select></label>
+    <label id="ps-consign-wrap">合作寄售折數
+      <select id="ps-consign" onchange="loadPriceSheet(false)"><option value="">標準</option><option value="0.7">7 折</option><option value="0.65">65 折</option><option value="0.6">6 折</option></select></label>
+    <label id="ps-legacy-wrap" title="島羽、downstairs、日光貳叁等第一批客戶的舊價"><input type="checkbox" id="ps-legacy" onchange="loadPriceSheet(false)"> 套用舊價（島羽、downstairs、日光貳叁）</label>
     <button class="qe-btn" onclick="psDownload()">下載 PDF</button>
-    <button class="qe-btn g" onclick="loadPriceSheet(true)">重新整理</button>
+    <button class="qe-btn g" onclick="loadPriceSheet(true)">更新價格</button>
   </div>
   <div id="ps-status"></div>
   <div id="ps-wrap"><iframe id="ps-frame" title="通路報價單"></iframe></div>
@@ -45,7 +45,7 @@ body{margin:0;background:#f7f4ee;font-family:'Noto Sans TC',sans-serif;color:#1e
 </div></main>
 <script src="print_sheet.js?v=20261223a"></script>
 <script src="qs/00_utils.js?v=20261212f"></script>
-<script src="qs/15_pricesheet.js?v=20261230a"></script>
+<script src="qs/15_pricesheet.js?v=20261230c"></script>
 <script src="ps_shell.js?v=20261212f"></script>
 </body>
 </html>

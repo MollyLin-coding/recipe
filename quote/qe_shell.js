@@ -93,7 +93,7 @@ async function exportWordStd() {
 }
 
 /* ---------- ② 畫面 ---------- */
-const QE_TYPES = [['bottle', '瓶裝酒代工'], ['banquet', '宴會酒水'], ['ownbrand', '自有品牌公版酒'], ['custom', '自訂（自由品項）']];
+const QE_TYPES = [['bottle', '瓶裝酒代工'], ['banquet', '宴會酒水'], ['ownbrand', '公版酒'], ['custom', '自訂品項']];
 let QE_KIND = 'bottle';   // bottle／banquet／ownbrand（含 ownlabel）／custom
 const $q = id => document.getElementById(id);
 function qeMove(id, dest) { const e = $q(id); if (e && dest) dest.appendChild(e); return e; }
@@ -103,7 +103,7 @@ function qeLayout() {
   $q('qe-std').appendChild(pn);
   const cards = [...pn.querySelectorAll(':scope > .card')];
   const byHead = t => cards.find(c => (c.querySelector('.ch span') || {}).textContent === t);
-  const cusCard = byHead('客戶資訊'), infoCard = byHead('報價單資訊'), taxCard = byHead('價格模式與金額總計'), payCard = byHead('付款條件');
+  const cusCard = byHead('客戶資訊'), infoCard = byHead('報價單資訊'), taxCard = byHead('稅別與總計'), payCard = byHead('付款條件');
   const imgCard = cards.find(c => c.querySelector('#ua')), noteCard = cards.find(c => c.querySelector('#f-note'));
   const sec = (n, t, sub) => { const d = document.createElement('section'); d.className = 'qe-sec'; d.innerHTML = `<h2><span class="n">${n}</span>${t}${sub ? '<small>' + sub + '</small>' : ''}</h2>`; pn.appendChild(d); return d; };
   const det = document.createElement('details'); det.id = 'qe-cusdetail'; det.className = 'qe-det qe-sec'; det.innerHTML = '<summary>客戶資料（已帶入，可修改）</summary>';
@@ -111,7 +111,7 @@ function qeLayout() {
   const s2 = sec(2, '品項'); const chips = document.createElement('div'); chips.id = 'qe-chips'; s2.appendChild(chips);
   ['ownbrand-card', 'bottle-items-card', 'banquet-items-card', 'banquet-svc-card', 'banquet-addon-card'].forEach(id => qeMove(id, s2));
   const s3 = sec(3, '費用與付款'); qeMove('ext-card', s3); if (taxCard) s3.appendChild(taxCard); if (payCard) s3.appendChild(payCard);
-  const s4 = sec(4, '其他', '（單號日期、Lot、出貨日、圖片、備註）'); const lh = document.createElement('div'); lh.id = 'qe-lothint'; lh.className = 'qe-hint'; s4.appendChild(lh);
+  const s4 = sec(4, '單號、日期與備註', '（含 Lot、出貨日、圖片）'); const lh = document.createElement('div'); lh.id = 'qe-lothint'; lh.className = 'qe-hint'; s4.appendChild(lh);
   if (infoCard) s4.appendChild(infoCard); qeMove('storage-card', s4); if (imgCard) s4.appendChild(imgCard); if (noteCard) s4.appendChild(noteCard);
   // 用不到的收進隱藏區塊（還在 page-new 裡，程式照樣讀得到）：公司報價檔下拉、類型卡、單號膠囊
   const hid = document.createElement('div'); hid.style.display = 'none'; pn.appendChild(hid);
@@ -119,7 +119,7 @@ function qeLayout() {
   [...pn.querySelectorAll(':scope > .pills, :scope > .tsw, :scope > #own-submodes')].forEach(e => hid.appendChild(e));
   // 自有品牌兩種：一次性採購／公版酒客製標（放在品項段最上面）
   const sm = document.createElement('div'); sm.id = 'qe-ownsub'; sm.className = 'qe-sub';
-  sm.innerHTML = '<button type="button" data-t="ownbrand">一次性採購</button><button type="button" data-t="ownlabel">公版酒／客製標</button>';
+  sm.innerHTML = '<button type="button" data-t="ownbrand">買斷</button><button type="button" data-t="ownlabel">客製貼標</button>';
   s2.insertBefore(sm, chips);
   sm.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setType(b.dataset.t); qeSync(); } });
   // 自訂單：整頁放進「自訂」區
@@ -133,7 +133,7 @@ function qeLayout() {
   new MutationObserver(qeRowLabels).observe($q('itbody-bot'), { childList: true });
 }
 // 手機版品項列：每格加小標（桌機隱藏），不然只剩一排沒有標題的格子
-const QE_FL = { name: '品名', lot: '批次', vol: '容量ml', lp: '原價', disc: '折數', price: '單價', pdisc: '折數', ded: '前標扣除', logo: '瓶身印刷', qty: '瓶數', mark: '代工', gift: '贈品' };
+const QE_FL = { name: '品名', lot: '批次', vol: '容量ml', lp: '原價', disc: '折數', price: '單價', pdisc: '折數', ded: '扣前標費', logo: '瓶身印刷', qty: '瓶數', mark: '代工', gift: '贈品' };
 function qeRowLabels() {
   document.querySelectorAll('#itbody-bot .itr > [data-f]').forEach(el => {
     const f = el.dataset.f; if (!QE_FL[f]) return;
