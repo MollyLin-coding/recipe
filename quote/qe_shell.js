@@ -16,6 +16,8 @@ function qeMasters(force) {
     if (!d || !d.ok) throw new Error((d && d.error) || '讀不到廠務主檔');
     const tj = {}; ((mm && mm.ok && mm.products) || []).forEach(p => { if (p.tier_json) tj[p.product_id] = p.tier_json; });
     (d.ownbrand_products || []).forEach(p => { if (tj[p.product_id]) p.tier_json = tj[p.product_id]; });
+    // 2026-12-30（Molly）：1L 商務瓶（CON）報價單品名用對外名稱「○○ 濃縮茶香檳」；轉訂單時後端 quote_name_map 對回廠務內部名「○○ 濃縮原液」（酒譜照內部名）
+    (d.ownbrand_products || []).forEach(p => { if (/^CON\d/i.test(String(p.product_id || '')) && String(p.public_name || '').trim()) p.name = String(p.public_name).trim(); });
     QE_M = d; return d;
   }, e => { QE_M_P = null; throw e; });
   return QE_M_P;
