@@ -108,7 +108,7 @@ body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;
 .oc-chip{font-size:11.5px;padding:2px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--ink2);white-space:nowrap;}
 .oc-chip b{font-weight:700;}
 .oc-chip.w{border-color:#e0b15a;background:#fdf3dc;color:#8a5a12;}.oc-chip.r{border-color:#e7a39b;background:#fdecea;color:#a93226;}.oc-chip.g{border-color:#9bc7a5;background:#e8f2ea;color:#1f5a33;}
-.oc-note{font-size:12px;background:#fff8e1;border-left:3px solid #e0b15a;padding:4px 8px;border-radius:4px;margin-top:6px;color:var(--ink);}
+.oc-note{font-size:12px;background:#fff8e1;border-left:3px solid #e0b15a;padding:4px 8px;border-radius:4px;margin-top:6px;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
 .oc-rows{margin-top:7px;border-top:1px solid var(--border);cursor:default;}
 .oc-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;}
 .oc-row .oc-rn{flex:1 1 auto;min-width:0;}.oc-row .oc-rq{flex:0 0 auto;color:var(--ink3);white-space:nowrap;}.oc-row .oc-rp{flex:0 0 auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;align-items:center;}
@@ -778,7 +778,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.31-preview';
+const APP_VERSION='v5.32-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
