@@ -778,7 +778,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.30';
+const APP_VERSION='v5.31';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -6125,8 +6125,9 @@ function giftInbound() {
 }
 // v4.67b（Molly 12/12「列印版面同開驗收單流程」）：以下兩支由 quote/qs/09_verify_form.js 原樣複製（verifyDocStyleBlock／buildVerifyPages），只改名，版面與客戶驗收單一致
 const GF_VPAGE_W = 1039, GF_VPAGE_H = 710;
+function _gfBig(s){ return String(s == null ? '' : s).replace(/font-size:\s*([0-9.]+)px/g, (m, n)=>{ n = +n; return n < 16 ? 'font-size:' + (Math.round(n * 1.18 * 2) / 2) + 'px' : m; }); }   // 2026-12-31（Molly）驗收單字級整體放大約 18%，跟報價單一致；16px 以上的大標不動
 function _gfDocStyle(){
-  return `
+  return _gfBig(`
 @page{size:A4 landscape;margin:11mm}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -6175,15 +6176,16 @@ table.vt tbody tr.sum td.l{color:#5f5e54;letter-spacing:2px;font-weight:700}
 .noprint button{background:#2b4a37;color:#fff;border:none;border-radius:7px;padding:9px 20px;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .noprint .pvtag{background:#9a7b33;color:#fff;font-size:11px;font-weight:700;letter-spacing:1px;padding:5px 10px;border-radius:20px}
 @media print{.noprint{display:none!important}}
-`;
+`);
 }
 function _gfPages({headerBlockHtml, theadCols, rowsHtml, footBlockHtml}){
+  headerBlockHtml=_gfBig(headerBlockHtml); theadCols=_gfBig(theadCols); rowsHtml=(rowsHtml||[]).map(_gfBig); footBlockHtml=_gfBig(footBlockHtml);   // 行內寫死的字級也一起放大（在量高度分頁之前）
   const font="'Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif";
   let styleEl=document.getElementById('gf-measure-style');
   if(!styleEl){ styleEl=document.createElement('style'); styleEl.id='gf-measure-style'; document.head.appendChild(styleEl); }
   styleEl.textContent=_gfDocStyle();
   const sb=document.createElement('div');
-  sb.style.cssText=`position:absolute;visibility:hidden;left:-9999px;top:0;width:${GF_VPAGE_W}px;font-family:${font};font-size:12px`;
+  sb.style.cssText=`position:absolute;visibility:hidden;left:-9999px;top:0;width:${GF_VPAGE_W}px;font-family:${font};font-size:14px`;
   document.body.appendChild(sb);
   const mh=h=>{ sb.innerHTML=h; return sb.getBoundingClientRect().height; };
   const mhRow=h=>{ sb.innerHTML=`<table class="vt"><tbody>${h}</tbody></table>`; return sb.querySelector('tbody').getBoundingClientRect().height; };

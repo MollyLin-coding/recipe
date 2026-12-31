@@ -556,8 +556,9 @@ function saveVerifyFormRecord(d){
 }
 
 /* 印出來的樣式表，跟量測分頁高度用的是同一份，才不會量出來的高度跟實際印出來的不一樣 */
+function vfBig(s){ return String(s == null ? '' : s).replace(/font-size:\s*([0-9.]+)px/g, (m, n)=>{ n = +n; return n < 16 ? 'font-size:' + (Math.round(n * 1.18 * 2) / 2) + 'px' : m; }); }   // 2026-12-31（Molly）驗收單字級整體放大約 18%，跟報價單一致；16px 以上的大標不動
 function verifyDocStyleBlock(){
-  return `
+  return vfBig(`
 @page{size:A4 landscape;margin:11mm}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -606,19 +607,20 @@ table.vt tbody tr.sum td.l{color:#5f5e54;letter-spacing:2px;font-weight:700}
 .noprint button{background:#2b4a37;color:#fff;border:none;border-radius:7px;padding:9px 20px;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .noprint .pvtag{background:#9a7b33;color:#fff;font-size:11px;font-weight:700;letter-spacing:1px;padding:5px 10px;border-radius:20px}
 @media print{.noprint{display:none!important}}
-`;
+`);
 }
 
 /* 手動分頁（不再靠瀏覽器自己斷頁）：因為要印「第 X 頁，共 Y 頁」，
    瀏覽器自己斷頁沒辦法讓每頁印不同文字，只能自己量高度、自己切頁。
    品項列高度固定（CSS height:36px），但保險起見還是用真的量測，不用猜的數字。 */
 function buildVerifyPages({headerBlockHtml, theadCols, rowsHtml, footBlockHtml}){
+  headerBlockHtml=vfBig(headerBlockHtml); theadCols=vfBig(theadCols); rowsHtml=(rowsHtml||[]).map(vfBig); footBlockHtml=vfBig(footBlockHtml);   // 行內寫死的字級也一起放大（在量高度分頁之前）
   const font="'Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif";
   let styleEl=document.getElementById('vf-measure-style');
   if(!styleEl){ styleEl=document.createElement('style'); styleEl.id='vf-measure-style'; document.head.appendChild(styleEl); }
   styleEl.textContent=verifyDocStyleBlock();
   const sb=document.createElement('div');
-  sb.style.cssText=`position:absolute;visibility:hidden;left:-9999px;top:0;width:${VPAGE_W}px;font-family:${font};font-size:12px`;
+  sb.style.cssText=`position:absolute;visibility:hidden;left:-9999px;top:0;width:${VPAGE_W}px;font-family:${font};font-size:14px`;
   document.body.appendChild(sb);
   const mh=h=>{ sb.innerHTML=h; return sb.getBoundingClientRect().height; };
   const mhRow=h=>{ sb.innerHTML=`<table class="vt"><tbody>${h}</tbody></table>`; return sb.querySelector('tbody').getBoundingClientRect().height; };
