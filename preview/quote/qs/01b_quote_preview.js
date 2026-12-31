@@ -294,9 +294,15 @@ function buildStdDocParts(){
   </div>`;
   }
 
+  /* 2026-12-31（v5.22，Molly「備註欄在報價單上顯示的位置及方式容易讓人忽略」）：
+     原本備註是頁尾一段灰色小字，跟「甲方乙方／匯款資訊」那些固定條文擠在一起。改成獨立的「備註」框（跟付款條件同一種框），
+     緊接在總計下面、付款條件上面；換行照填的樣子保留。固定條文仍在最後。 */
+  const noteBox = note ? `
+  <div style="margin-top:12px;padding:14px 18px;background:#FAF9F5;border-left:2.5px solid #A6824A;font-size:12.5px;color:#22241F;line-height:1.7">
+    <span style="font-weight:700;color:#7C5E32">備註</span><br>${note.replace(/\r?\n/g,'<br>')}
+  </div>` : '';
   const notesBlock=`
   <div style="margin-top:16px;padding-top:14px;border-top:1px solid #E5E2D8;font-size:11.5px;color:#6B6B63;line-height:1.7">
-    ${note?`<p style="margin:0 0 10px">${note}</p>`:''}
     <p style="margin:0">以下客戶簡稱甲方，凱文南坡萬實業社簡稱乙方。雙方確認此報價單內容無誤並於雙方各執一份，以維雙方權利。</p>
     <p style="margin:6px 0 0">匯款資訊：陽信銀行中興分行 (108)　02142-00230-91　凱文南坡萬實業社</p>
     <p style="margin:4px 0 0">匯款完成後，敬請提供轉帳截圖或帳號後五碼，以便核對入帳，謝謝。</p>
@@ -310,7 +316,7 @@ function buildStdDocParts(){
   </div>`;
 
   return {header, topFirst, contNote, thead:theadStr, rows,
-          tailBlocks:[totals, ...imgBlocks, payBlock, storageBlock, notesBlock], footer, mkTable,
+          tailBlocks:[totals, noteBox, ...imgBlocks, payBlock, storageBlock, notesBlock].filter(x=>x!==''), footer, mkTable,
           font:"-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,'Microsoft JhengHei',sans-serif"};
 }
 

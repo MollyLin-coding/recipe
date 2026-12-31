@@ -111,15 +111,25 @@ function qeLayout() {
   /* v5.20（Molly 12/31 填單流程優化）段落順序改成填單的人實際的思考順序：
      1 客戶與單型 → 2 出貨日與 Lot（必填的往前放，原本埋在最後一段）→ 3 品項 → 4 金額與付款條件 → 5 備註、圖片與單號（單號日期都是自動的，放最後）。
      欄位只是搬位置，仍在 #page-new 裡面（清除、未存提醒照舊）。 */
-  const sShip = sec(2, '出貨日與 Lot', '（還沒成交、日期未定的，勾「僅報價」就可以先不填）');
+  // v5.22（Molly 12/31「報價單資訊位置應該要往上移」）：整張「報價單資訊」卡放第 2 段；卡片裡必填的出貨日、Lot 排前面，自動產生的單號／日期排後面
+  const sShip = sec(2, '報價單資訊', '（出貨日、Lot、報價日、承辦人；還沒成交、日期未定的勾「僅報價」就可以先不填出貨日）');
   { const lh0 = document.createElement('div'); lh0.id = 'qe-lothint'; lh0.className = 'qe-hint'; lh0.style.margin = '0 0 8px'; sShip.appendChild(lh0);
-    const g2 = pn.querySelector('.qf-info2'); if (g2) { g2.style.marginTop = '0'; sShip.appendChild(g2); }
-    const qoBox = $q('f-quoteonly') && $q('f-quoteonly').closest('div'); if (qoBox) { qoBox.style.marginTop = '10px'; sShip.appendChild(qoBox); } }
+    if (infoCard) { sShip.appendChild(infoCard);
+      const g1 = infoCard.querySelector('.qf-info1'), g2 = infoCard.querySelector('.qf-info2');
+      if (g1 && g2 && g1.parentNode === g2.parentNode) { g2.style.marginTop = '0'; g1.parentNode.insertBefore(g2, g1); g1.style.marginTop = '12px'; } } }
   const s2 = sec(3, '品項'); const chips = document.createElement('div'); chips.id = 'qe-chips'; s2.appendChild(chips);
+  // v5.22 包裝配件一鍵加入（Molly 12/31：品項裡沒有禮盒選項，每次都要自己打品名）。品名固定，轉訂單後才認得出是配件、一入提盒才會扣庫存；單價留給填單的人填。
+  { const ac = document.createElement('div'); ac.id = 'qe-acc'; ac.className = 'qe-acc';
+    ac.innerHTML = '<span>包裝配件：</span>' + QE_ACC_ITEMS.map((a, i) => `<button type="button" class="qe-chip" data-acc="${i}"><b>＋ ${a[0]}</b> <span>${a[2]}</span></button>`).join('');
+    ac.addEventListener('click', e => { const b = e.target.closest('[data-acc]'); if (!b) return; const a = QE_ACC_ITEMS[+b.dataset.acc];
+      addBotRow({ name: a[1], vol: '', price: '', qty: '' }); FORM_DIRTY = true; if (typeof calc === 'function') calc(); qeLiveSoon();
+      const r = $q('r-' + rowId); if (r) { const pi = r.querySelector('[data-f="price"]'); try { r.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (pi) pi.focus(); } catch (x) {} }
+      toast('已加入「' + a[1] + '」，請填單價與數量', 'ok'); });
+    s2.appendChild(ac); }
   ['ownbrand-card', 'bottle-items-card', 'banquet-items-card', 'banquet-svc-card', 'banquet-addon-card'].forEach(id => qeMove(id, s2));
   const s3 = sec(4, '金額與付款條件', '（額外費用、稅別與總計、訂金尾款）'); qeMove('ext-card', s3); if (taxCard) s3.appendChild(taxCard); if (payCard) s3.appendChild(payCard);
-  const s4 = sec(5, '備註、圖片與單號', '（單號、報價日、有效期限自動產生，通常不用改）');
-  if (noteCard) s4.appendChild(noteCard); if (imgCard) s4.appendChild(imgCard); if (infoCard) s4.appendChild(infoCard); qeMove('storage-card', s4);
+  const s4 = sec(5, '備註與圖片', '（備註會印在報價單上的「備註」框）');
+  if (noteCard) s4.appendChild(noteCard); if (imgCard) s4.appendChild(imgCard); qeMove('storage-card', s4);
   // 用不到的收進隱藏區塊（還在 page-new 裡，程式照樣讀得到）：公司報價檔下拉、類型卡、單號膠囊
   const hid = document.createElement('div'); hid.style.display = 'none'; pn.appendChild(hid);
   ['company-card'].forEach(id => qeMove(id, hid));
@@ -149,6 +159,8 @@ function qeRowLabels() {
     el.parentNode.insertBefore(w, el); w.appendChild(sp); w.appendChild(el);
   });
 }
+// v5.22 包裝配件：[按鈕字, 帶入的品名, 說明]。品名跟廠務扣庫存的規則對應（含「品牌提盒」的出貨會扣一入提盒庫存），改品名要一起改後端 ACC_STOCK
+const QE_ACC_ITEMS = [['一入提盒', '南坡萬品牌提盒', '單瓶提盒・出貨扣庫存'], ['四入禮盒', '四入禮盒含ISO杯', '四瓶＋ISO 杯']];
 // v5.20 每種單型一句話說明（選的時候不用猜）
 const QE_TYPE_DESC = { bottle: '客戶自己的酒（OEM／換前標代工）。選了客戶會列出他的價目，點一下就帶入。', banquet: '活動、宴會現場供酒：桶裝、杯數與調酒師服務。',
   ownbrand: '南坡萬公版酒。「買斷」＝用我們的標整批買；「客製貼標」＝同一支酒貼客戶的前標。', custom: '品名、數量、單價都自己填，不套價目表。' };
@@ -183,6 +195,8 @@ function qeSync() {
   $q('qe-ownsub').style.display = (k === 'ownbrand' && qType !== 'consign') ? 'flex' : 'none';   // 寄售月結單不顯示一次性採購／客製標切換
   [...$q('qe-ownsub').children].forEach(b => b.classList.toggle('on', b.dataset.t === qType));
   { const td = $q('qe-typedesc'); if (td) td.textContent = QE_TYPE_DESC[k] || ''; }
+  { const ac = $q('qe-acc'); if (ac) ac.style.display = (k === 'bottle' || (k === 'ownbrand' && qType !== 'consign')) ? '' : 'none'; }
+  qeCbShow();
   qeChips(); qeBar(); qeLiveSoon();
   const ed = k === 'custom' ? (typeof CX_EDITING !== 'undefined' && CX_EDITING) : editingQuoteNo;
   $q('qe-title').textContent = ed ? '改報價單 ' + ed : '開報價單';
@@ -200,14 +214,57 @@ function qeCusMatch(c, kw) {
   const al = ((QE_M && QE_M.aliases) || []).filter(a => a.customer_id === c.customer_id).map(a => a.alias);
   return [c.name, c.invoice_title, c.contact].concat(al).some(x => String(x || '').toLowerCase().indexOf(kw) >= 0);
 }
-function qeCusSearch(inp, ev) {
-  const kw = String(inp.value || '').trim().toLowerCase(), sel = $q('qe-cus'), keep = sel.value;
-  qeFillCustomers(kw);
-  const hits = (QE_M ? QE_M.customers : []).filter(c => c.active !== 'N' && qeCusMatch(c, kw));
-  const tip = $q('qe-cusqtip');
-  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
-  if (tip) tip.textContent = !kw ? '' : hits.length === 0 ? '找不到這位客戶。新客戶請在下面選「＋ 不在清單」，手動填客戶資料。' : hits.length === 1 ? '按 Enter 選「' + hits[0].name + '」' : '符合 ' + hits.length + ' 位，請在下面選';
-  if (ev && ev.key === 'Enter' && kw && hits.length === 1) { ev.preventDefault(); sel.value = hits[0].customer_id; inp.value = ''; qeFillCustomers(''); sel.value = hits[0].customer_id; if (tip) tip.textContent = ''; qeApplyCustomer(hits[0].customer_id); }
+/* v5.22 選客戶下拉（Molly 12/31：原本是瀏覽器原生的長清單，40 位客戶要一路捲）。
+   一個欄位：點一下展開、打字即時篩選、每列右邊標客戶類型、最近選過的排最上面、鍵盤 ↑↓ Enter Esc 都能用。 */
+let QE_CB_I = -1;
+function qeCbRecent() { try { return JSON.parse(localStorage.getItem('qe_cus_recent') || '[]').filter(x => typeof x === 'string'); } catch (e) { return []; } }
+function qeCbRemember(cid) { try { const r = [cid].concat(qeCbRecent().filter(x => x !== cid)).slice(0, 5); localStorage.setItem('qe_cus_recent', JSON.stringify(r)); } catch (e) {} }
+function qeCbRows(kw) {
+  const m = QE_M; if (!m) return [];
+  const order = ['代工', '換前標', '買斷', '寄售', '零售', ''];
+  const cmp = (a, b) => { const A = /^[\x00-\x7f]/.test(a.name), B = /^[\x00-\x7f]/.test(b.name); return A !== B ? (A ? -1 : 1) : a.name.localeCompare(b.name, A ? 'en' : 'zh-Hant', { sensitivity: 'base' }); };
+  const act = m.customers.filter(c => c.active !== 'N' && qeCusMatch(c, kw));
+  const rows = [];
+  if (!kw) { const rc = qeCbRecent().map(id => act.find(c => c.customer_id === id)).filter(Boolean); if (rc.length) { rows.push({ head: '最近用過' }); rc.forEach(c => rows.push({ c })); } }
+  order.forEach(g => { const l = act.filter(c => (order.includes(c.tags) ? c.tags : '') === g).sort(cmp); if (!l.length) return; rows.push({ head: g || '其他' }); l.forEach(c => rows.push({ c })); });
+  return rows;
+}
+function qeCbOpen(fromFocus) {
+  const inp = $q('qe-cusq'), box = $q('qe-cblist'), sel = $q('qe-cus'); if (!inp || !box) return;
+  const cur = qeCustomer(sel.value);
+  if (fromFocus && cur) { try { inp.select(); } catch (e) {} }
+  let kw = String(inp.value || '').trim().toLowerCase();
+  if (cur && kw === String(cur.name).toLowerCase()) kw = '';   // 欄位裡是目前選的客戶名稱＝沒有在找，列全部
+  const rows = qeCbRows(kw); let n = 0;
+  box.innerHTML = rows.map(r => r.head ? `<div class="qe-cbh">${escHtml(r.head)}</div>`
+    : `<button type="button" class="qe-cbi${cur && r.c.customer_id === cur.customer_id ? ' cur' : ''}" data-i="${n++}" data-id="${escAttr(r.c.customer_id)}"><b>${escHtml(r.c.name)}</b>${r.c.invoice_title && r.c.invoice_title !== r.c.name ? `<small>${escHtml(r.c.invoice_title)}</small>` : ''}<span>${escHtml(r.c.tags || '未分類')}</span></button>`).join('')
+    + (n ? '' : '<div class="qe-cbh" style="color:#c0392b">找不到符合的客戶</div>')
+    + `<button type="button" class="qe-cbi new" data-i="${n}" data-id="__new"><b>＋ 不在清單（新客戶，手動填）</b></button>`;
+  box.hidden = false; QE_CB_I = (kw && n === 1) ? 0 : -1; qeCbHi();
+}
+function qeCbHi() { [...$q('qe-cblist').querySelectorAll('.qe-cbi')].forEach(b => { const on = +b.dataset.i === QE_CB_I; b.classList.toggle('hi', on); if (on) { try { b.scrollIntoView({ block: 'nearest' }); } catch (e) {} } }); }
+function qeCbClose() { const box = $q('qe-cblist'); if (box) box.hidden = true; qeCbShow(); }
+function qeCbKey(ev) {
+  const box = $q('qe-cblist'), items = [...box.querySelectorAll('.qe-cbi')];
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (box.hidden) { qeCbOpen(); return; } QE_CB_I = Math.max(0, Math.min(items.length - 1, QE_CB_I + (ev.key === 'ArrowDown' ? 1 : -1))); qeCbHi(); }
+  else if (ev.key === 'Enter') { ev.preventDefault(); const b = items.find(x => +x.dataset.i === QE_CB_I); if (b) qeCbPick(b.dataset.id); }
+  else if (ev.key === 'Escape') { qeCbClose(); $q('qe-cusq').blur(); }
+}
+function qeCbPick(cid) {
+  const sel = $q('qe-cus'); sel.value = cid;
+  if (cid && cid !== '__new') qeCbRemember(cid);
+  $q('qe-cblist').hidden = true; $q('qe-cusq').blur();
+  qeApplyCustomer(cid); qeCbShow();
+}
+function qeCbClear() { const sel = $q('qe-cus'); sel.value = ''; qeApplyCustomer(''); const inp = $q('qe-cusq'); inp.value = ''; inp.focus(); qeCbOpen(); }
+// 欄位顯示目前選的客戶（別的程式直接改 <select> 的值時也跟著更新）
+function qeCbShow() {
+  const inp = $q('qe-cusq'), sel = $q('qe-cus'); if (!inp || !sel) return;
+  const open = $q('qe-cblist') && !$q('qe-cblist').hidden;
+  const c = qeCustomer(sel.value), x = $q('qe-cbx');
+  if (!open) inp.value = c ? c.name : (sel.value === '__new' ? '（新客戶，手動填在下面「客戶資料」）' : '');
+  inp.classList.toggle('picked', !!(c || sel.value === '__new'));
+  if (x) x.hidden = !(c || sel.value === '__new');
 }
 function qeFillCustomers(kw) {
   const m = QE_M; if (!m) return;
@@ -571,6 +628,8 @@ async function qeBoot() {
   $q('qe-env').style.display = FX_MODE.env === 'sbx' ? '' : 'none';
   if (QE_VIEW) { qeVerifyBoot(); return; }   // 階段 5 D：驗收單／驗收管理
   qeLayout(); qeTypeButtons();
+  $q('qe-cblist').addEventListener('mousedown', e => { const b = e.target.closest('.qe-cbi'); if (b) { e.preventDefault(); qeCbPick(b.dataset.id); } });
+  document.addEventListener('mousedown', e => { if (!e.target.closest('#qe-cb')) qeCbClose(); });
   // 表單有任何變動：更新底部總計與預覽
   ['qe-std', 'qe-custom'].forEach(id => { const e = $q(id); e.addEventListener('input', ev => { if (ev.isTrusted) FORM_DIRTY = true; qeLiveSoon(); }); e.addEventListener('change', ev => { if (ev.isTrusted) FORM_DIRTY = true; qeLiveSoon(); }); e.addEventListener('click', () => setTimeout(qeLiveSoon, 0)); });
   $q('qe-chips').addEventListener('click', qeChipClick);
