@@ -107,3 +107,13 @@ body.qe-vmode #page-verify .rec-wrap{max-width:1200px;margin:0 auto}
 body.qe-cmode .qe-body,body.qe-cmode .qe-bar{display:none!important}
 body.qe-cmode #qe-cs{flex:1;overflow:auto;padding:12px}
 body.qe-cmode #page-consign .rec-wrap{max-width:1200px;margin:0 auto}
+
+/* v5.20 填單流程優化 */
+.qe-cusq{margin-bottom:6px;min-height:42px;font-size:15px}
+.qe-typedesc{font-size:13px;color:#7d6e5d;line-height:1.5;margin-top:8px}
+.qe-typedesc:empty{display:none}
+#qe-types + .qe-typedesc + .qe-sub,#qe-types ~ .qe-sub{margin:10px 0 0}
+.qe-miss{color:#c0392b!important;font-weight:600}
+.qe-miss:empty{display:none}
+.qe-miss a{text-decoration:underline;cursor:pointer;color:#c0392b}
+.qe-sec h2{flex-wrap:wrap}

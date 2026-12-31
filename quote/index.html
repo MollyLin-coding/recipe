@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="qs_app.css?v=20261228a">
-<link rel="stylesheet" href="qe.css?v=20261222c">
+<link rel="stylesheet" href="qe.css?v=20261231c">
 <style id="qe-theme">
 /* v4.66（Molly 12/12「介面美化：搬過來的頁面字型配色比照廠務」）：只改畫面，不影響報價單／驗收單／通路報價單印出來的文件（文件用自己的樣式） */
 :root{--qe-green:#0e2415;--qe-gold:#b8893a;--qe-gold-dk:#17402b;--qe-bg:#f6f1e4;--qe-bd:#e2d8c0;
@@ -35,7 +35,9 @@ body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',san
 <div class="qe-body">
   <main class="qe-form" id="qe-form">
     <section class="qe-sec">
-      <h2><span class="n">1</span>客戶與類型</h2>
+      <h2><span class="n">1</span>客戶與單型<small>（先選客戶，聯絡資料、價目、付款習慣、Lot 會自動帶入）</small></h2>
+      <input id="qe-cusq" class="qe-sel qe-cusq" type="search" autocomplete="off" placeholder="🔍 打字找客戶（名稱／抬頭／別名），或直接從下面選" oninput="qeCusSearch(this)" onkeydown="qeCusSearch(this,event)">
+      <div class="qe-hint" id="qe-cusqtip" style="color:#7d6e5d"></div>
       <select id="qe-cus" class="qe-sel"></select>
       <div class="qe-hint" id="qe-cushint"></div>
       <div class="qe-types" id="qe-types"></div>
@@ -46,7 +48,7 @@ body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',san
   <aside class="qe-live" id="qe-live"><div class="qe-livet">即時預覽</div><div id="qe-livesz"><div id="qe-livedoc"></div></div></aside>
 </div>
 <footer class="qe-bar">
-  <div class="qe-totbox"><b id="qe-tot">$0</b><small id="qe-totsub"></small></div>
+  <div class="qe-totbox"><b id="qe-tot">$0</b><small id="qe-totsub"></small><small id="qe-miss" class="qe-miss"></small></div>
   <button class="qe-btn g qe-pvbtn" onclick="qePreview()">預覽</button>
   <button class="qe-btn g" onclick="qePdf()">PDF</button>
   <button class="qe-btn g" onclick="qeWord()">Word</button>
@@ -980,7 +982,7 @@ body{font-family:'DM Sans','Noto Sans TC',-apple-system,'Microsoft JhengHei',san
 <script src="qs/09_verify_form.js?v=20261231a"></script>
 <script src="qs/16_multi_ship.js?v=20261218a"></script>
 <script src="qs/06a_verify_mgmt.js?v=20261229c"></script>
-<script src="qe_shell.js?v=20261231b"></script>
+<script src="qe_shell.js?v=20261231c"></script>
 <script src="../ui_enhance.js?v=20261214a"></script>   <!-- v4.80 客戶下拉可打字搜尋（與廠務主頁共用） -->
 </body>
 </html>

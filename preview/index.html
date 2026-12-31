@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.19-preview';
+const APP_VERSION='v5.20-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -5510,10 +5510,6 @@ const NAV_ITEMS = [
   { tab: 'kt', icon: '📌', label: 'Kevin待辦' },   // v4.85 只有 Molly、Kevin
   { tab: 'batch', icon: '📦', label: '訂單' },
   { tab: 'po', icon: '🛒', label: '叫料／記帳' },
-  { grp: '生產' },
-  { tab: 'recipe', icon: '📋', label: '酒譜／Run Card' },
-  { tab: 'rd', icon: '🔬', label: '研發試算' },
-  { tab: 'apply', icon: '✏️', label: '審核' },
   { grp: '庫存' },
   { tab: 'stock', icon: '🗄️', label: '成品庫存・客戶寄倉' },
   { tab: 'inventory', icon: '🧪', label: '原料／資材庫' },
@@ -5530,6 +5526,10 @@ const NAV_ITEMS = [
   { grp: '寄售' },
   { tab: 'consign', icon: '🤝', label: '經銷商寄售' },
   { tab: 'csledger', icon: '📒', label: '寄售帳・月結' },   // v4.63 階段 5 E：原報價系統「寄售」頁（寄售帳、售出單價、月結轉報價單、寄售驗收單）
+  { grp: '生產' },   // v5.20（Molly 12/31）生產群組移到寄售後面
+  { tab: 'recipe', icon: '📋', label: '酒譜／Run Card' },
+  { tab: 'rd', icon: '🔬', label: '研發試算' },
+  { tab: 'apply', icon: '✏️', label: '審核' },
   { grp: '財務' },
   { tab: 'perf', icon: '📈', label: '業績模型' },
   { tab: 'expense', icon: '💸', label: '廠務支出' },
