@@ -254,7 +254,13 @@ async function qeLotHint(c) {
     QE_ORDERS.forEach(o => { if (!names.has(norm(o.client))) return; const m = String(o.lot || '').trim().match(/^(\d+)/); if (m && Number(m[1]) > best) { best = Number(m[1]); width = m[1].length; last = o.lot; } });
     if (best < 0) return;
     const nx = String(best + 1).padStart(width, '0');
-    box.innerHTML = `上一批 Lot ${escHtml(last)}　<button type="button" class="qe-link" onclick="qeUseLot('${nx}')">帶入 Lot ${nx}</button>`;
+    /* v5.19（Molly 12/31「Lot 號要記錄並預設疊加」）：開新單選了客戶，Lot 欄是空的（或還是上一位客戶自動帶的值）就直接帶「上一批＋1」，可以自己改。
+       打開舊單、複製舊單、已經手動填過的不動，只給按鈕。 */
+    const le = $q(QE_KIND === 'custom' ? 'c-tag' : 'f-tag-lot');
+    const isNew = (typeof editingQuoteNo === 'undefined' || !editingQuoteNo);
+    if (le && isNew && (!String(le.value || '').trim() || le.value === le.dataset.autoLot)) { qeUseLot(nx); le.dataset.autoLot = le.value;
+      box.innerHTML = `已帶入 Lot ${nx}（上一批 Lot ${escHtml(last)}）。不對可以直接改。`; }
+    else box.innerHTML = `上一批 Lot ${escHtml(last)}　<button type="button" class="qe-link" onclick="qeUseLot('${nx}')">帶入 Lot ${nx}</button>`;
   } catch (e) {}
 }
 function qeUseLot(n) { const e = $q(QE_KIND === 'custom' ? 'c-tag' : 'f-tag-lot'); if (e) { e.value = 'Lot ' + n; FORM_DIRTY = true; qeLiveSoon(); } }
@@ -357,11 +363,38 @@ function qeFitLive() {
 }
 function qePreview() { if (QE_KIND === 'custom') openCustomPreview(); else openPreview(); }
 function qeSave() {
+  window.QE_SAVED_OK = false;
   if (QE_KIND === 'custom') return saveCustomToBackend().then(qeAfterSave);
   if (!qeCheckDefaults()) return;
   return saveQuote().then(qeAfterSave);
 }
-function qeAfterSave() { qeSync(); try { parent.postMessage({ qe: 'saved' }, location.origin); } catch (e) {} }
+function qeAfterSave() { qeSync(); try { parent.postMessage({ qe: 'saved' }, location.origin); } catch (e) {} if (window.QE_SAVED_OK && QE_KIND !== 'custom') qeOrderSync(); }
+/* v5.19（Molly 12/31）報價單改了，已經轉成的廠務訂單要跟著改。
+   原因：以前改完報價單要再回清單按一次「更新訂單」才會同步，沒按訂單就停在舊的（聯發科 Lot 2：補了出貨日和 Lot，訂單兩格還是空的）。
+   現在存檔成功就自動同步：還沒轉訂單的不動；純報價不動；訂單已有進度對不上（已出貨／已完成的款被改掉）就不改，並把原因留在畫面上。
+   同步規則是後端 quoteToOrder 原本那一套：訂金、尾款、收款日留訂單上的；訂單上已經有 Lot 就留訂單的。 */
+function qeSyncNote(title, lines, bad) {
+  let b = document.getElementById('qe-syncnote');
+  if (!b) { b = document.createElement('div'); b.id = 'qe-syncnote'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:9000;max-width:min(560px,92vw);padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.6;box-shadow:0 10px 30px rgba(0,0,0,.25);'; document.body.appendChild(b); }
+  b.style.background = bad ? '#fdecea' : '#eaf6ee'; b.style.border = '1px solid ' + (bad ? '#e74c3c' : '#5FB97E'); b.style.color = bad ? '#a93226' : '#1e6b3a';
+  b.innerHTML = '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;"><b>' + escHtml(title) + '</b><span style="cursor:pointer;font-size:16px;line-height:1;" onclick="this.closest(\'#qe-syncnote\').remove()">✕</span></div>' + (lines || []).filter(Boolean).map(x => '<div>・' + escHtml(x) + '</div>').join('');
+  clearTimeout(qeSyncNote._t); if (!bad) qeSyncNote._t = setTimeout(() => { const e = document.getElementById('qe-syncnote'); if (e) e.remove(); }, 9000);
+}
+async function qeOrderSync() {
+  const no = (typeof editingQuoteNo !== 'undefined' && editingQuoteNo) || ''; if (!no) return;
+  const qo = $q('f-quoteonly'); if (qo && qo.checked) return;
+  let pre = null; try { pre = await fxPost({ action: 'quoteToOrder', quoteNo: no, dryRun: true }); } catch (e) { return; }
+  if (!pre) return;
+  if (!pre.ok) { if (pre.code === 'CONFLICT') qeSyncNote('報價單存好了，但廠務訂單 ' + (pre.orderNo || '') + ' 沒有跟著改', (pre.conflicts || []).concat(['請跟同仁確認後，到訂單手動調整。']), true); return; }
+  if (!pre.update) return;   // 還沒轉成訂單
+  let r = null; try { r = await fxPost({ action: 'quoteToOrder', quoteNo: no }); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  if (!r || !r.ok) { qeSyncNote('報價單存好了，但廠務訂單 ' + (pre.orderNo || '') + ' 更新失敗', [(r && r.error) || '連線失敗', '請回報價單清單按「更新訂單」再試一次。'], true); return; }
+  const p = pre.payload || {};
+  const qLot = (String(($q('f-tag-lot') || {}).value || '').match(/(\d+(?:-\d+)*)/) || [])[1] || '';
+  const lotDiff = qLot && p.lot && String(p.lot) !== qLot;
+  qeSyncNote('已同步廠務訂單 ' + r.orderNo, ['表訂出貨日：' + (p.deliveryDate || '（沒填）'), 'Lot：' + (p.lot || '（沒填）')].concat(pre.notes || [],
+    lotDiff ? ['⚠ Lot 沒有改：訂單上已經是 ' + p.lot + '，報價單寫 ' + qLot + '。要改請到訂單改。'] : []), !!lotDiff);
+}
 function qePdf() { if (QE_KIND === 'custom') exportCustomPDF(); else exportPDF(); }
 function qeWord() { if (QE_KIND === 'custom') exportCustomWord(); else exportWordStd(); }
 function qeToOrder() {

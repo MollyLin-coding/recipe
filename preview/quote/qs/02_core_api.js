@@ -586,6 +586,15 @@ async function saveQuote(){
   const rq=rqWanted();   // 2026-12-01：勾了「取代舊單」→ {old}；單號沒填好＝false（已提示，不存）
   if(rq===false) return;
   const quote=collectQuote();
+  /* 2026-12-31（v5.19，Molly）預計出貨日改必填：會轉成廠務訂單的單型（瓶裝代工／公版買斷／客製標）沒填日期，
+     轉過去的訂單就沒有表訂出貨日，今日待辦、酒標發包提醒、出貨排程都漏掉（聯發科 Lot 2 那張就是這樣）。
+     只是報價、日期還沒談定的，勾「僅報價」就不用填。 */
+  if(['bottle','ownbrand','ownlabel'].indexOf(String(quote.quoteType))>=0 && quote.quoteOnly!=='Y' && !String(quote.expectedShipDate||'').trim()){
+    toast('請填「預計出貨日」再儲存（訂單、今日待辦、酒標提醒都靠它）。日期還沒談定的，請勾「僅報價」。','err');
+    const _s=document.getElementById('f-shipdate');
+    if(_s){ try{ _s.focus(); _s.scrollIntoView({block:'center'}); _s.style.outline='2px solid #c0392b'; setTimeout(()=>{ _s.style.outline=''; },4000); }catch(e){} }
+    return;
+  }
   const wasNewQuote=!editingQuoteNo;   // 2026-08-12：存檔前先記住是不是新單，決定要不要順便建訂單追蹤進度
   const wasQuoteOnly=!!QUOTE_WAS_QO;   // 2026-10-07：存檔前的純報價狀態（存完要用來判斷是轉入還是轉出）
   const btn=document.getElementById('btn-save');
@@ -599,6 +608,7 @@ async function saveQuote(){
     }
     if(data.ok){
       editingQuoteNo=data.quoteNo;
+      window.QE_SAVED_OK=true;   // v5.19：給 qe_shell 的 qeAfterSave 判斷「真的存成功」才去同步廠務訂單
       /* 複檢 2026-08-06 #10：後端會自己發號（會同時掃標準單與自訂單），前端 autoNextSerial
          只掃標準單，同一天先存過自訂單時兩邊會不一樣。存檔後必須把後端實際發的單號寫回
          畫面，否則接著用瀏覽器列印/匯出 PDF，客戶拿到的單號跟資料庫（訂單追蹤、驗收單
