@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.23';
+const APP_VERSION='v5.24';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -3835,7 +3835,8 @@ function oiShipTxt(items) {   // 已出／訂購：「30/100 瓶＋提盒 0/100 
   return ((W.length || !A.length) ? [sum(W, 'shipped') + '/' + sum(W, 'qty') + ' 瓶'] : []).concat(ord.map(k => k.split('|')[0] + ' ' + g[k][0] + '/' + g[k][1] + ' ' + k.split('|')[1])).join('＋');
 }
 function oiUnitByName(o, product) { const it = ((o && o.items) || []).find(x => (x.product || '') === product); return it ? oiUnit(it) : '瓶'; }
-const OI_ACC_STOCK = [{ re: /(單入|一入|品牌)提盒/, item: '一入提盒' }];   // 出貨會扣資材庫存的配件（同後端 ACC_STOCK）
+const OI_ACC_STOCK = [{ re: /(單入|一入|品牌)提盒/, item: '一入提盒' }];
+const oiIsGiftSet = product => /四入禮盒/.test(String(product || ''));   // v5.24（後端 v84）四入禮盒：出貨 1 組扣禮盒組五項組件各 1   // 出貨會扣資材庫存的配件（同後端 ACC_STOCK）
 function oiAccStockItem(product) { const h = OI_ACC_STOCK.find(x => x.re.test(String(product || ''))); return h ? h.item : ''; }
 function orderKindChange(idx, manual) {
   const k = document.getElementById('oi_' + idx + '_kind'), line = document.getElementById('oline_' + idx); if (!k || !line) return;
@@ -4140,7 +4141,7 @@ function orderPmOpts(cur) { const l = (cur && ORDER_PMS.indexOf(cur) < 0) ? [cur
 function orderPmAssign(orderNo, after) {
   const o = (window._mgmtOrders || []).find(x => x.orderNo === orderNo) || { orderNo };
   const cur = String(o.pm || '').trim();
-  const m = makeModal(`<div class="modal-title">👤 指派負責製作的人</div>
+  const m = makeModal(`<div class="modal-title">👤 指派 PM</div>
     <div style="font-size:13px;color:var(--ink2);margin-bottom:10px;">${o.client ? rcEsc(clientLabel(o.client)) + (o.lot ? '・Lot ' + rcEsc(o.lot) : '') + '・' : ''}訂單 ${rcEsc(orderNo)}${cur ? `<br>目前：<b>${rcEsc(cur)}</b>` : '<br><span style="color:var(--red);">目前還沒指派</span>'}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;">${ORDER_PMS.map(n => `<button class="btn ${n === cur ? 'btn-primary' : 'btn-ghost'}" style="min-width:76px;" data-pm="${rcEsc(n)}">${rcEsc(n)}</button>`).join('')}</div>
     <div class="fe" style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;">${cur ? '<button class="btn btn-ghost btn-sm" data-pm="">取消指派</button>' : ''}<button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">${cur ? '不改' : '先不指派'}</button></div>`);
@@ -4149,7 +4150,7 @@ function orderPmAssign(orderNo, after) {
     b.disabled = true;
     const r = await api({ action: 'orderPmSet', orderNo, pm: b.dataset.pm });
     if (!r || !r.ok) { b.disabled = false; toast('指派失敗：' + ((r && r.error) || '')); return; }
-    toast(r.pm ? ('已指派給 ' + r.pm) : '已取消指派'); m.remove();
+    toast(r.pm ? ('PM 已指派給 ' + r.pm) : '已取消指派 PM'); m.remove();
     const oo = (window._mgmtOrders || []).find(x => x.orderNo === orderNo); if (oo) oo.pm = r.pm;
     if (window._mgmtOrders && document.getElementById('monthOrderArea')) renderMonthOrders(window._mgmtOrders);
     if (typeof showShipDateAlerts === 'function') showShipDateAlerts();
@@ -4183,7 +4184,7 @@ function renderMonthOrders(orders) {
   // v5.23 負責人篩選：全部／我負責的／未指派（數字算「進行中」的單）
   if (_orderWho === null) _orderWho = isPM() ? 'mine' : '';
   { const op = (orders || []).filter(ordOpen), nMine = op.filter(ordIsMine).length, nNone = op.filter(ordNoPm).length, wb = document.getElementById('ordWhoBar');
-    if (wb) wb.innerHTML = [['', '全部'], ['mine', '我負責的 ' + nMine], ['none', '未指派 ' + nNone]].map(([k, lb]) => `<button class="btn btn-sm ${_orderWho === k ? 'btn-primary' : 'btn-ghost'}" style="padding:3px 10px;font-size:12px;${k === 'none' && nNone && _orderWho !== k ? 'color:var(--red);border-color:var(--red);' : ''}" onclick="setOrderWho('${k}')">${lb}</button>`).join(''); }
+    if (wb) wb.innerHTML = [['', '全部'], ['mine', '我是 PM ' + nMine], ['none', '未指派 PM ' + nNone]].map(([k, lb]) => `<button class="btn btn-sm ${_orderWho === k ? 'btn-primary' : 'btn-ghost'}" style="padding:3px 10px;font-size:12px;${k === 'none' && nNone && _orderWho !== k ? 'color:var(--red);border-color:var(--red);' : ''}" onclick="setOrderWho('${k}')">${lb}</button>`).join(''); }
   if (_orderWho) { const keep = _orderWho === 'mine' ? ordIsMine : ordNoPm; for (let i = list.length - 1; i >= 0; i--) if (!keep(list[i])) list.splice(i, 1); }
   const hd = q ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--gold-dk);font-weight:600;margin:4px 0 2px;"><span>🔍 「${rcEsc(_orderSearch.trim())}」搜尋結果 ${list.length} 張（跨全部月份）</span><button class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px;" onclick="clearOrderSearch()">✕ 清除搜尋</button></div>` : '';
   if (!list.length) { area.innerHTML = hd + `<div style="text-align:center;color:var(--ink3);padding:12px;font-size:13px;">${q ? `找不到符合「${rcEsc(_orderSearch.trim())}」的訂單` : (_orderScopeAll ? (_orderScope === 'open' ? '沒有進行中的訂單' : '尚無訂單') : `${ym.replace('-', ' 年 ')} 月尚無出貨訂單`)}</div>`; return; }
@@ -4221,7 +4222,7 @@ function renderMonthOrders(orders) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="flex:1;min-width:0;">
         <div class="oc-hd" style="font-weight:600;font-size:13px;">${clientLabel(o.client)}${ocKindTag(o)} <span class="oc-m2" style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${lblBadge(o)}</div>
-        <div class="oc-who" style="font-size:11px;color:var(--ink3);margin-top:1px;">👤 負責 ${o.pm ? `<b style="color:var(--ink2);">${rcEsc(o.pm)}</b>` : `<b style="color:var(--red);">未指派</b>`}${((curUser && curUser.role === 'admin') || isPM()) && ordOpen(o) ? ` <a href="javascript:void(0)" style="color:var(--gold-dk);" onclick="event.stopPropagation();orderPmAssign('${o.orderNo}')">${o.pm ? '改' : '指派'}</a>` : ''}${o.orderCreator ? `　✍ 建單 ${rcEsc(o.orderCreator)}` : ''}</div>
+        <div class="oc-who" style="font-size:11px;color:var(--ink3);margin-top:1px;">👤 PM ${o.pm ? `<b style="color:var(--ink2);">${rcEsc(o.pm)}</b>` : `<b style="color:var(--red);">未指派</b>`}${((curUser && curUser.role === 'admin') || isPM()) && ordOpen(o) ? ` <a href="javascript:void(0)" style="color:var(--gold-dk);" onclick="event.stopPropagation();orderPmAssign('${o.orderNo}')">${o.pm ? '改' : '指派'}</a>` : ''}${o.orderCreator ? `　✍ 建單 ${rcEsc(o.orderCreator)}` : ''}</div>
         <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span class="oc-tg">${_ocOpen ? '▾' : '▸'}</span><span class="oc-st">${_sumTxt}</span>${ordNextStep(o) ? `<span class="oc-nx">→ ${ordNextStep(o)}</span>` : ''}</div>
         <div class="oc-more">
         <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
@@ -4745,7 +4746,7 @@ function showOrderDetail(orderNo) {
     ${canSeeMoney ? cfTimelineHtml(o) : ''}
     ${row('表訂出貨日', o.deliveryDate || '—')}
     ${row('實際出貨日', o.shipDateConfirmed ? (o.actualDeliveryDate || '—') : (o.actualDeliveryDate || '—') + '（待確認）')}
-    ${row('負責製作', (o.pm ? _escf(o.pm) : '<span style="color:var(--red);">未指派</span>') + ((curUser.role === 'admin' || isPM()) ? ` <a href="javascript:void(0)" style="color:var(--gold-dk);font-size:12px;" onclick="orderPmAssign('${o.orderNo}', () => { const m = this.closest('.modal-bg'); if (m) m.remove(); showOrderDetailByNo('${o.orderNo}'); })">${o.pm ? '改' : '指派'}</a>` : ''))}
+    ${row('PM', (o.pm ? _escf(o.pm) : '<span style="color:var(--red);">未指派</span>') + ((curUser.role === 'admin' || isPM()) ? ` <a href="javascript:void(0)" style="color:var(--gold-dk);font-size:12px;" onclick="orderPmAssign('${o.orderNo}', () => { const m = this.closest('.modal-bg'); if (m) m.remove(); showOrderDetailByNo('${o.orderNo}'); })">${o.pm ? '改' : '指派'}</a>` : ''))}
     ${row('建單人員', _escf(o.orderCreator || '—'))}
     ${row('Lot批號', o.lot || '—')}
     ${(o.orderType === TYPE_OEM || o.qsQuoteNo) ? row('報價單號', `<span id="od_quote_${o.orderNo}">${_escf(o.qsQuoteNo || '—')}</span>` + ((o.qsQuoteNo && canQuote()) ? ` <a href="javascript:void(0)" style="margin-left:6px;" onclick="qtPreviewByNo('${_escf(o.qsQuoteNo)}')">📄 預覽報價單</a>` : '') + ((o.orderType === TYPE_OEM && (!o.qsQuoteNo || isAdmin) && !isFbViewer()) ? ` <a href="javascript:void(0)" style="margin-left:8px;" onclick="orderQuoteEdit('${o.orderNo}', document.getElementById('od_quote_${o.orderNo}').textContent === '—' ? '' : document.getElementById('od_quote_${o.orderNo}').textContent)">${o.qsQuoteNo ? '更正' : '補填'}</a>` : '')) : ''}
@@ -4921,7 +4922,7 @@ async function showShipModal(oi) {
       <div style="flex:1;min-width:0;">
         <div style="font-weight:600;">${rcEsc(r.product)}${r.volume ? ` <span style="color:var(--gold-dk);font-weight:600;">${rcEsc(r.volume)}</span>` : ""}${r.bottleType ? ` <span style="color:var(--ink3);font-weight:400;">${rcEsc(r.bottleType)}</span>` : ""}</div>
         <div style="font-size:11px;color:var(--ink3);">訂購 ${r.qty}・已出 ${r.shipped}・<b style="color:var(--gold-dk);">未出貨 ${r.remain}</b></div>
-        <div style="font-size:11px;color:${r.tracked ? (r.stock < r.remain ? "#c0392b" : "var(--green)") : "var(--ink3)"};">${r.acc ? (oiAccStockItem(r.product) ? `📦 配件：本次會扣資材庫存「${oiAccStockItem(r.product)}」${(window._spAccStk || {})[oiAccStockItem(r.product)] != null ? `（現有 ${(window._spAccStk || {})[oiAccStockItem(r.product)]} ${r.unit}）` : ''}` : "（配件，不扣庫存）") : r.tracked ? `📦 本次會扣成品庫存（南坡萬v.2 現有 ${r.stock} 瓶）` : "（代工品項，不扣成品庫存）"}</div>
+        <div style="font-size:11px;color:${r.tracked ? (r.stock < r.remain ? "#c0392b" : "var(--green)") : "var(--ink3)"};">${r.acc ? (oiIsGiftSet(r.product) ? "🎁 配件：本次會扣禮盒組件庫存（外盒、下層墊高板、中層隔板、上層隔板、ISO 聞香杯各 1）。這批不用再到「禮盒組出貨」登記。" : oiAccStockItem(r.product) ? `📦 配件：本次會扣資材庫存「${oiAccStockItem(r.product)}」${(window._spAccStk || {})[oiAccStockItem(r.product)] != null ? `（現有 ${(window._spAccStk || {})[oiAccStockItem(r.product)]} ${r.unit}）` : ''}` : "（配件，不扣庫存）") : r.tracked ? `📦 本次會扣成品庫存（南坡萬v.2 現有 ${r.stock} 瓶）` : "（代工品項，不扣成品庫存）"}</div>
       </div>
       <div style="flex:0 0 88px;">
         <div style="font-size:10px;color:var(--ink3);">本次出貨</div>
@@ -5175,7 +5176,7 @@ function showOrderModal(edit) {
       <div class="fg"><label>實際出貨日</label><input class="inp" id="om_actual" type="date" style="margin:0;"></div>
     </div>
     <div class="form-row">
-      <div class="fg"><label>負責製作</label><select class="inp" id="om_pm" style="margin:0;" title="負責做這張單的人（跟建單人員分開）。新單選客戶會帶上一張的負責人">${orderPmOpts(isEdit ? String(edit.pm || '').trim() : '')}</select></div>
+      <div class="fg"><label>PM</label><select class="inp" id="om_pm" style="margin:0;" title="負責做這張單的人（跟建單人員分開）。新單選客戶會帶上一張的 PM">${orderPmOpts(isEdit ? String(edit.pm || '').trim() : '')}</select></div>
       <div class="fg"><label>Lot批號（選填）</label><input class="inp" id="om_lot" type="text" inputmode="numeric" value="${isEdit ? (edit.lot || '') : ''}" ${isEdit ? 'data-user-edited="1"' : ''} oninput="this.dataset.userEdited='1'" placeholder="純數字，可留空（同客戶自動遞增）" style="margin:0;"></div>
       <div class="fg"><label>建單人員</label><select class="inp" id="om_creator" style="margin:0;">${creatorOpts}</select></div>${isEdit ? '' : '<div class="fg"><label>報價單號（代工訂單請填，可先留空）</label><input class="inp" id="om_quote" type="text" placeholder="例：20261206-01" style="margin:0;"></div>'}
     </div>
@@ -5784,8 +5785,8 @@ function renderTodayPage(mc) {
   }
   { const dueTxt = x => !x.due ? `${red}出貨日未填${endr}` : (x.due < today ? `${red}已過 ${e(x.due.slice(5))}${endr}` : '出貨 ' + e(x.due.slice(5)));
     const whoRows = l => l.map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・${e(x.qty)}・${e(x.status)}`, dueTxt(x), x.next ? '→ ' + e(x.next) : '', x.orderNo, ''));
-    if ((t.mine || []).length || isPM()) html += card('👤 我手上的訂單（我負責製作）', (t.mine || []).length, whoRows(t.mine || []), '目前沒有指派給你的訂單');
-    if (t.isAdmin && (t.noPm || []).length) html += card('⚠ 還沒指派負責人的訂單', t.noPm.length, t.noPm.map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・${e(x.qty)}・${e(x.status)}`, dueTxt(x), '', x.orderNo, `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:12px;" onclick="event.stopPropagation();orderPmAssign('${e(x.orderNo)}')">指派</button>`)), ''); }
+    if ((t.mine || []).length || isPM()) html += card('👤 我手上的訂單（我是 PM）', (t.mine || []).length, whoRows(t.mine || []), '目前沒有指派給你的訂單');
+    if (t.isAdmin && (t.noPm || []).length) html += card('⚠ 還沒指派 PM 的訂單', t.noPm.length, t.noPm.map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・${e(x.qty)}・${e(x.status)}`, dueTxt(x), '', x.orderNo, `<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:12px;" onclick="event.stopPropagation();orderPmAssign('${e(x.orderNo)}')">指派</button>`)), ''); }
   html += card('🚚 今天／逾期要出貨', t.ship.length, shipRows, '沒有逾期未出貨的訂單');
   if (curUser && (curUser.role === 'admin' || curUser.role === 'PM' || curUser.role === '倉管')) {   // v4.67 前標發包製作（v4.67b +倉管）
     const lr = (t.lbl || []).map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂出貨 ${e(x.ship)}・提醒日 ${e(x.start)}・${e(x.st)}${x.pm ? '・PM ' + e(x.pm) : ''}`, `${red}${lblDaysTxt(x)}${endr}`, '', x.orderNo, tdBtn('🏷 更新酒標', `lblGoEdit('${e(x.orderNo)}')`)));
@@ -5920,7 +5921,7 @@ function giftRender(mc) {
   mc.innerHTML = `
   <div class="card" style="margin-bottom:10px;">
     <div class="sec-hd"><div class="card-title" style="margin:0;">🎁 禮盒組出貨</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="giftInbound()">📥 組件入庫</button><button class="btn btn-primary btn-sm" onclick="giftNew()">＋ 開禮盒驗收單</button></div></div>
-    <div style="font-size:12px;color:var(--ink3);">開單即從資材扣庫存。整組出貨填組數（每 1 組各扣 外盒、下層墊高板、中層隔板、上層隔板、ISO 聞香杯 各 1）；也可以只出某幾項（例：單出 ISO 聞香杯、補隔板），直接改各項數量。任何一項不夠就不會開單。可以帶入報價單，也可以單獨開。</div>
+    <div style="font-size:12px;color:var(--ink3);">開單即從資材扣庫存。整組出貨填組數（每 1 組各扣 外盒、下層墊高板、中層隔板、上層隔板、ISO 聞香杯 各 1）；也可以只出某幾項（例：單出 ISO 聞香杯、補隔板），直接改各項數量。任何一項不夠就不會開單。可以帶入報價單，也可以單獨開。<br><b style="color:#c0392b;">⚠ 訂單裡的「四入禮盒」在訂單「登記出貨」時就會自動扣這五項組件（v5.24 起），同一批貨不要在這裡再開一次，否則會扣兩次。</b>這一頁留給沒有訂單的禮盒（寄售、贈送、單出組件）。</div>
   </div>
   <div class="card" style="margin-bottom:10px;">
     <div class="sec-hd"><div class="card-title" style="margin:0;">禮盒組件庫存</div><span style="font-size:13px;">目前最多可出 <b style="font-size:18px;color:${can > 0 ? 'var(--gold-dk)' : 'var(--red)'};">${_nt(can)}</b> 組</span></div>
