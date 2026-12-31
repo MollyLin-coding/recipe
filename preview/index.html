@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.26-preview';
+const APP_VERSION='v5.27-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -10602,7 +10602,7 @@ async function payOpen(week) {
     boss: !!res.isBoss, self: !!res.isSelf, status: (sv && sv.status) || '', done: !!(sv && sv.status === '已確認'),
     locked: !!(sv && (sv.status === '已確認' || (sv.status === '已送審' && !res.isBoss))), fromPunch: !sv,
     rows: sv ? (sv.rows || []).map(r => ({ date: r.date, company: r.company, in: r.in, out: r.out, restMin: +r.restMin || 0, trips: 0 })) : payFromPunch(res),
-    trips: sv ? (sv.rows || []).reduce((a, r) => a + (Math.floor(+r.trips) || 0), 0) : 0,   // v5.26 車資不跟日期：整週一個總趟數
+    trips: sv ? (sv.trips !== undefined ? (Math.floor(+sv.trips) || 0) : (sv.rows || []).reduce((a, r) => a + (Math.floor(+r.trips) || 0), 0)) : 0,   // v5.26 車資不跟日期：整週一個總趟數
     source: (sv && sv.source) || res.cfg.source || 'Molly零用金', payDate: (sv && sv.payDate) || res.end };
   let bg = document.getElementById('payModal');
   if (!bg) { bg = makeModal('<div id="payBox"></div>', { locked: true }); bg.id = 'payModal'; }
@@ -10642,7 +10642,7 @@ function payRender() {
       <div style="font-size:12px;margin-top:5px;color:${miss ? '#c0392b' : 'var(--ink3)'};">${miss ? (!r.in ? '⚠ 缺上班時間（沒打上班卡？請補填）' : !r.out ? '⚠ 缺下班時間（沒打下班卡？請補填）' : '⚠ 下班要晚於上班（扣掉休息後要大於 0）') : c ? `實際 ${payHM(c.raw)} → 算 <b style="color:var(--ink);">${c.hours} 小時</b>×${cfg.rates[r.company]}＝<b style="color:var(--gold-dk);">NT$${expW(c.amount)}</b>` : '（還沒填時間）'}</div>
     </div>`; }).join('') || `<div style="font-size:13px;color:var(--ink3);padding:10px 0;">這一週沒有${_escf(P.user)}的打卡紀錄。要手動記請按「＋ 加一列」。</div>`;
   const T = payTotals();
-  const sumHtml = Object.keys(T.t).map(c => { const x = T.t[c]; return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;padding:3px 0;"><span>${c}：${x.hours} 小時×${x.rate}＝${expW(x.wage)}${x.trips ? `＋車資補助 ${x.trips} 趟×${cfg.trip}＝${expW(x.tripAmt)}` : ''} ${P.boss ? `<span style="color:var(--ink3);font-size:11px;">→ 記「${_escf(P.cats[c] || '')}」</span>` : ''}</span><b>NT$${expW(x.total)}</b></div>`; }).join('');
+  const sumHtml = Object.keys(T.t).map(c => { const x = T.t[c]; if (!x.hours && x.trips) return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;padding:3px 0;"><span>車資補助 ${x.trips} 趟×${cfg.trip} ${P.boss ? `<span style="color:var(--ink3);font-size:11px;">→ 記「${_escf(P.cats[c] || '')}」</span>` : ''}</span><b>NT$${expW(x.total)}</b></div>`; return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;padding:3px 0;"><span>${c}：${x.hours} 小時×${x.rate}＝${expW(x.wage)}${(x.trips && x.hours) ? `＋車資補助 ${x.trips} 趟×${cfg.trip}＝${expW(x.tripAmt)}` : ''} ${P.boss ? `<span style="color:var(--ink3);font-size:11px;">→ 記「${_escf(P.cats[c] || '')}」</span>` : ''}</span><b>NT$${expW(x.total)}</b></div>`; }).join('');
   const srcs = ((_expData && _expData.sources) || ['Molly零用金', '月結', 'Kevin轉帳', 'Kevin現金', 'Kevin信用卡', '其他']); const srcList = srcs.indexOf(P.source) < 0 ? [P.source].concat(srcs) : srcs;
   const expHtml = P.expenses.length ? `<div style="margin-top:8px;font-size:12px;color:var(--ink2);">已記入支出：${P.expenses.map(e => `<div>・${_escf(e.date)}｜${_escf(e.category)}｜${_escf(e.item)}｜<b>NT$${expW(e.amount)}</b>（${_escf(e.source)}）</div>`).join('')}</div>` : ((P.done && P.boss) ? '<div style="margin-top:8px;font-size:12px;color:#c0392b;">⚠ 這週標記為已確認，但支出明細裡找不到對應的支出（可能被手動刪掉了）。請按「取消確認」後重新確認。</div>' : '');
   box.innerHTML = `
@@ -10652,14 +10652,14 @@ function payRender() {
       <div style="text-align:center;font-weight:700;font-size:14px;">${payMD(P.week)}（一）–${payMD(P.end)}（日）<div style="font-size:11px;font-weight:400;">${P.done ? '<span class="badge bg-green">已確認撥款・已記支出</span>' : P.status === '已送審' ? `<span class="badge bg-yellow">${_escf(P.user)}已送審・等管理者確認</span>` : P.saved ? `<span class="badge bg-brown">草稿・${_escf(P.user)}還沒送審</span>` : '<span class="badge bg-brown">未存・已帶入打卡</span>'}</div></div>
       <button class="btn btn-ghost btn-sm" onclick="payGo(7)">下一週 ›</button>
     </div>
-    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:8px;">工時＝下班−上班−休息，以 ${cfg.unitMin} 分鐘為單位（${cfg.round === 'floor' ? '不足的捨去' : '四捨五入到最近的 ' + cfg.unitMin + ' 分鐘'}）。南坡萬 ${cfg.rates['南坡萬']}／小時、車資補助 ${cfg.trip}／趟；滿屋 ${cfg.rates['滿屋']}／小時。${early ? `<br><b style="color:#c0392b;">週薪自動入帳從 ${_escf(cfg.start)} 那週開始，這一週只能試算、不能入帳。</b>` : ''}</div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:8px;">工時＝下班−上班−休息，以 ${cfg.unitMin} 分鐘為單位（${cfg.round === 'floor' ? '不足的捨去' : '四捨五入到最近的 ' + cfg.unitMin + ' 分鐘'}）。南坡萬 ${cfg.rates['南坡萬']}／小時、滿屋 ${cfg.rates['滿屋']}／小時；車資補助 ${cfg.trip}／趟（整週填總趟數）。${early ? `<br><b style="color:#c0392b;">週薪自動入帳從 ${_escf(cfg.start)} 那週開始，這一週只能試算、不能入帳。</b>` : ''}</div>
     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:12px;margin-bottom:8px;">${[['① ' + _escf(P.user) + '核對送審', P.status === '已送審' || P.done], ['② 管理者確認撥款', P.done], ['③ 記進廠務支出', P.done]].map(([t, ok], i, a) => `<span style="padding:2px 9px;border-radius:99px;border:1px solid ${ok ? 'var(--green)' : 'var(--border)'};color:${ok ? 'var(--green)' : 'var(--ink3)'};font-weight:${ok ? 700 : 400};">${ok ? '✔ ' : ''}${t}</span>${i < a.length - 1 ? '<span style="color:var(--ink3);">→</span>' : ''}`).join('')}</div>
     ${(P.saved && P.saved.returnNote && !P.done && P.status !== '已送審') ? `<div style="padding:8px 10px;border:1px solid #e74c3c;border-radius:8px;background:#fdecea;color:#a93226;font-size:13px;margin-bottom:8px;">↩ 被退回${P.saved.returnedBy ? '（' + _escf(P.saved.returnedBy) + '）' : ''}：${_escf(P.saved.returnNote)}<br>請修改後再送審。</div>` : ''}
     ${(P.boss && P.saved && P.saved.submittedAt && P.status === '已送審') ? `<div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${_escf(P.saved.submittedBy || P.user)} 於 ${_escf(P.saved.submittedAt)} 送審${P.saved.adjustedBy ? '・<b style="color:#c0392b;">' + _escf(P.saved.adjustedBy) + ' 改過送審內容</b>' : ''}</div>` : ''}
     ${rowsHtml}
     ${L ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button class="btn btn-ghost btn-sm" onclick="payAddRow()">＋ 加一列</button><button class="btn btn-ghost btn-sm" onclick="payReload()" title="用打卡紀錄重新帶入，會蓋掉這一週手動改過的內容">↻ 重新帶入打卡</button></div>`}
     <div style="border-top:1px solid var(--border);padding-top:8px;">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:2px 0 8px;"><label for="payTrips" style="font-weight:600;margin:0;">本週車資補助</label><input class="inp" id="payTrips" type="number" min="0" step="1" inputmode="numeric" style="margin:0;width:84px;font-size:16px;" value="${Math.floor(+P.trips) || 0}" ${dis} onchange="payEdit()"><span>趟</span><span style="color:var(--ink3);font-size:12px;">× ${cfg.trip} 元（南坡萬，填整週總趟數就好）</span></div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:2px 0 8px;"><label for="payTrips" style="font-weight:600;margin:0;">本週車資補助</label><input class="inp" id="payTrips" type="number" min="0" step="1" inputmode="numeric" style="margin:0;width:84px;font-size:16px;" value="${Math.floor(+P.trips) || 0}" ${dis} onchange="payEdit()"><span>趟</span><span style="color:var(--ink3);font-size:12px;">× ${cfg.trip} 元（填整週總趟數就好）</span></div>
       ${sumHtml}
       <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;padding-top:5px;border-top:1px dashed var(--border);margin-top:4px;"><span>本週應付合計</span><span style="color:var(--gold-dk);">NT$${expW(T.grand)}</span></div>
     </div>
@@ -10693,10 +10693,9 @@ async function paySave(btn, confirmIt) {
   if (submitIt && !await askConfirm({ title: '確認這一週的工時並送審？', danger: false, rows: [['週別', payMD(_pay.week) + '–' + payMD(_pay.end)]].concat(Object.keys(T.t).filter(c => T.t[c].total > 0).map(c => [c, T.t[c].hours + ' 小時' + (T.t[c].trips ? '＋車資 ' + T.t[c].trips + ' 趟' : '') + '＝NT$' + expW(T.t[c].total)]), [['合計', 'NT$' + expW(T.grand)]]), note: '送審後就不能再改，要改得請管理者退回。', ok: '確認送審' })) return;
   if (confirmIt && !await askConfirm({ title: '確認撥款並記入支出？', danger: false, rows: [['週別', payMD(_pay.week) + '–' + payMD(_pay.end)]].concat(Object.keys(T.t).filter(c => T.t[c].total > 0).map(c => [c + '（記「' + (_pay.cats[c] || '') + '」）', 'NT$' + expW(T.t[c].total)]), [['合計', 'NT$' + expW(T.grand)], ['付款出處', _pay.source], ['入帳日期', _pay.payDate]]), ok: '確認入帳' })) return;
   btn.disabled = true; const t = btn.textContent; btn.innerHTML = '<span class="btn-spin"></span>處理中…';
-  // 總趟數掛在第一筆有工時的南坡萬列上送出（後端照列加總，金額與支出說明都一樣）
-  const sendRows = _pay.rows.map(r => Object.assign({}, r, { trips: 0 })), tripRow = sendRows.find(r => r.company === '南坡萬' && payRowCalc(r, _pay.cfg));
-  if (_pay.trips > 0) { if (!tripRow) { if (err) err.textContent = '有填車資趟數，但這一週沒有南坡萬的工時，請確認。'; btn.disabled = false; btn.textContent = t; return; } tripRow.trips = _pay.trips; }
-  const body = { action: 'payWeekSave', week: _pay.week, rows: JSON.stringify(sendRows), source: _pay.source, payDate: _pay.payDate, confirm: confirmIt ? '1' : '', submit: submitIt ? '1' : '' };
+  // v5.27 車資是整週一個總趟數，不跟日期也不綁哪家公司的工時（後端 v86 收 trips）
+  const sendRows = _pay.rows.map(r => Object.assign({}, r, { trips: 0 }));
+  const body = { action: 'payWeekSave', week: _pay.week, rows: JSON.stringify(sendRows), trips: String(Math.max(0, Math.floor(+_pay.trips) || 0)), source: _pay.source, payDate: _pay.payDate, confirm: confirmIt ? '1' : '', submit: submitIt ? '1' : '' };
   let res = await api(body);
   if (!res.ok && res.code === 'NOT_SUBMITTED') {   // 小李還沒送審：管理者可以選擇直接入帳（例如他請假沒辦法按）
     btn.disabled = false; btn.textContent = t;
