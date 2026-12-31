@@ -196,7 +196,7 @@ function qeSync() {
   [...$q('qe-ownsub').children].forEach(b => b.classList.toggle('on', b.dataset.t === qType));
   { const td = $q('qe-typedesc'); if (td) td.textContent = QE_TYPE_DESC[k] || ''; }
   { const ac = $q('qe-acc'); if (ac) ac.style.display = (k === 'bottle' || (k === 'ownbrand' && qType !== 'consign')) ? '' : 'none'; }
-  qeCbShow();
+  qeCbShow(); qeCusSum();
   qeChips(); qeBar(); qeLiveSoon();
   const ed = k === 'custom' ? (typeof CX_EDITING !== 'undefined' && CX_EDITING) : editingQuoteNo;
   $q('qe-title').textContent = ed ? '改報價單 ' + ed : '開報價單';
@@ -204,6 +204,15 @@ function qeSync() {
   $q('qe-no').textContent = ed ? (cli || '') : ((k === 'custom' ? '單號存檔時產生' : (($q('f-no').value || '') + '（單號存檔時確定）')) + (cli ? '・' + cli : ''));
 }
 
+/* v5.23 ② 客戶資料那一列直接顯示重點（不用展開才知道帶了什麼），缺的標紅 */
+function qeCusSum() {
+  const sm = document.querySelector('#qe-cusdetail > summary'); if (!sm) return;
+  const cu = QE_KIND === 'custom', v = id => String(($q(id) || {}).value || '').trim();
+  const name = v(cu ? 'c-cli' : 'f-cli');
+  if (!name) { sm.textContent = '客戶資料（還沒選客戶；新客戶可以點開直接填）'; return; }
+  const f = [['聯絡人', v(cu ? 'c-con' : 'f-con')], ['電話', v(cu ? 'c-ph' : 'f-ph')], ['統編', v(cu ? 'c-tax' : 'f-tax')], ['抬頭', v(cu ? 'c-inv' : 'f-inv')]];
+  sm.innerHTML = '客戶資料：<b>' + escHtml(name) + '</b>　' + f.map(([k, x]) => x ? `${k} ${escHtml(x)}` : `<span style="color:#c0392b">缺${k}</span>`).join('・') + '　<span style="color:#9a8c7a;font-weight:400">（點開修改）</span>';
+}
 /* ---------- ③ 選客戶 ---------- */
 // 使用者自己點過類型（或開舊單）就不再依客戶類型自動切換
 let QE_KIND_PICKED = false;
@@ -322,12 +331,38 @@ function qeApplyCustomer(cid, keepType) {
   qeSync();
 }
 // Lot：不自動填（批號填錯印出去很麻煩），給建議值一鍵帶入
-let QE_ORDERS = null;
+let QE_ORDERS = null, QE_QUOTES = null;
+/* v5.23 ①「帶入上一張」：回購的客戶不用重點一遍品項。開新單選了客戶，就列出他最近一張報價單，按一下整張帶進來當底稿
+   （品項、單價、付款條件、額外費用都帶；單號、報價日重編成今天；出貨日清空要重填；Lot 重新帶上一批＋1）。跟清單上的「複製成新單」同一套做法。 */
+function qeLastHint(names, norm) {
+  const box = $q('qe-lasthint'); if (!box) return; box.innerHTML = '';
+  if ((typeof editingQuoteNo !== 'undefined' && editingQuoteNo) || QE_KIND === 'custom') return;
+  const l = (QE_QUOTES || []).filter(x => names.has(norm(x.clientName)) && x.status !== '已刪除' && x.quoteType !== 'custom' && x.quoteType !== 'consign').sort((a, b) => String(b.quoteNo).localeCompare(String(a.quoteNo)));
+  if (!l.length) return;
+  const q = l[0];
+  box.innerHTML = `上一張報價單 <b>${escHtml(q.quoteNo)}</b>（${escHtml(String(q.quoteDate || '').slice(5, 10).replace('-', '/'))}・${money(q.grandTotal || 0)}${q.status === '純報價' ? '・僅報價' : ''}）　<button type="button" class="qe-link" onclick="qeUseLast('${escAttr(q.quoteNo)}')">整張帶入當底稿</button>`;
+}
+async function qeUseLast(no) {
+  const has = (typeof botItems !== 'undefined' ? botItems : []).some(id => { const r = $q('r-' + id); return r && gs(r, 'name'); });
+  if (has && !confirm('這張已經填了品項，帶入上一張會把目前填的內容換掉。確定要帶入？')) return;
+  let d = null; try { d = await readCall({ action: 'getQuoteById', token: AUTH_TOKEN, quoteNo: no }); } catch (e) {}
+  if (!d || !d.ok) { toast((d && d.error) || '讀不到 ' + no, 'err'); return; }
+  const cid = $q('qe-cus').value;
+  loadQuoteIntoForm(d.quote);
+  const t = qType === 'ownlabel' || qType === 'consign' ? 'ownbrand' : qType;
+  QE_KIND_PICKED = true; qeSetKind(t === 'ownbrand' ? 'ownbrand' : t, true);
+  await detachAsNewQuote_();
+  { const sd = $q('f-shipdate'); if (sd) sd.value = ''; const lt = $q('f-tag-lot'); if (lt) { lt.value = ''; delete lt.dataset.autoLot; } }
+  $q('qe-cus').value = cid; FORM_DIRTY = true;
+  const c = qeCustomer(cid); if (c) qeLotHint(c);
+  qeSync(); toast('已帶入 ' + no + ' 當底稿：請確認品項、數量，並填這次的預計出貨日', 'ok');
+}
 async function qeLotHint(c) {
   const box = $q('qe-lothint'); if (!box) return; box.innerHTML = '';
   try {
     if (!QE_ORDERS) {
       const [d, q] = await Promise.all([fxPost({ action: 'getOrders' }), readCall({ action: 'getQuotes', token: AUTH_TOKEN, filters: {} })]);
+      QE_QUOTES = (q && q.quotes) || [];
       QE_ORDERS = ((d && d.orders) || []).map(o => ({ client: o.client, lot: o.lot }))
         .concat(((q && q.quotes) || []).map(x => ({ client: x.clientName, lot: String(x.tagLot || '').replace(/^lot\s*/i, '') })));   // 訂單 Lot＋報價單批次標籤都算
     }
@@ -335,6 +370,7 @@ async function qeLotHint(c) {
     const grp = QE_M.customers.filter(x => x.customer_id === c.customer_id || (c.invoice_title && x.invoice_title === c.invoice_title && x.customer_id !== c.customer_id && false));
     const names = new Set([norm(c.name)]);
     QE_M.aliases.filter(a => a.customer_id === c.customer_id).forEach(a => names.add(norm(a.alias)));
+    qeLastHint(names, norm);
     let best = -1, width = 0, last = '';
     QE_ORDERS.forEach(o => { if (!names.has(norm(o.client))) return; const m = String(o.lot || '').trim().match(/^(\d+)/); if (m && Number(m[1]) > best) { best = Number(m[1]); width = m[1].length; last = o.lot; } });
     if (best < 0) return;
@@ -459,7 +495,17 @@ function qeSave() {
   if (!qeCheckDefaults()) return;
   return saveQuote().then(qeAfterSave);
 }
-function qeAfterSave() { qeSync(); try { parent.postMessage({ qe: 'saved' }, location.origin); } catch (e) {} if (window.QE_SAVED_OK && QE_KIND !== 'custom') qeOrderSync(); }
+function qeAfterSave() { qeSync(); try { parent.postMessage({ qe: 'saved' }, location.origin); } catch (e) {} if (window.QE_SAVED_OK && QE_KIND !== 'custom') { qeOrderSync(); qeNextStep(); } }
+/* v5.23 ③ 存檔後直接給下一步（原本只閃一句「已儲存」，要自己找接下來按哪裡） */
+function qeNextStep() {
+  let b = document.getElementById('qe-nextstep');
+  if (!b) { b = document.createElement('div'); b.id = 'qe-nextstep'; b.className = 'qe-nextstep'; document.body.appendChild(b); }
+  const no = (typeof editingQuoteNo !== 'undefined' && editingQuoteNo) || '';
+  const canOrder = $q('qe-toorder') && $q('qe-toorder').style.display !== 'none';
+  b.innerHTML = `<div class="t"><b>✔ 已儲存 ${escHtml(no)}</b><span onclick="this.closest('#qe-nextstep').remove()">✕</span></div><div class="s">接下來要做什麼？</div>
+    <div class="bs"><button type="button" class="qe-btn g" onclick="qePdf()">下載 PDF</button>${canOrder ? '<button type="button" class="qe-btn o" onclick="document.getElementById(\'qe-nextstep\').remove();qeToOrder()">轉成訂單</button>' : ''}<button type="button" class="qe-btn g" onclick="qeClose()">關閉，回清單</button></div>`;
+  clearTimeout(qeNextStep._t); qeNextStep._t = setTimeout(() => { const e = document.getElementById('qe-nextstep'); if (e) e.remove(); }, 20000);
+}
 /* v5.19（Molly 12/31）報價單改了，已經轉成的廠務訂單要跟著改。
    原因：以前改完報價單要再回清單按一次「更新訂單」才會同步，沒按訂單就停在舊的（聯發科 Lot 2：補了出貨日和 Lot，訂單兩格還是空的）。
    現在存檔成功就自動同步：還沒轉訂單的不動；純報價不動；訂單已有進度對不上（已出貨／已完成的款被改掉）就不改，並把原因留在畫面上。

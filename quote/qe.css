@@ -134,3 +134,17 @@ body.qe-cmode #page-consign .rec-wrap{max-width:1200px;margin:0 auto}
 .qe-cbi.new{border-top:1px dashed var(--qe-bd);border-radius:0 0 8px 8px;color:#7d6e5d}
 .qe-acc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 10px}
 .qe-acc > span{font-size:13px;color:#7d6e5d}
+
+/* v5.23 ③ 存檔後下一步、④ 總計框改淺色小框（底部總計列已經有大數字，不用再一塊黑底）、⑤ 手機「⋯」 */
+.qe-nextstep{position:fixed;right:14px;bottom:84px;z-index:9001;background:#fff;border:1.5px solid var(--qe-gold-dk);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.22);max-width:min(420px,92vw);font-size:13px}
+.qe-nextstep .t{display:flex;justify-content:space-between;gap:12px;color:#1e6b3a;font-size:14px}
+.qe-nextstep .t span{cursor:pointer;color:#7d6e5d}
+.qe-nextstep .s{color:#7d6e5d;margin:2px 0 8px}
+.qe-nextstep .bs{display:flex;gap:6px;flex-wrap:wrap}
+.qe-form .tot-box{background:#fbf6ec;border:1px solid var(--qe-bd);padding:10px 14px;gap:4px}
+.qe-form .tot-box .tr{color:#5c5346}
+.qe-form .tot-box .tr.big{color:var(--qe-gold-dk);border-top:1px solid var(--qe-bd);padding-top:6px;font-size:15px}
+.qe-more{display:none;position:relative}
+.qe-morep{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;flex-direction:column;gap:6px;background:#fff;border:1.5px solid var(--qe-gold-dk);border-radius:10px;padding:8px;box-shadow:0 10px 26px rgba(0,0,0,.2);white-space:nowrap;z-index:9002}
+.qe-morep[hidden]{display:none}
+@media(max-width:520px){ .qe-more{display:inline-block} .qe-nextstep{left:8px;right:8px;max-width:none} #qe-syncnote{bottom:200px!important} }
