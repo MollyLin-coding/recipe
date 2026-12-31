@@ -708,7 +708,10 @@ function buildVerifyDocHtml(d,opts){
   const hasMfg=_mfgOn && rows.some(r=>String(r.mfg||'').trim()!=='');
   const qrSvg=verifyQrSvg(verifyQrUrl(d.no,d.lot),4);
   const volMl=v=>{ if(!v) return 0; const s=String(v).toLowerCase(); let m=s.match(/([\d.]+)\s*ml/); if(m) return parseFloat(m[1])||0; m=s.match(/([\d.]+)\s*l/); if(m) return (parseFloat(m[1])||0)*1000; m=s.match(/([\d.]+)/); return m?(parseFloat(m[1])||0):0; };
-  const unitOf=r=>volMl(r.vol)>=4000?'桶':'瓶';
+  /* 2026-12-31（v5.17）配件列（提盒、吊卡…）：單位照品名（盒／張／個／組）、不印容量、不進合計（合計只算酒款瓶／桶數）。
+     判斷跟報價單 qpAccUnit／qpVol 同一套：品名有配件字樣，而且容量沒填或小於 20ml。 */
+  const accU=r=>{ const u=(typeof qpAccUnit==='function')?qpAccUnit(String(r.name||'')):''; return (u && volMl(r.vol)<20)?u:''; };
+  const unitOf=r=>accU(r)||(volMl(r.vol)>=4000?'桶':'瓶');
   /* 0（或負數／無效值）一律印橫線，不要印「0 瓶」 */
   const qty=(v,u)=>{
     if(v===''||v==null) return '';
@@ -717,9 +720,9 @@ function buildVerifyDocHtml(d,opts){
     return n>0 ? (n+' '+u) : '—';
   };
   let tThis=0,tShip=0,tOrd=0;
-  rows.forEach(r=>{ tThis+=parseFloat(r.thisShip)||0; tShip+=parseFloat(r.shipped)||0; tOrd+=parseFloat(r.ordered)||0; });
+  rows.forEach(r=>{ if(accU(r)) return; tThis+=parseFloat(r.thisShip)||0; tShip+=parseFloat(r.shipped)||0; tOrd+=parseFloat(r.ordered)||0; });
   const tRemain=tOrd-tShip-tThis;
-  const units=Array.from(new Set(rows.map(unitOf)));
+  const units=Array.from(new Set(rows.filter(r=>!accU(r)).map(unitOf)));
   const tw=(units.length===1)?(' '+units[0]):'';
   const sv=n=>n>0?(n+tw):'—';
   const lotTh=hasLot?`<th style="width:10%">LOT</th>`:'';
@@ -736,7 +739,7 @@ function buildVerifyDocHtml(d,opts){
       <td class="l">${escHtml(r.name)}</td>
       ${lotTd(r)}
       ${mfgTd(r)}
-      <td class="mut">${escHtml(r.vol)}</td>
+      <td class="mut">${accU(r)?'—':escHtml(r.vol)}</td>
       <td>${qty(r.thisShip,u)}</td>
       <td class="mut">${qty(r.shipped,u)}</td>
       <td class="mut">${qty(r.ordered,u)}</td>
@@ -747,7 +750,7 @@ function buildVerifyDocHtml(d,opts){
       <td class="l">${escHtml(r.name)}</td>
       ${lotTd(r)}
       ${mfgTd(r)}
-      <td class="mut">${escHtml(r.vol)}</td>
+      <td class="mut">${accU(r)?'—':escHtml(r.vol)}</td>
       <td>${qty(r.thisShip,u)}</td>
     </tr>`;
   });
@@ -765,7 +768,7 @@ function buildVerifyDocHtml(d,opts){
   const emptyCells='<td class="l">&nbsp;</td>'+'<td></td>'.repeat(colCount-1);
   for(let k=0;k<pad;k++) rowsHtml.push(`<tr>${emptyCells}</tr>`);
   const sumRow=isPartial
-    ? `<tr class="sum"><td class="l">合計</td>${lotEmpty}${mfgEmpty}<td></td><td>${sv(tThis)}</td><td>${sv(tShip)}</td><td>${sv(tOrd)}</td><td>${hasSt?sv(rows.reduce((t,r)=>t+((r.stRemain>0)?r.stRemain:0),0)):sv(tRemain)}</td></tr>`
+    ? `<tr class="sum"><td class="l">合計</td>${lotEmpty}${mfgEmpty}<td></td><td>${sv(tThis)}</td><td>${sv(tShip)}</td><td>${sv(tOrd)}</td><td>${hasSt?sv(rows.reduce((t,r)=>t+((!accU(r)&&r.stRemain>0)?r.stRemain:0),0)):sv(tRemain)}</td></tr>`
     : `<tr class="sum"><td class="l">合計</td>${lotEmpty}${mfgEmpty}<td></td><td>${sv(tThis)}</td></tr>`;
   rowsHtml.push(sumRow);
   const theadCols=isPartial

@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.16-preview';
+const APP_VERSION='v5.17-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -3195,6 +3195,7 @@ async function loadOrderTasks(){
     const dbadge = d===null ? '' : d<0 ? `<span class="badge bg-red">逾期${-d}天</span>`
       : d<=7 ? `<span class="badge bg-red">剩${d}天</span>` : `<span class="badge bg-brown">${d}天後出貨</span>`;
     const items = (o.items||[]).map((it,ii)=>{
+      if (oiIsAcc(it)) return '';   // v5.17 配件不用製作
       const done = it.status==='完成';
       const bound = !!it.sheet;
       const click = (done||!bound) ? '' : `onclick="openTaskRecipe(${oi},${ii})"`;
@@ -3562,7 +3563,7 @@ function ordNextStep(o) {
   if (!o || ordIsDone(o) || o.orderType === TYPE_CONSIGN_SETTLE) return '';
   if (_isOwnStockOutType(o.orderType)) return '登記出貨';
   const idx = window._rcIdx; if (!idx) return '';
-  const st = (o.items || []).map(it => idx.get(o.orderNo + '||' + (it.product || '')));
+  const st = oiW(o.items).map(it => idx.get(o.orderNo + '||' + (it.product || '')));   // v5.17 配件不用 Run Card
   if (st.some(s => !s)) return '建 Run Card';
   if (st.some(s => !s.done)) return '生產中';
   return o.orderType === TYPE_NO_FINANCE ? '登記入庫' : '登記出貨';
@@ -3803,23 +3804,70 @@ function refreshOrderLineDatalists() {
     if (dl) dl.innerHTML = opts;
   });
 }
+// ── v5.17（Molly 12/31）訂單品項類型：kind 'acc'＝配件（提盒、禮盒、吊卡…），'wine' 或沒有值＝酒款 ──
+//   配件不做 Run Card／出貨品管／酒標／瓶型，也不算進瓶數；照常出貨、印驗收單，全部出完才算出清。
+//   自動判斷跟報價單 quote/qs/01b_quote_preview.js 的 qpAccUnit／qpVol、後端 factory-api 的 accGuess 同一套（三處要一起改）：
+//   品名有配件字樣、不是酒譜上的酒名、規格沒填或小於 20ml。
+const oiIsAcc = it => !!it && String(it.kind || '') === 'acc';
+const oiW = items => (items || []).filter(it => !oiIsAcc(it));
+const oiA = items => (items || []).filter(oiIsAcc);
+function oiAccUnit(nm) { nm = String(nm || ''); if (/盒/.test(nm)) return '盒'; if (/吊卡|小卡|卡片|酒卡|貼紙/.test(nm)) return '張'; if (/組/.test(nm)) return '組'; if (/袋|杯/.test(nm)) return '個'; return ''; }
+function oiAccGuess(name, vol) {
+  const nm = String(name || '').trim(); if (!nm || !oiAccUnit(nm)) return false;
+  if ((parseInt(String(vol || '').replace(/[^0-9]/g, ''), 10) || 0) >= 20) return false;
+  return !(typeof recipeList !== 'undefined' && recipeList || []).some(r => r && r.recipeName && nm.includes(r.recipeName));
+}
+function oiUnit(it) { return oiIsAcc(it) ? (oiAccUnit(it.product) || '個') : '瓶'; }
+function oiAccLabel(nm) { const m = String(nm || '').match(/提盒|禮盒|紙盒|吊卡|小卡|卡片|酒卡|貼紙|提袋|紙袋|杯/); return m ? m[0] : '配件'; }
+// 數量文字：酒款「N 瓶」，配件依種類另外列（例：100 瓶＋提盒 100 盒）；沒有配件時跟以前一樣只有「N 瓶」
+function oiQtyTxt(items, fn) {
+  fn = fn || (it => +it.qty || 0);
+  const W = oiW(items), A = oiA(items), w = W.reduce((a, it) => a + fn(it), 0), g = {}, ord = [];
+  A.forEach(it => { const k = oiAccLabel(it.product) + '|' + oiUnit(it); if (g[k] == null) { g[k] = 0; ord.push(k); } g[k] += fn(it); });
+  const at = ord.filter(k => g[k] > 0).map(k => k.split('|')[0] + ' ' + g[k] + ' ' + k.split('|')[1]);
+  if (!A.length) return w + ' 瓶';
+  return ((W.length || !at.length) ? [w + ' 瓶'] : []).concat(at).join('＋');
+}
+function oiShipTxt(items) {   // 已出／訂購：「30/100 瓶＋提盒 0/100 盒」
+  const W = oiW(items), A = oiA(items), sum = (l, k) => l.reduce((a, it) => a + (+it[k] || 0), 0), g = {}, ord = [];
+  A.forEach(it => { const k = oiAccLabel(it.product) + '|' + oiUnit(it); if (!g[k]) { g[k] = [0, 0]; ord.push(k); } g[k][0] += +it.shipped || 0; g[k][1] += +it.qty || 0; });
+  return ((W.length || !A.length) ? [sum(W, 'shipped') + '/' + sum(W, 'qty') + ' 瓶'] : []).concat(ord.map(k => k.split('|')[0] + ' ' + g[k][0] + '/' + g[k][1] + ' ' + k.split('|')[1])).join('＋');
+}
+function oiUnitByName(o, product) { const it = ((o && o.items) || []).find(x => (x.product || '') === product); return it ? oiUnit(it) : '瓶'; }
+const OI_ACC_STOCK = [{ re: /(單入|一入)提盒/, item: '一入提盒' }];   // 出貨會扣資材庫存的配件（同後端 ACC_STOCK）
+function oiAccStockItem(product) { const h = OI_ACC_STOCK.find(x => x.re.test(String(product || ''))); return h ? h.item : ''; }
+function orderKindChange(idx, manual) {
+  const k = document.getElementById('oi_' + idx + '_kind'), line = document.getElementById('oline_' + idx); if (!k || !line) return;
+  if (manual) k.dataset.manual = '1';
+  const acc = k.value === 'acc';
+  line.querySelectorAll('.oi-wine-only').forEach(el => { el.style.display = acc ? 'none' : ''; });
+  const lb = line.querySelector('.oi-rec-lb'); if (lb) lb.textContent = acc ? '品名' : '酒款';
+  const hd = line.querySelector('.oline-kind'); if (hd) hd.textContent = acc ? '配件' : '酒款';
+  if (acc) { const sc = document.getElementById('oi_' + idx + '_smp'); if (sc && sc.checked) { sc.checked = false; const sw = document.getElementById('oi_' + idx + '_smpWrap'); if (sw) sw.style.display = 'none'; } }
+  checkBottleWarn();
+}
+function orderKindAuto(idx) {   // 打品名時自動判斷；手動選過類型就不再自動改
+  const k = document.getElementById('oi_' + idx + '_kind'); if (!k || k.dataset.manual === '1') return;
+  const g = oiAccGuess((document.getElementById('oi_' + idx + '_rec') || {}).value, '') ? 'acc' : '';
+  if (k.value !== g) { k.value = g; orderKindChange(idx, false); }
+}
 function orderLineHtml(idx, client) {
   const names = orderLineRecipeNames(client);
   const recOpts = names.map(n => `<option>${n}</option>`).join('');
   const defBt = _defaultBottleFor(client);
   const btOpts = orderBottleList().map(b => `<option${b === defBt ? ' selected' : ''}>${b}</option>`).join('');
   return `<div class="order-line" id="oline_${idx}" style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:8px;">
-    <div style="font-size:11px;font-weight:700;color:var(--gold-dk);margin-bottom:2px;">酒款 <span class="oline-no">?</span></div>
+    <div style="font-size:11px;font-weight:700;color:var(--gold-dk);margin-bottom:2px;display:flex;align-items:center;gap:8px;"><span><span class="oline-kind">酒款</span> <span class="oline-no">?</span></span><select id="oi_${idx}_kind" title="配件（提盒、禮盒、吊卡…）不用 Run Card、品管、酒標和瓶型，也不算進瓶數" style="font-size:11px;padding:1px 4px;border:1px solid var(--border);border-radius:5px;background:#fff;color:var(--ink2);" onchange="orderKindChange(${idx},true)"><option value="">類型：酒款</option><option value="acc">類型：配件</option></select></div>
     <div class="form-row" style="gap:6px;">
-      <div class="fg" style="flex:2 1 140px"><label>酒款</label><input class="inp" id="oi_${idx}_rec" list="oidl_${idx}" placeholder="選或輸入酒款" style="margin:0;font-size:13px;" oninput="var w=document.getElementById('om_warn'); if(w&&this.value.trim())w.style.display='none'; checkBottleWarn();"><datalist id="oidl_${idx}">${recOpts}</datalist></div>
+      <div class="fg" style="flex:2 1 140px"><label class="oi-rec-lb">酒款</label><input class="inp" id="oi_${idx}_rec" list="oidl_${idx}" placeholder="選或輸入酒款" style="margin:0;font-size:13px;" oninput="var w=document.getElementById('om_warn'); if(w&&this.value.trim())w.style.display='none'; orderKindAuto(${idx}); checkBottleWarn();"><datalist id="oidl_${idx}">${recOpts}</datalist></div>
       <div class="fg" style="flex:1 1 70px"><label>數量</label><input class="inp" id="oi_${idx}_qty" type="number" min="1" value="1" style="margin:0;font-size:13px;" oninput="checkBottleWarn()"></div>
     </div>
     <div class="form-row" style="gap:6px;">
-      <div class="fg" style="flex:1 1 90px"><label>規格</label><input class="inp" id="oi_${idx}_vol" value="${client === 'OEM-紅骨頭' ? '700ml' : '100ml'}" style="margin:0;font-size:13px;"></div>
-      <div class="fg" style="flex:1 1 100px"><label>瓶型</label><select class="inp" id="oi_${idx}_bt" style="margin:0;font-size:13px;" onchange="orderBtChange(${idx})">${btOpts}<option value="__custom__">✎ 手動輸入瓶型</option></select><input class="inp" type="text" id="oi_${idx}_btc" placeholder="輸入瓶型名稱" style="margin:4px 0 0;font-size:13px;display:none;"></div>
+      <div class="fg oi-wine-only" style="flex:1 1 90px"><label>規格</label><input class="inp" id="oi_${idx}_vol" value="${client === 'OEM-紅骨頭' ? '700ml' : '100ml'}" style="margin:0;font-size:13px;"></div>
+      <div class="fg oi-wine-only" style="flex:1 1 100px"><label>瓶型</label><select class="inp" id="oi_${idx}_bt" style="margin:0;font-size:13px;" onchange="orderBtChange(${idx})">${btOpts}<option value="__custom__">✎ 手動輸入瓶型</option></select><input class="inp" type="text" id="oi_${idx}_btc" placeholder="輸入瓶型名稱" style="margin:4px 0 0;font-size:13px;display:none;"></div>
       <div class="fg" style="flex:0 0 auto;display:flex;align-items:flex-end;"><button class="btn btn-ghost btn-sm" onclick="document.getElementById('oline_${idx}').remove();renumberOrderLines()">✕</button></div>
     </div>
-    <label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:6px;color:var(--gold-dk);font-weight:600;">
+    <label class="oi-wine-only" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:6px;color:var(--gold-dk);font-weight:600;">
       <input type="checkbox" id="oi_${idx}_smp" style="width:auto;" onchange="document.getElementById('oi_${idx}_smpWrap').style.display=this.checked?'':'none'"> 是否需要製作試飲(或SGS)酒品？
     </label>
     <div id="oi_${idx}_smpWrap" style="display:none;">
@@ -3834,6 +3882,7 @@ function orderLineHtml(idx, client) {
 }
 // v3.9.3 瓶型「✎ 手動輸入」（主公指示）：選手動→顯示自由輸入框；取值統一走 _lineBt
 function _lineBt(idx) {
+  if ((document.getElementById('oi_' + idx + '_kind') || {}).value === 'acc') return '';   // v5.17 配件沒有瓶型
   const s = document.getElementById('oi_' + idx + '_bt'); if (!s) return '';
   if (s.value === '__custom__') { const c = document.getElementById('oi_' + idx + '_btc'); return c ? c.value.trim() : ''; }
   return s.value;
@@ -3884,6 +3933,7 @@ function _omFillFromPrev() {
       if (e.tagName === 'SELECT' && ![...e.options].some(o => o.value === val)) { const c = document.getElementById('oi_' + li + '_btc'); e.value = '__custom__'; e.dispatchEvent(new Event('change')); if (c) { c.value = val; c.dispatchEvent(new Event('input')); } return; }
       e.value = val; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input')); };
     set('rec', it.product); set('vol', it.volume); set('bt', it.bottleType);
+    if (oiIsAcc(it)) { const kd = document.getElementById('oi_' + li + '_kind'); if (kd) { kd.value = 'acc'; orderKindChange(li, true); } }   // v5.17
     const q = document.getElementById('oi_' + li + '_qty'); if (q) { q.value = ''; q.style.borderColor = 'var(--gold)'; q.placeholder = '上次 ' + (it.qty || ''); }
   });
   const pm = document.getElementById('om_pm'); if (pm && prev.pm) pm.value = prev.pm;
@@ -4104,24 +4154,28 @@ function renderMonthOrders(orders) {
   const hd = q ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--gold-dk);font-weight:600;margin:4px 0 2px;"><span>🔍 「${rcEsc(_orderSearch.trim())}」搜尋結果 ${list.length} 張（跨全部月份）</span><button class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px;" onclick="clearOrderSearch()">✕ 清除搜尋</button></div>` : '';
   if (!list.length) { area.innerHTML = hd + `<div style="text-align:center;color:var(--ink3);padding:12px;font-size:13px;">${q ? `找不到符合「${rcEsc(_orderSearch.trim())}」的訂單` : (_orderScopeAll ? (_orderScope === 'open' ? '沒有進行中的訂單' : '尚無訂單') : `${ym.replace('-', ' 年 ')} 月尚無出貨訂單`)}</div>`; return; }
   const cardOf = (o) => {
+    // v5.17 瓶數只算酒款；配件（提盒等）另外列。_ordTot／_shpTot／_left 含配件，只用來判斷出清
+    const _hasAcc = oiA(o.items).length > 0;
     const _ordTot = (o.items || []).reduce((a, it) => a + (+it.qty || 0), 0);
     const _shpTot = (o.items || []).reduce((a, it) => a + (+it.shipped || 0), 0);
     const _left = Math.max(0, _ordTot - _shpTot);
+    const _leftTxt = _hasAcc ? oiQtyTxt(o.items, it => Math.max(0, (+it.qty || 0) - (+it.shipped || 0))) : (_left + ' 瓶');
     // v3.27 主公指示：出貨狀況要在列表第一眼看到（未出貨也顯示寄倉量）；投產單不是出貨單故不顯示
     const _logTxt = (o.shipLog || []).map(b => `第${b.seq}次 ${String(b.date || '').slice(5)} ×${b.qty}`).join('・');
     const _remTxt = (o.items || []).filter(it => (+it.remainStock || 0) > 0)
       .map(it => `${it.product} ${+it.remainStock}`).join('、');
     const shipLine = (o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE || !_ordTot) ? '' : (
       o.shipBatches > 0
-        ? `<div style="font-size:11px;margin-top:3px;font-weight:600;color:${_left > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${_shpTot}/${_ordTot} 瓶${_left > 0 ? ('　📦 未出貨 ' + _left + ' 瓶') : '　✔ 已全部出清'}${_logTxt ? `<span style="font-weight:400;color:var(--ink3);">（${_logTxt}）</span>` : ''}</div>`
+        ? `<div style="font-size:11px;margin-top:3px;font-weight:600;color:${_left > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${_hasAcc ? oiShipTxt(o.items) : (_shpTot + '/' + _ordTot + ' 瓶')}${_left > 0 ? ('　📦 未出貨 ' + _leftTxt) : '　✔ 已全部出清'}${_logTxt ? `<span style="font-weight:400;color:var(--ink3);">（${_logTxt}）</span>` : ''}</div>`
           + ((_left > 0 && (o.items || []).length > 1 && _remTxt) ? `<div style="font-size:11px;color:var(--gold-dk);">　📦 未出貨明細：${_remTxt}</div>` : '')
-        : `<div style="font-size:11px;margin-top:3px;color:var(--ink3);">🚚 尚未出貨（共 ${_ordTot} 瓶）</div>`);
-    const _sumTxt = `${(o.items || []).length} 款・共 ${_ordTot} 瓶` + ((o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE || !_ordTot) ? '' : (o.shipBatches > 0 ? (_left > 0 ? `・<b style="color:var(--gold-dk);">未出貨 ${_left}</b>` : '・<b style="color:var(--green);">已出清</b>') : '・尚未出貨')) + (o.orderNote ? '・📝' : '');
+        : `<div style="font-size:11px;margin-top:3px;color:var(--ink3);">🚚 尚未出貨（共 ${oiQtyTxt(o.items)}）</div>`);
+    const _sumTxt = `${_hasAcc ? oiW(o.items).length : (o.items || []).length} 款・共 ${oiQtyTxt(o.items)}` + ((o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE || !_ordTot) ? '' : (o.shipBatches > 0 ? (_left > 0 ? `・<b style="color:var(--gold-dk);">未出貨 ${_hasAcc ? _leftTxt : _left}</b>` : '・<b style="color:var(--green);">已出清</b>') : '・尚未出貨')) + (o.orderNote ? '・📝' : '');
     const _ocOpen = window._ocOpen && window._ocOpen.has(o.orderNo);
-    const itemsTxt = (o.items || []).map(it => `<span class="oc-it">${rcEsc(it.product)}×${it.qty}` + (it.bottleType ? `<span class="oc-bt">(${rcEsc(it.bottleType)})</span>` : '') + (it.sample && it.sample.qty ? `〔🧪試飲${rcEsc(it.sample.bottleType || '')}×${it.sample.qty}〕` : '') + '</span>').join('<span class="oc-sep">、</span>');   // v4.58 手機展開時一款一行
+    const itemsTxt = (o.items || []).map(it => `<span class="oc-it">${rcEsc(it.product)}×${it.qty}` + (oiIsAcc(it) ? `<span class="oc-bt">(配件)</span>` : it.bottleType ? `<span class="oc-bt">(${rcEsc(it.bottleType)})</span>` : '') + (it.sample && it.sample.qty ? `〔🧪試飲${rcEsc(it.sample.bottleType || '')}×${it.sample.qty}〕` : '') + '</span>').join('<span class="oc-sep">、</span>');   // v4.58 手機展開時一款一行
     // v3.6 Run Card 鈕三態（主公指示）：無卡=虛線半透明「尚待PM建立」／進行中=黃底／已完成(狀態=完成或第11站done)=綠底
     // v3.49 主公指示：出貨型（自有酒款出貨(有金流)／樣品(無金流)／經銷商寄售）＝架上成品直接打包出貨、無製程 → 列表不掛 Run Card 鈕；認列單同（v3.28）
     const rcBtns = (window._rcIdx && o.orderType !== TYPE_CONSIGN_SETTLE && !_isOwnStockOutType(o.orderType)) ? (o.items || []).map((it, i) => {
+      if (oiIsAcc(it)) return '';   // v5.17 配件不用 Run Card
       const nm = it.product || ('酒款' + (i + 1));
       const rcSt = window._rcIdx.get(o.orderNo + '||' + (it.product || ''));
       const common = 'padding:3px 8px;font-size:11px;border-radius:6px;cursor:pointer;';
@@ -4622,12 +4676,12 @@ function showOrderDetail(orderNo) {
   const items = (o.items || []).map((it, i) =>
     `<div class="od-it" style="display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:6px;margin-top:4px;font-size:12px;">
       <span style="color:var(--gold-dk);font-weight:700;">${i + 1}.</span>
-      <span class="od-nm" style="flex:1;">${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${(it.shipped != null && !_isProdDone(o)) ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} 瓶${(+it.remainStock || 0) > 0 ? ('・未出貨 ' + (+it.remainStock || 0) + ' 瓶') : '・已出清'}</div>` : ''}</span>
-      <span class="badge ${it.status === '完成' ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${it.status || '待製作'}</span>
-      ${_isOwnStockOutType(o.orderType) ? '' : `<button class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px;" onclick="rcShowHistory(${idx},${i})">📋 Run Card</button>`}
+      <span class="od-nm" style="flex:1;">${oiIsAcc(it) ? `${rcEsc(it.product || '')} × ${it.qty} ${oiUnit(it)}` : `${it.product || '（未綁酒譜）'} · ${it.volume || ''} × ${it.qty} 瓶${it.bottleType ? (' · ' + it.bottleType) : ''}`}${it.sample && it.sample.qty ? `<div style="font-size:11px;color:var(--gold-dk);">🧪 試飲：${it.sample.bottleType || '—'} × ${it.sample.qty}${it.sample.note ? ('（' + it.sample.note + '）') : ''}</div>` : ''}${(it.shipped != null && !_isProdDone(o)) ? `<div style="font-size:11px;font-weight:600;color:${(+it.remainStock || 0) > 0 ? 'var(--gold-dk)' : 'var(--green)'};">🚚 已出 ${+it.shipped || 0} / ${+it.qty || 0} ${oiUnit(it)}${(+it.remainStock || 0) > 0 ? ('・未出貨 ' + (+it.remainStock || 0) + ' ' + oiUnit(it)) : '・已出清'}</div>` : ''}</span>
+      ${oiIsAcc(it) ? '<span class="badge bg-brown" style="font-size:9px;" title="配件：不用 Run Card、品管、酒標">配件</span>' : `<span class="badge ${it.status === '完成' ? 'bg-green' : 'bg-yellow'}" style="font-size:9px;">${it.status || '待製作'}</span>`}
+      ${(_isOwnStockOutType(o.orderType) || oiIsAcc(it)) ? '' : `<button class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px;" onclick="rcShowHistory(${idx},${i})">📋 Run Card</button>`}
       ${accMatch(o, it) && accCanUse() ? `<button class="btn btn-sm" style="padding:3px 7px;font-size:11px;border:1px solid #7a4f9b;background:#f3ecf8;color:#7a4f9b;font-weight:600;" onclick="accOpen('${o.orderNo}',${i})">🧮 酸度補正試算</button>` : ''}
       ${(_isOwnStockOutType(o.orderType) || o.orderType === TYPE_CONSIGN_SETTLE) ? '' : qcBtnHtml(o, it, i, true)}
-      ${canAct && it.status !== '完成' && it.sheet ? `<button class="btn btn-success btn-sm" style="padding:3px 7px;font-size:11px;" onclick="this.closest('.modal-bg').remove();showCompleteModal(${idx},${i})">完成回報</button>` : ''}
+      ${canAct && it.status !== '完成' && it.sheet && !oiIsAcc(it) ? `<button class="btn btn-success btn-sm" style="padding:3px 7px;font-size:11px;" onclick="this.closest('.modal-bg').remove();showCompleteModal(${idx},${i})">完成回報</button>` : ''}
       ${isAdmin && (o.items || []).length > 1 && !(it.shipped > 0) && it.status !== '完成' && !it.batchId ? `<button class="btn btn-ghost btn-sm" title="刪除此款（僅限尚未出貨、未完成、無 Run Card 的款）" style="padding:3px 7px;font-size:11px;color:var(--red);border-color:var(--red);" onclick="removeOrderItemUi(${idx},${i})">🗑 刪除此款</button>` : ''}
       ${canAct && isConsignOrder(o) && ((it.remainStock == null ? it.qty : it.remainStock) > 0) ? `<label title="勾選後可用下方「一次寄出勾選款」" style="display:flex;align-items:center;cursor:pointer;margin:0;"><input type="checkbox" class="cs_pick" data-ii="${i}" onchange="consignPickSum()" style="width:17px;height:17px;margin:0;"></label><button class="btn btn-sm" style="padding:3px 7px;font-size:11px;background:var(--gold-dk);color:#fff;font-weight:700;" onclick="consignShipItem(${idx},${i})">📦 寄出給經銷商</button>` : ''}
     </div>`).join('') + consignBatchBarHtml(o, idx, canAct)   // v3.46 勾選多款一次寄出
@@ -4667,7 +4721,7 @@ function showOrderDetail(orderNo) {
     </div>
     <div class="od-pane on" data-p="items">
     ${lblDetailHtml(o)}
-    <div style="margin:4px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">酒款明細（共 ${(o.items || []).length} 款）</div>
+    <div style="margin:4px 0 2px;font-size:13px;font-weight:600;color:var(--gold-dk);">${oiA(o.items).length ? `品項明細（酒款 ${oiW(o.items).length} 款・共 ${oiQtyTxt(o.items)}）` : `酒款明細（共 ${(o.items || []).length} 款）`}</div>
     ${items}
     </div>
     <div class="od-pane" data-p="money">${moneyHtml}${ocHtml(o)}</div>
@@ -4784,7 +4838,7 @@ async function loadShipments(orderNo) {
       </div>`).join("");
   const remainHtml = remain.length
     ? `<div style="margin-top:6px;padding:6px 8px;background:var(--gold-lt);border:1px solid var(--gold-dk);border-radius:6px;font-size:12px;">
-        <b style="color:var(--gold-dk);">📦 目前未出貨</b>：${remain.map(x => `${rcEsc(x.product)}${x.bottleType ? ("(" + rcEsc(x.bottleType) + ")") : ""} <b>${x.remain}</b> 瓶`).join("、")}
+        <b style="color:var(--gold-dk);">📦 目前未出貨</b>：${remain.map(x => `${rcEsc(x.product)}${x.bottleType ? ("(" + rcEsc(x.bottleType) + ")") : ""} <b>${x.remain}</b> ${oiUnitByName((window._mgmtOrders || []).find(q => q.orderNo === orderNo), x.product)}`).join("、")}
        </div>`
     : (list.length ? `<div style="margin-top:6px;color:var(--green);font-weight:600;font-size:12px;">✔ 已全部出清，無未出貨量</div>` : "");
   area.innerHTML = hist + remainHtml;
@@ -4795,8 +4849,8 @@ async function delShipment(orderNo, seq) {
   if (!await askConfirm({ title: '刪除第 ' + seq + ' 次出貨紀錄？', rows: acOrderRows(orderNo).concat([['出貨日', sp ? (sp.date || '—') : '']]), items: sp ? (sp.lines || []).map(acItemTxt) : [], note: '這批數量會退回未出貨量；當時有扣成品庫存、酒標庫存會自動回沖；這批有入客戶寄倉的話，寄倉那幾筆一起作廢（已被提領就不能刪）。不可復原。' })) return;
   const res = await api({ action: "deleteShipment", orderNo, seq, operator: (curUser && curUser.username) || "" });
   if (res.ok) {
-    const rb = (res.stockRestored || []), lb = (res.labelRestored || []);
-    toast("已刪除第 " + seq + " 次出貨" + (rb.length ? "｜庫存回沖 " + rb.map(b => b.product + "+" + b.qty).join("、") : "") + (lb.length ? "｜酒標回沖 " + lb.length + " 項（共 " + lb.reduce((a, b) => a + b.qty, 0) + " 張）" : ""), 3600);
+    const rb = (res.stockRestored || []), lb = (res.labelRestored || []), ab = (res.accRestored || []);
+    toast("已刪除第 " + seq + " 次出貨" + (rb.length ? "｜庫存回沖 " + rb.map(b => b.product + "+" + b.qty).join("、") : "") + (ab.length ? "｜配件回沖 " + ab.map(b => b.item + "+" + b.qty).join("、") : "") + (lb.length ? "｜酒標回沖 " + lb.length + " 項（共 " + lb.reduce((a, b) => a + b.qty, 0) + " 張）" : ""), 3600);
     loadShipments(orderNo); loadOrderMgmt();
   }
   else toast("刪除失敗：" + (res.error || ""));
@@ -4811,6 +4865,9 @@ async function showShipModal(oi) {
   // v4.79（主公 2026-12-14）：「換前標-」訂單出貨時自動扣前標、後標庫存，各扣 出貨瓶數×1.05
   window._spLbl = null;
   if (/^換前標-/.test(String(o.client || '').trim())) { const lp = await api({ action: 'lblShipPlan', orderNo: o.orderNo }); if (lp && lp.ok && lp.applies) window._spLbl = lp.plan || []; }
+  // v5.17 配件（一入提盒）出貨會扣資材庫存：先讀現有量給出貨視窗顯示
+  window._spAccStk = null;
+  if (oiA(o.items).some(it => oiAccStockItem(it.product))) { const mo = await api({ action: 'getMatOverview' }, true).catch(() => null); if (mo && mo.ok) { window._spAccStk = {}; (mo.items || mo.list || mo.overview || []).forEach(x => { window._spAccStk[x.item] = x.stock; }); } }
   const remMap = {};
   if (pre && pre.ok) (pre.remain || []).forEach(x => { remMap[x.product + "|" + x.bottleType + "|" + (x.volume || "")] = x.remain; });   // v4.36 出貨記容量：同酒名同瓶型不同容量分開算
   const rows = (o.items || []).map(it => {
@@ -4818,8 +4875,8 @@ async function showShipModal(oi) {
     const k = (it.product || "") + "|" + (it.bottleType || "") + "|" + (it.volume || "");
     const rm = (remMap[k] != null) ? remMap[k] : Math.max(0, q - sh);
     const si = stkInfo[it.product || ""] || null;
-    return { product: it.product || "", bottleType: it.bottleType || "", volume: it.volume || "", qty: q, shipped: sh, remain: rm,
-             tracked: !!(si && si.tracked), stock: (si && si.tracked) ? si.stock : -1 };
+    return { product: it.product || "", bottleType: it.bottleType || "", volume: it.volume || "", qty: q, shipped: sh, remain: rm, acc: oiIsAcc(it), unit: oiUnit(it),
+             tracked: !oiIsAcc(it) && !!(si && si.tracked), stock: (!oiIsAcc(it) && si && si.tracked) ? si.stock : -1 };
   }).filter(r => r.remain > 0);
   if (!rows.length) { toast("本單已全部出清，無未出貨量"); return; }
   const seq = (o.shipBatches || 0) + 1;
@@ -4828,7 +4885,7 @@ async function showShipModal(oi) {
       <div style="flex:1;min-width:0;">
         <div style="font-weight:600;">${rcEsc(r.product)}${r.volume ? ` <span style="color:var(--gold-dk);font-weight:600;">${rcEsc(r.volume)}</span>` : ""}${r.bottleType ? ` <span style="color:var(--ink3);font-weight:400;">${rcEsc(r.bottleType)}</span>` : ""}</div>
         <div style="font-size:11px;color:var(--ink3);">訂購 ${r.qty}・已出 ${r.shipped}・<b style="color:var(--gold-dk);">未出貨 ${r.remain}</b></div>
-        <div style="font-size:11px;color:${r.tracked ? (r.stock < r.remain ? "#c0392b" : "var(--green)") : "var(--ink3)"};">${r.tracked ? `📦 本次會扣成品庫存（南坡萬v.2 現有 ${r.stock} 瓶）` : "（代工品項，不扣成品庫存）"}</div>
+        <div style="font-size:11px;color:${r.tracked ? (r.stock < r.remain ? "#c0392b" : "var(--green)") : "var(--ink3)"};">${r.acc ? (oiAccStockItem(r.product) ? `📦 配件：本次會扣資材庫存「${oiAccStockItem(r.product)}」${(window._spAccStk || {})[oiAccStockItem(r.product)] != null ? `（現有 ${(window._spAccStk || {})[oiAccStockItem(r.product)]} ${r.unit}）` : ''}` : "（配件，不扣庫存）") : r.tracked ? `📦 本次會扣成品庫存（南坡萬v.2 現有 ${r.stock} 瓶）` : "（代工品項，不扣成品庫存）"}</div>
       </div>
       <div style="flex:0 0 88px;">
         <div style="font-size:10px;color:var(--ink3);">本次出貨</div>
@@ -4844,7 +4901,7 @@ async function showShipModal(oi) {
     <div class="modal-title">🚚 登記第 ${seq} 次出貨</div>
     <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">${o.orderNo} · ${clientLabel(o.client)}｜表訂出貨日 ${o.deliveryDate || "—"}</div>
     <div class="fg" style="margin-bottom:6px;"><label>出貨日期</label><input class="inp" type="date" id="sp_date" value="${_shipToday()}" style="margin:0;"></div>
-    ${qcShipWarnHtml(o, rows.map(r => r.product))}
+    ${qcShipWarnHtml(o, rows.filter(r => !r.acc).map(r => r.product))}
     <div style="font-size:12px;font-weight:600;color:var(--gold-dk);margin-top:6px;">出貨款式與數量<span style="font-weight:400;color:var(--ink3);">（預設＝目前未出貨量；只出一部分就把數字改小。自有酒款會同步扣成品庫存）</span></div>
     ${body}
     <div id="sp_warn" style="display:none;margin-top:6px;padding:6px 8px;border:1px solid #e74c3c;border-radius:6px;color:#c0392b;font-size:12px;font-weight:600;"></div>
@@ -4877,7 +4934,15 @@ async function showShipModal(oi) {
       spLblResult(o.orderNo, res);
       toast("已登記第 " + res.seq + " 次出貨" + (res.allShipped ? "（本單全部出清）" : "")
         + (sd.length ? "｜已扣成品庫存 " + sd.map(d => d.product + "−" + d.qty).join("、") : "")
-        + (res.storageIn ? "｜已入客戶寄倉 " + res.storageIn + " 款" : ""), 3600);
+        + (res.storageIn ? "｜已入客戶寄倉 " + res.storageIn + " 款" : "")
+        + ((res.accDeducted || []).length ? "｜" + res.accDeducted.map(d => d.item + " 庫存 " + d.before + "→" + d.after).join("、") : ""), 3600);
+      { const _as = (res.accDeducted || []).filter(d => d.short), _ak = res.accSkipped || [];   // v5.17 配件庫存不足／資材帳還沒有這個品項 → 留在畫面上提醒
+        if (_as.length || _ak.length || res.accError) makeModal(`<div class="modal-title">📦 配件庫存請留意（訂單 ${rcEsc(o.orderNo)} 第 ${res.seq} 次出貨）</div>
+          <div style="font-size:12px;color:var(--ink3);margin-bottom:6px;">出貨已經登記好了，以下是配件庫存要補的地方：</div>
+          ${_as.map(d => `<div style="padding:6px 8px;border:1px solid #e74c3c;border-radius:6px;margin-top:5px;font-size:13px;color:#c0392b;"><b>${rcEsc(d.item)}</b> 庫存不足：${d.before} → <b>${d.after}</b>（已照扣，請到「資材庫存」補登入庫）</div>`).join('')}
+          ${_ak.map(d => `<div style="padding:6px 8px;border:1px solid #e74c3c;border-radius:6px;margin-top:5px;font-size:13px;color:#c0392b;"><b>${rcEsc(d.item)}</b> 在資材庫存還沒有這個品項，這次沒有扣（應扣 ${d.qty}）。請先到「資材庫存」登記入庫。</div>`).join('')}
+          ${res.accError ? `<div style="margin-top:8px;color:#c0392b;font-size:12px;">⚠ 扣配件庫存時出錯：${rcEsc(res.accError)}</div>` : ''}
+          <div class="fe" style="margin-top:10px;"><button class="btn btn-primary btn-sm" onclick="this.closest('.modal-bg').remove()">知道了</button></div>`); }
       modal.remove(); loadOrderMgmt(); showShipDateAlerts();
       if (typeof renderStockPage === "function" && curTab === "stock") renderStockPage();
       if (vfCanOpen(o.orderNo) && await askConfirm({ title: '已登記第 ' + res.seq + ' 次出貨', rows: acOrderRows(o.orderNo), note: '要現在印這次出貨的驗收單嗎？', ok: '印驗收單', cancel: '先不印', danger: false })) qtOpenVerify(o.orderNo, res.seq);   // v4.36 階段 3 第 2 步
@@ -5122,6 +5187,7 @@ function showOrderModal(edit) {
       }
       el.dataset.status = it.status || '待製作';
       el.dataset.batchId = it.batchId || '';
+      { const kd = document.getElementById('oi_' + li + '_kind'); if (kd) { kd.value = oiIsAcc(it) ? 'acc' : ''; kd.dataset.manual = '1'; orderKindChange(li, false); } }   // v5.17 改單：照訂單上存的類型，不重新猜（存檔不會把類型洗掉）
     });
     if (!(edit.items || []).length) orderModalAddLine();
     renumberOrderLines();
@@ -5137,7 +5203,7 @@ function showOrderModal(edit) {
   ensureBottleCache().then(() => {
     window._omEditOffset = {};
     if (isEdit) (edit.items || []).forEach(it => {
-      if (it.status === '完成') return;
+      if (it.status === '完成' || oiIsAcc(it)) return;
       const inv = bottleInvName(it.bottleType); if (!inv) return;
       window._omEditOffset[inv] = (window._omEditOffset[inv] || 0) + (Number(it.qty) || 0);
     });
@@ -5161,11 +5227,13 @@ function showOrderModal(edit) {
         const npw = recipeList.find(i => i.client === '南坡萬v.2' && i.recipeName === product);
         if (npw) { rec = npw; srcClient = '南坡萬v.2'; }
       }
-      const item = { product, sheet: rec ? rec.sheet : '', volume: document.getElementById('oi_' + idx + '_vol').value || '', bottleType: _lineBt(idx) || '', qty, status: (isEdit && line.dataset.status) ? line.dataset.status : '待製作' };
-      if (srcClient) item.srcClient = srcClient;
+      const _kd = (document.getElementById('oi_' + idx + '_kind') || {}).value === 'acc';   // v5.17 配件：不綁酒譜、不帶規格與瓶型
+      const item = { product, sheet: (rec && !_kd) ? rec.sheet : '', volume: _kd ? '' : (document.getElementById('oi_' + idx + '_vol').value || ''), bottleType: _lineBt(idx) || '', qty, status: (isEdit && line.dataset.status) ? line.dataset.status : '待製作' };
+      if (_kd) item.kind = 'acc'; else if (oiAccGuess(product, item.volume)) item.kind = 'wine';   // 品名像配件但手動選酒款 → 記下來，報價單再同步時不會被改回配件
+      if (srcClient && !_kd) item.srcClient = srcClient;
       // v3.4 試飲(SGS)酒品
       const smpChk = document.getElementById('oi_' + idx + '_smp');
-      if (smpChk && smpChk.checked) {
+      if (smpChk && smpChk.checked && !_kd) {
         item.sample = { bottleType: (document.getElementById('oi_' + idx + '_smpbt') || {}).value || '', qty: parseInt((document.getElementById('oi_' + idx + '_smpqty') || {}).value, 10) || 0, note: (document.getElementById('oi_' + idx + '_smpnote') || {}).value || '' };
       }
       if (isEdit && line.dataset.batchId) item.batchId = line.dataset.batchId;
@@ -6087,7 +6155,7 @@ function lblApplies(o) { return !!o && o.orderType === TYPE_OEM; }
 function lblItems(o) {
   if (Array.isArray(o.labelItems)) return o.labelItems;
   const f = lblOk(o.labelFront) ? String(o.labelFront) : '1', b = lblOk(o.labelBack) ? String(o.labelBack) : (/^換前標-/.test(String(o.client || '').trim()) ? '0' : '1');
-  return (o.items || []).filter(it => it && it.product).map(it => ({ product: it.product, qty: it.qty, volume: it.volume || '', f, fe: o.labelFrontEta || '', b, be: o.labelBackEta || '', fIn: null, bIn: null }));
+  return oiW(o.items).filter(it => it && it.product).map(it => ({ product: it.product, qty: it.qty, volume: it.volume || '', f, fe: o.labelFrontEta || '', b, be: o.labelBackEta || '', fIn: null, bIn: null }));
 }
 function lblPendCount(o) { const its = lblItems(o); return { f: its.filter(x => x.f === '1').length, b: its.filter(x => x.b === '1').length, n: its.length }; }
 function lblPending(o) { const c = lblPendCount(o); return [c.f ? '前標' : '', c.b ? '後標' : ''].filter(Boolean); }   // 還有酒款停在「1.尚未進入製作程序」的是哪一種標
@@ -8055,7 +8123,7 @@ async function ensureQcIndex(force) {
 }
 function qcStateOf(o, it) { return window._qcIdx ? (window._qcIdx.get(o.orderNo + '||' + (it.product || '')) || null) : undefined; }
 function qcBtnHtml(o, it, i, compact) {
-  if (!qcCanUse() || !it.product) return '';
+  if (!qcCanUse() || !it.product || oiIsAcc(it)) return '';   // v5.17 配件不用出貨品管
   const st = qcStateOf(o, it);
   const common = 'padding:3px 8px;font-size:11px;border-radius:6px;cursor:pointer;';
   const nm = compact ? '' : (rcEsc(it.product) + '・');
@@ -8863,6 +8931,7 @@ async function rcLoadOrderOptions(){
   window._rcOrders=res.orders||[];
   const opts=[];
   window._rcOrders.forEach((o,oi)=>{ (o.items||[]).forEach((it,ii)=>{
+    if (oiIsAcc(it)) return;   // v5.17 配件不用 Run Card
     opts.push(`<option value="${oi}:${ii}">${o.orderNo}｜${clientLabel(o.client)}｜${it.product||'（未綁酒譜）'}×${it.qty}</option>`);
   }); });
   sel.innerHTML='<option value="">— 不綁訂單／手動填寫 —</option>'+opts.join('');
@@ -10160,6 +10229,7 @@ function renderExpensePage(mc) {
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         ${monthNav('expMonthInp', expMonth, 'expMonth=this.value;expLoad()')}
         <button class="btn btn-ghost btn-sm" onclick="expLoad()" title="重新讀取">↻</button>
+        <button class="btn btn-ghost btn-sm" onclick="payOpen()">👷 小李週薪</button>
         <button class="btn btn-ghost btn-sm" onclick="expShowFixedModal()">⚙ 固定成本</button>
         <button class="btn btn-ghost btn-sm" onclick="expShowModal(null, 'topup')">💵 記零用金補款</button>
         <button class="btn btn-primary btn-sm" onclick="expShowModal(null)">＋ 新增支出</button>
@@ -10279,7 +10349,7 @@ const FR_MODES = [
   { k: 'lalamove', lb: 'Lalamove', vendor: 'Lalamove', src: 'Lalamove儲值金' },
   { k: 'other', lb: '其他貨運', vendor: '', src: 'Molly零用金' },
   { k: 'own', lb: '專車專送（內部成本）', vendor: '南坡萬專車', src: EXP_SRC_INTERNAL }];
-function frBoxes(o) { let n = 0, unk = false; (o.items || []).forEach(it => { const v = parseInt(String(it.volume || '').replace(/[^0-9]/g, '')) || 0, q = Number(it.qty) || 0; if (!q) return; if (FR_BOX[v]) n += Math.ceil(q / FR_BOX[v]); else unk = true; }); return unk ? 0 : n; }
+function frBoxes(o) { let n = 0, unk = false; oiW(o.items).forEach(it => { const v = parseInt(String(it.volume || '').replace(/[^0-9]/g, '')) || 0, q = Number(it.qty) || 0; if (!q) return; if (FR_BOX[v]) n += Math.ceil(q / FR_BOX[v]); else unk = true; }); return unk ? 0 : n; }
 function ocCanSee() { return !!(curUser && curUser.role === 'admin'); }
 function ocHtml(o) {
   if (!ocCanSee()) return '';
@@ -10452,6 +10522,129 @@ async function expDeleteAsk(id, modalBg) {
   if (modalBg) modalBg.remove();
   expHistReset(); toast('🗑 已刪除'); expLoad();
 }
+// ════════ v5.17（後端 v81）小李週薪：打卡帶入工時 → 每週核對 → 確認後自動記支出 ════════
+//   南坡萬 235／小時＋車資補助 100／趟 → 記「薪資」；滿屋 240／小時 → 記「雜支」。工時以 30 分鐘為單位。
+//   金額以後端 payCalc 算的為準；這裡的 payRowCalc 只是讓畫面邊填邊看（兩邊算法要一樣）。
+let _pay = null;
+const PAY_WD = ['一', '二', '三', '四', '五', '六', '日'];
+const PAY_REST = [[0, '無休息'], [30, '30 分'], [60, '1 小時'], [90, '1.5 小時'], [120, '2 小時']];
+const payAddD = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const payMin = t => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : NaN; };
+const payMD = d => String(d).slice(5, 7) + '/' + String(d).slice(8, 10);
+const payHM = m => Math.floor(m / 60) + ' 小時' + (m % 60 ? ' ' + (m % 60) + ' 分' : '');
+function payDefRest(i, o) { const a = payMin(i), b = payMin(o); return (isFinite(a) && isFinite(b) && a <= 720 && b >= 780) ? 60 : 0; }   // 跨中午（12 點前上班、13 點後下班）預設休 1 小時
+function payRowCalc(r, cfg) {
+  const a = payMin(r.in), b = payMin(r.out), rate = Number((cfg.rates || {})[r.company]) || 0;
+  if (!isFinite(a) || !isFinite(b) || !rate) return null;
+  const raw = b - a - (+r.restMin || 0); if (!(raw > 0)) return null;
+  const u = +cfg.unitMin > 0 ? +cfg.unitMin : 30, m = (cfg.round === 'floor' ? Math.floor(raw / u) : Math.round(raw / u)) * u;
+  const trips = r.company === '南坡萬' ? Math.max(0, Math.floor(+r.trips) || 0) : 0;
+  return { raw, hours: m / 60, trips, amount: Math.round(m / 60 * rate) + trips * (+cfg.trip || 0) };
+}
+function payFromPunch(res) { return (res.punchSegs || []).map(g => ({ date: g.date, company: (res.cfg.rates || {})[g.company] ? g.company : '南坡萬', in: g.in || '', out: g.out || '', restMin: payDefRest(g.in, g.out), trips: 0, auto: !(g.in && g.out) })); }
+async function payOpen(week) {
+  const res = await api({ action: 'payWeek', week: week || '' }, true);
+  if (!res.ok) { toast('讀取週薪失敗：' + (res.error || '')); return; }
+  const sv = res.saved;
+  _pay = { user: res.user, week: res.week, end: res.end, cfg: res.cfg, cats: res.cats || {}, punchSegs: res.punchSegs || [], expenses: res.expenses || [], saved: sv,
+    locked: !!(sv && sv.status === '已確認'), fromPunch: !sv,
+    rows: sv ? (sv.rows || []).map(r => ({ date: r.date, company: r.company, in: r.in, out: r.out, restMin: +r.restMin || 0, trips: +r.trips || 0 })) : payFromPunch(res),
+    source: (sv && sv.source) || res.cfg.source || 'Molly零用金', payDate: (sv && sv.payDate) || res.end };
+  let bg = document.getElementById('payModal');
+  if (!bg) { bg = makeModal('<div id="payBox"></div>', { locked: true }); bg.id = 'payModal'; }
+  payRender();
+}
+function paySync() {   // 把畫面上填的收回 _pay.rows
+  if (!_pay || _pay.locked) return;
+  _pay.rows = [...document.querySelectorAll('#payBox .pay-row')].map(el => ({ date: el.querySelector('.py-d').value, company: el.querySelector('.py-c').value, in: el.querySelector('.py-i').value, out: el.querySelector('.py-o').value, restMin: +el.querySelector('.py-r').value || 0, trips: +el.querySelector('.py-t').value || 0, auto: el.dataset.auto === '1' }));
+  const s = document.getElementById('paySrc'), d = document.getElementById('payDate'); if (s) _pay.source = s.value; if (d && d.value) _pay.payDate = d.value;
+}
+function payTotals() {
+  const cfg = _pay.cfg, t = {}; Object.keys(cfg.rates).forEach(c => { t[c] = { hours: 0, trips: 0, rate: +cfg.rates[c] }; });
+  let bad = 0;
+  _pay.rows.forEach(r => { if (!r.in && !r.out) return; const c = payRowCalc(r, cfg); if (!c) { bad++; return; } t[r.company].hours += c.hours; t[r.company].trips += c.trips; });
+  let grand = 0; Object.keys(t).forEach(c => { t[c].wage = Math.round(t[c].hours * t[c].rate); t[c].tripAmt = t[c].trips * (+cfg.trip || 0); t[c].total = t[c].wage + t[c].tripAmt; grand += t[c].total; });
+  return { t, grand, bad };
+}
+function payRender() {
+  const box = document.getElementById('payBox'); if (!box || !_pay) return;
+  const P = _pay, cfg = P.cfg, L = P.locked, dis = L ? 'disabled' : '';
+  const days = Array.from({ length: 7 }, (_, i) => payAddD(P.week, i));
+  const early = P.week < String(cfg.start);
+  const rowsHtml = P.rows.map((r, i) => {
+    const c = payRowCalc(r, cfg), miss = (r.in || r.out) && !c;
+    return `<div class="pay-row" data-auto="${r.auto ? 1 : 0}" style="border:1px solid ${miss ? '#e74c3c' : 'var(--border)'};border-radius:8px;padding:8px;margin-bottom:6px;background:var(--bg-card,#fff);">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;">
+        <div class="fg" style="flex:1 1 104px;margin:0;"><label>日期</label><select class="inp py-d" style="margin:0;" ${dis} onchange="payEdit()">${days.map((d, k) => `<option value="${d}"${d === r.date ? ' selected' : ''}>${payMD(d)}（${PAY_WD[k]}）</option>`).join('')}</select></div>
+        <div class="fg" style="flex:1 1 84px;margin:0;"><label>公司</label><select class="inp py-c" style="margin:0;" ${dis} onchange="payEdit()">${Object.keys(cfg.rates).map(c => `<option${c === r.company ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
+        <div class="fg" style="flex:1 1 118px;margin:0;"><label>上班</label><input class="inp py-i" type="time" step="60" style="margin:0;" value="${_escf(r.in)}" ${dis} onchange="payTime(this)"></div>
+        <div class="fg" style="flex:1 1 118px;margin:0;"><label>下班</label><input class="inp py-o" type="time" step="60" style="margin:0;" value="${_escf(r.out)}" ${dis} onchange="payTime(this)"></div>
+        <div class="fg" style="flex:1 1 92px;margin:0;"><label>中午休息</label><select class="inp py-r" style="margin:0;" ${dis} onchange="this.closest('.pay-row').dataset.auto='0';payEdit()">${PAY_REST.map(([v, lb]) => `<option value="${v}"${v === (+r.restMin || 0) ? ' selected' : ''}>${lb}</option>`).join('')}</select></div>
+        <div class="fg" style="flex:0 1 76px;margin:0;${r.company === '南坡萬' ? '' : 'visibility:hidden;'}"><label>車資(趟)</label><input class="inp py-t" type="number" min="0" step="1" inputmode="numeric" style="margin:0;" value="${+r.trips || 0}" ${dis} onchange="payEdit()"></div>
+        ${L ? '' : `<button class="btn btn-ghost btn-sm" style="padding:6px 9px;" title="刪掉這一列" onclick="payDel(${i})">✕</button>`}
+      </div>
+      <div style="font-size:12px;margin-top:5px;color:${miss ? '#c0392b' : 'var(--ink3)'};">${miss ? (!r.in ? '⚠ 缺上班時間（沒打上班卡？請補填）' : !r.out ? '⚠ 缺下班時間（沒打下班卡？請補填）' : '⚠ 下班要晚於上班（扣掉休息後要大於 0）') : c ? `實際 ${payHM(c.raw)} → 算 <b style="color:var(--ink);">${c.hours} 小時</b>×${cfg.rates[r.company]}${c.trips ? '＋車資 ' + c.trips + ' 趟' : ''}＝<b style="color:var(--gold-dk);">NT$${expW(c.amount)}</b>` : '（還沒填時間）'}</div>
+    </div>`; }).join('') || `<div style="font-size:13px;color:var(--ink3);padding:10px 0;">這一週沒有${_escf(P.user)}的打卡紀錄。要手動記請按「＋ 加一列」。</div>`;
+  const T = payTotals();
+  const sumHtml = Object.keys(T.t).map(c => { const x = T.t[c]; return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;padding:3px 0;"><span>${c}：${x.hours} 小時×${x.rate}＝${expW(x.wage)}${x.trips ? `＋車資補助 ${x.trips} 趟×${cfg.trip}＝${expW(x.tripAmt)}` : ''} <span style="color:var(--ink3);font-size:11px;">→ 記「${_escf(P.cats[c] || '')}」</span></span><b>NT$${expW(x.total)}</b></div>`; }).join('');
+  const srcs = ((_expData && _expData.sources) || ['Molly零用金', '月結', 'Kevin轉帳', 'Kevin現金', 'Kevin信用卡', '其他']); const srcList = srcs.indexOf(P.source) < 0 ? [P.source].concat(srcs) : srcs;
+  const expHtml = P.expenses.length ? `<div style="margin-top:8px;font-size:12px;color:var(--ink2);">已記入支出：${P.expenses.map(e => `<div>・${_escf(e.date)}｜${_escf(e.category)}｜${_escf(e.item)}｜<b>NT$${expW(e.amount)}</b>（${_escf(e.source)}）</div>`).join('')}</div>` : (L ? '<div style="margin-top:8px;font-size:12px;color:#c0392b;">⚠ 這週標記為已確認，但支出明細裡找不到對應的支出（可能被手動刪掉了）。請按「取消確認」後重新確認。</div>' : '');
+  box.innerHTML = `
+    <div class="sec-hd"><div class="card-title" style="margin:0;">👷 ${_escf(P.user)}週薪</div><button class="btn btn-ghost btn-sm" onclick="document.getElementById('payModal').remove()">✕ 關閉</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+      <button class="btn btn-ghost btn-sm" onclick="payGo(-7)">‹ 上一週</button>
+      <div style="text-align:center;font-weight:700;font-size:14px;">${payMD(P.week)}（一）–${payMD(P.end)}（日）<div style="font-size:11px;font-weight:400;">${L ? '<span class="badge bg-green">已確認入帳</span>' : P.saved ? '<span class="badge bg-yellow">草稿</span>' : '<span class="badge bg-brown">未存・已帶入打卡</span>'}</div></div>
+      <button class="btn btn-ghost btn-sm" onclick="payGo(7)">下一週 ›</button>
+    </div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:8px;">工時＝下班−上班−休息，以 ${cfg.unitMin} 分鐘為單位（${cfg.round === 'floor' ? '不足的捨去' : '四捨五入到最近的 ' + cfg.unitMin + ' 分鐘'}）。南坡萬 ${cfg.rates['南坡萬']}／小時、車資補助 ${cfg.trip}／趟；滿屋 ${cfg.rates['滿屋']}／小時。${early ? `<br><b style="color:#c0392b;">週薪自動入帳從 ${_escf(cfg.start)} 那週開始，這一週只能試算、不能入帳。</b>` : ''}</div>
+    ${rowsHtml}
+    ${L ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button class="btn btn-ghost btn-sm" onclick="payAddRow()">＋ 加一列</button><button class="btn btn-ghost btn-sm" onclick="payReload()" title="用打卡紀錄重新帶入，會蓋掉這一週手動改過的內容">↻ 重新帶入打卡</button></div>`}
+    <div style="border-top:1px solid var(--border);padding-top:8px;">
+      ${sumHtml}
+      <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;padding-top:5px;border-top:1px dashed var(--border);margin-top:4px;"><span>本週應付合計</span><span style="color:var(--gold-dk);">NT$${expW(T.grand)}</span></div>
+    </div>
+    <div class="form-row" style="margin-top:8px;gap:6px;">
+      <div class="fg" style="flex:1 1 140px;"><label>付款出處</label><select class="inp" id="paySrc" ${dis} onchange="paySync()">${srcList.map(x => `<option${x === P.source ? ' selected' : ''}>${_escf(x)}</option>`).join('')}</select></div>
+      <div class="fg" style="flex:1 1 140px;"><label>入帳日期（發薪日）</label><input class="inp" id="payDate" type="date" value="${_escf(P.payDate)}" ${dis} onchange="paySync()"></div>
+    </div>
+    ${expHtml}
+    <div id="payErr" style="color:var(--red);font-size:12px;min-height:16px;margin-top:4px;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+      ${L ? `<button class="btn btn-ghost btn-sm" onclick="payCancel(this)">↩ 取消確認（刪掉這週記的支出）</button>` : `<button class="btn btn-ghost btn-sm" onclick="paySave(this,false)">💾 先存草稿</button><button class="btn btn-primary btn-sm" ${early || T.bad || !(T.grand > 0) ? 'disabled' : ''} onclick="paySave(this,true)">✅ 確認本週並記入支出</button>`}
+    </div>`;
+}
+function payEdit() { paySync(); payRender(); }
+function payTime(inp) {   // 時間補填／改動後，休息還沒手動選過的列 → 重新套預設（跨中午休 1 小時，否則無）
+  const el = inp.closest('.pay-row');
+  if (el.dataset.auto === '1') { const i = el.querySelector('.py-i').value, o = el.querySelector('.py-o').value; if (i && o) el.querySelector('.py-r').value = String(payDefRest(i, o)); }
+  payEdit();
+}
+function payDel(i) { paySync(); _pay.rows.splice(i, 1); payRender(); }
+function payAddRow() { paySync(); const last = _pay.rows[_pay.rows.length - 1]; const d = last ? (payAddD(last.date, 1) <= _pay.end ? payAddD(last.date, 1) : last.date) : _pay.week; _pay.rows.push({ date: d, company: '南坡萬', in: '', out: '', restMin: 60, trips: 0, auto: true }); payRender(); }
+async function payReload() { if (!await askConfirm({ title: '用打卡紀錄重新帶入這一週？', note: '手動改過的內容會被蓋掉。', ok: '重新帶入' })) return; _pay.rows = payFromPunch(_pay); payRender(); }
+function payGo(n) { payOpen(payAddD(_pay.week, n)); }
+async function paySave(btn, confirmIt) {
+  paySync();
+  const T = payTotals(), err = document.getElementById('payErr');
+  if (confirmIt && !await askConfirm({ title: '確認本週薪資並記入支出？', danger: false, rows: [['週別', payMD(_pay.week) + '–' + payMD(_pay.end)]].concat(Object.keys(T.t).filter(c => T.t[c].total > 0).map(c => [c + '（記「' + (_pay.cats[c] || '') + '」）', 'NT$' + expW(T.t[c].total)]), [['合計', 'NT$' + expW(T.grand)], ['付款出處', _pay.source], ['入帳日期', _pay.payDate]]), ok: '確認入帳' })) return;
+  btn.disabled = true; const t = btn.textContent; btn.innerHTML = '<span class="btn-spin"></span>處理中…';
+  const res = await api({ action: 'payWeekSave', week: _pay.week, rows: JSON.stringify(_pay.rows), source: _pay.source, payDate: _pay.payDate, confirm: confirmIt ? '1' : '' });
+  btn.disabled = false; btn.textContent = t;
+  if (!res.ok) { if (err) err.textContent = '沒有存成功：' + (res.error || ''); return; }
+  toast(confirmIt ? `✅ 已記入支出 NT$${expW(res.sheet.grand)}` : '💾 草稿已存');
+  await payOpen(_pay.week);
+  if (confirmIt && typeof expLoad === 'function' && document.getElementById('expArea')) { expHistReset(); expLoad(); }
+}
+async function payCancel(btn) {
+  if (!await askConfirm({ title: '取消這一週的確認？', rows: [['週別', payMD(_pay.week) + '–' + payMD(_pay.end)]], note: '這一週記的支出會刪掉，週表變回草稿可以再改。', ok: '取消確認', cancel: '不動' })) return;
+  btn.disabled = true;
+  const res = await api({ action: 'payWeekCancel', week: _pay.week });
+  btn.disabled = false;
+  if (!res.ok) { toast('取消失敗：' + (res.error || '')); return; }
+  toast(`↩ 已取消確認，刪掉 ${res.removed} 筆支出`);
+  await payOpen(_pay.week);
+  if (typeof expLoad === 'function' && document.getElementById('expArea')) { expHistReset(); expLoad(); }
+}
 // ── 固定成本 ──
 function expShowFixedModal() {
   const f = (_expData && _expData.fixed) || null;
@@ -10460,8 +10653,8 @@ function expShowFixedModal() {
   const hint = !f ? '' : f.empty ? '<span style="color:var(--red);">尚未有任何月份的固定成本，請填本月（之後月份會自動沿用）。</span>' : f.inherited ? `目前顯示的是 <b>${_escf(f.from)}</b> 的值（沿用）。按「儲存」即成為 ${_escf(month)} 自己的紀錄。` : `本月已填${f.updatedBy ? '・' + _escf(f.updatedBy) + ' ' + _escf(f.updatedAt) : ''}。`;
   makeModal(`
     <div class="sec-hd"><div class="card-title" style="margin:0;">⚙ 固定成本（${_escf(month)}）</div><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div>
-    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:8px;">${hint}<br>PT小李若已逐筆登在支出明細（廠務／人事），此欄填 0 免重複計算。</div>
-    <div class="form-row">${EXP_FIXED_FIELDS.map(([k, lb]) => `<div class="fg" style="flex:1 1 130px"><label>${lb}</label><input class="inp" id="fx_${k}" type="number" min="0" step="1" inputmode="decimal" value="${_escf(val(k))}" placeholder="0" oninput="expFixedSum()"></div>`).join('')}</div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:8px;">${hint}<br>${month >= '2027-01' ? 'PT小李從 2027/1/4 那週起改用「👷 小李週薪」每週自動記入支出，這裡不再填。' : 'PT小李若已逐筆登在支出明細（廠務／人事），此欄填 0 免重複計算。'}</div>
+    <div class="form-row">${EXP_FIXED_FIELDS.map(([k, lb]) => { const off = k === 'salPtLi' && month >= '2027-01'; return `<div class="fg" style="flex:1 1 130px"><label>${lb}${off ? '（改週薪）' : ''}</label><input class="inp" id="fx_${k}" type="number" min="0" step="1" inputmode="decimal" value="${off ? '' : _escf(val(k))}" placeholder="0" ${off ? 'disabled title="2027/1/4 起改用小李週薪自動入帳"' : ''} oninput="expFixedSum()"></div>`; }).join('')}</div>
     <div class="form-row"><div class="fg"><label>備註</label><input class="inp" id="fx_note" value="${_escf(f ? f.note : '')}"></div></div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div style="font-size:13px;color:var(--ink2);">合計 <b id="fxSum" style="color:var(--gold-dk);">NT$${expW(f ? f.total : 0)}</b>／月</div>
