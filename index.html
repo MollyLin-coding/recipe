@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.20';
+const APP_VERSION='v5.21';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -3834,7 +3834,7 @@ function oiShipTxt(items) {   // 已出／訂購：「30/100 瓶＋提盒 0/100 
   return ((W.length || !A.length) ? [sum(W, 'shipped') + '/' + sum(W, 'qty') + ' 瓶'] : []).concat(ord.map(k => k.split('|')[0] + ' ' + g[k][0] + '/' + g[k][1] + ' ' + k.split('|')[1])).join('＋');
 }
 function oiUnitByName(o, product) { const it = ((o && o.items) || []).find(x => (x.product || '') === product); return it ? oiUnit(it) : '瓶'; }
-const OI_ACC_STOCK = [{ re: /(單入|一入)提盒/, item: '一入提盒' }];   // 出貨會扣資材庫存的配件（同後端 ACC_STOCK）
+const OI_ACC_STOCK = [{ re: /(單入|一入|品牌)提盒/, item: '一入提盒' }];   // 出貨會扣資材庫存的配件（同後端 ACC_STOCK）
 function oiAccStockItem(product) { const h = OI_ACC_STOCK.find(x => x.re.test(String(product || ''))); return h ? h.item : ''; }
 function orderKindChange(idx, manual) {
   const k = document.getElementById('oi_' + idx + '_kind'), line = document.getElementById('oline_' + idx); if (!k || !line) return;

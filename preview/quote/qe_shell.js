@@ -366,7 +366,7 @@ function qeBar() {
   let sub = '';
   if (!custom) {
     let n = 0, b = 0;
-    (typeof botItems !== 'undefined' ? botItems : []).forEach(id => { const r = $q('r-' + id); if (!r || r.offsetParent === null) return; const nm = gs(r, 'name'); if (nm) { n++; b += gv(r, 'qty'); } });
+    (typeof botItems !== 'undefined' ? botItems : []).forEach(id => { const r = $q('r-' + id); if (!r || r.offsetParent === null) return; const nm = gs(r, 'name'); if (nm && !(typeof qpAccUnit === 'function' && qpAccUnit(nm) && !(parseFloat(gs(r, 'vol')) >= 20))) { n++; b += gv(r, 'qty'); } });   // v5.21 提盒、吊卡這類配件不算進「幾款幾瓶」
     if (n) sub = n + ' 款・' + b + ' 瓶';
     if (payTab === 0 && $q('dep-amt')) sub += (sub ? '・' : '') + '訂金 ' + $q('dep-amt').textContent;
   } else if ($q('cx-dep-amt') && (typeof cxPayMode !== 'function' || cxPayMode() === 'ratio')) sub = '訂金 ' + $q('cx-dep-amt').textContent;
