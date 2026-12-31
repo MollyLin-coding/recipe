@@ -399,16 +399,21 @@ function updateObMoqWarn(){
     el.innerHTML=warns.map(w=>`<div class="moq-warn">${w}</div>`).join('');
     return;
   }
-  if(qType!=='ownlabel'){ el.innerHTML=''; return; }   // 客製標整張單皆客製前標，MOQ 300／款提示（每一列）
-  const warns=[];
-  botItems.forEach(id=>{
-    const row=document.getElementById(`r-${id}`); if(!row) return;
-    const q=gv(row,'qty');
-    if(q>0 && q<300){
-      const nm=gs(row,'name')||'該品項';
-      warns.push(`⚠ ${escHtml(nm)} 客製標未達 MOQ 300／款（目前 ${q} 瓶）— 提醒用，照樣可出單`);
-    }
-  });
+  if(qType!=='ownlabel'){ el.innerHTML=''; return; }
+  /* v5.33 客製前標：一行講清楚現在套哪個級距、差多少到下一級；提醒都只是提醒，照樣可出單 */
+  const warns=[]; const plan=obLabelPlan(); const pl=OB_LABEL_PLANS[plan];
+  const wine=obLabelWineRows().filter(r=>gv(r,'qty')>0);
+  if(!pl){ el.innerHTML='<div class="moq-warn">ℹ 這張是舊單，折數照原本存的，不會自動改。要套現行級距，請在上面「級距方案」選企業或婚禮・個人。</div>'; return; }
+  if(!wine.length){ el.innerHTML=''; return; }
+  const L=obLabelLiters(), d=obLabelDisc(), fz=x=>x>=1?'原價':(+(x*10).toFixed(2))+' 折';
+  const nx=pl.tiers.find(t=>t[0]>L+1e-9);
+  let line=`${pl.name}級距：酒款合計 ${obFmtL(L)} 公升 → <b>${fz(d)}</b>`;
+  if(nx) line+=`（再 ${obFmtL(Math.round((nx[0]-L)*1000)/1000)} 公升＝100ml ${Math.ceil((nx[0]-L)*10-1e-9)} 瓶，${nx[0]===10?'到起訂量':'到 '+fz(nx[1])}）`;
+  warns.push((L+1e-9<10?'⚠ 未達起訂量 10 公升（100ml×100 瓶）。':'✓ ')+line);
+  const man=wine.filter(r=>{ const di=r.querySelector('[data-f="disc"]'); return di && di.dataset.manual==='1'; }).length;
+  if(man) warns.push(`✎ 有 ${man} 列的折數是手改的（另外談的優惠），不會被級距自動改掉 <button type="button" class="btn" style="padding:2px 10px;font-size:12px;margin-left:6px" onclick="obLabelReset()">全部改回級距價</button>`);
+  { const fl=new Set(wine.map(r=>gs(r,'name'))).size, bt=Math.round(L*10), ok=Math.max(1,Math.floor(bt/50));
+    if(fl>ok) warns.push(`⚠ 每 50 瓶可選一種口味：目前 ${fl} 種口味、合計約 ${bt} 瓶（可選 ${ok} 種）`); }
   el.innerHTML=warns.map(w=>`<div class="moq-warn">${w}</div>`).join('');
 }
 
@@ -488,6 +493,7 @@ function delBotRow(id){
   delete botDedCache[id]; delete botLogoCache[id]; delete botLotCache[id]; delete botGiftCache[id]; delete botPDiscCache[id];
   botItems=botItems.filter(i=>i!==id);
   if(typeof obBistroRetier==='function') obBistroRetier();   // 2026-12-29：刪掉 1L 商務瓶列，合計瓶數變了要重套
+  if(typeof obLabelRetier==='function') obLabelRetier(null);   // v5.33 客製前標：合計公升數變了要重套
   calc();
 }
 /* ---- 品項明細調整順序（botItems 陣列是各處的資料順序來源，重排陣列＋DOM 即可）---- */
@@ -1305,6 +1311,7 @@ function buildDocOptsItem(){
       extra=true;
     }
   }
+  if(qType==='ownlabel' && typeof obLabelPlan==='function'){ const lp=obLabelPlan(); if(lp!=='legacy'){ o.labelPlan=lp; extra=true; } }   // v5.33 客製前標級距方案
   // 2026-08-28：純報價單＋報價單稅金顯示（所有單型）
   { const qo=document.getElementById('f-quoteonly');
     if(qo&&qo.checked){ o.quoteOnly=1; extra=true; } }
@@ -1321,6 +1328,7 @@ function applyDocOpts(q){
   let o=(q&&q.docOpts&&typeof q.docOpts==='object')?q.docOpts:null;
   if(!o){ const it=((q&&q.items)||[]).find(x=>x&&x.itemType==='docopts'); o=it?parseJsonSafe(it.flavorList,{}):{}; }
   o=o||{};
+  if(typeof OB_LABEL_PLAN!=='undefined') OB_LABEL_PLAN=(o.labelPlan==='corp'||o.labelPlan==='wed')?o.labelPlan:'legacy';   // v5.33 沒存方案＝舊單，折數不自動改
   { const h=document.getElementById('f-hidetotals'); if(h) h.checked=!!(o.hideTotals&&o.hideTotals!=='0'&&o.hideTotals!=='N'); }
   { const e=document.getElementById('f-imgsize'); if(e) e.value=IMG_SIZE_KEYS[o.imgSize]?o.imgSize:'m'; }
   const sizes=Array.isArray(o.imgSizes)?o.imgSizes:[];

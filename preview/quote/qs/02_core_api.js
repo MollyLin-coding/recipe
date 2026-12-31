@@ -1389,6 +1389,7 @@ function loadQuoteIntoForm(q){
      這樣付款面板顯示的就是原單設定（而不是預設 50%/15/7/30），之後不管從哪條路解除凍結
      （改金額、直接編輯付款欄位、點付款分頁），重算用的都是原單的值，不會被預設值蓋掉。 */
   if(LOADED_PAY_DETAIL!=null){ try{ restorePayFieldsFromText(LOADED_PAY_DETAIL); }catch(e){} }
+  if(typeof obLabelAfterLoad==='function') obLabelAfterLoad();   // v5.33 客製前標：級距價的列不算手改
   calc();
   FORM_DIRTY=false; // 剛載入的舊單視為已儲存狀態
   if(typeof taxIdMark==='function') taxIdMark(document.getElementById('f-tax'));                 // 2026-12-21

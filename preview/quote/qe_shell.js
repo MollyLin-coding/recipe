@@ -80,7 +80,7 @@ async function exportWordStd() {
     if (!editingQuoteNo || FORM_DIRTY) { toast('存檔沒有成功，先不下載', 'err'); return; }
   }
   calc();
-  const P = buildStdDocParts();
+  const P = qpBigParts(buildStdDocParts());   // v5.33 Word 字級跟 PDF 一致（放大約 18%）
   const body = `<div style="font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;color:#22241F">${P.header}${P.topFirst}${P.mkTable(P.thead + '<tbody>' + P.rows.join('') + '</tbody>')}${(P.tailBlocks || []).join('')}</div>`;
   const base = buildExportFilename();
   const ver = await nextExportVer('std|' + (editingQuoteNo || base), base, { quote_no: editingQuoteNo || '', client: document.getElementById('f-cli').value.trim() });
@@ -96,8 +96,9 @@ async function exportWordStd() {
 const QE_TYPES = [['bottle', '代工'], ['banquet', '宴會酒水'], ['ownbrand', '公版酒'], ['custom', '自訂品項']];
 let QE_KIND = 'bottle';   // bottle＝代工（OEM＋客製前標）／banquet／ownbrand＝公版酒（只剩用我們的標：買斷、寄售月結）／custom
 // v5.30（Molly 12/31）：不是貼我們自己的標就算代工。代工底下分「OEM」（客戶自己的酒）與「客製前標」（公版酒貼客戶的標）。
-//   客製前標的價格來源系統自己判斷：客戶有專屬價目 → 用他的價目（存成 bottle）；沒有 → 公版牌價＋前標費（存成 ownlabel）。
+//   客製前標的價格來源系統自己判斷：客戶有專屬價目 → 用他的價目（存成 bottle）；沒有 → 公版牌價依級距打折（存成 ownlabel）。
 //   存檔的類型（bottle／ownlabel）、轉訂單加「換前標-」的規則都沒改，舊單照常開。
+let QE_LPLAN_SEEN = null;   // v5.33 新單自動判斷的級距方案（換客戶、統編變了要重套）
 let QE_SUB = 'oem';       // oem／label，只在 QE_KIND==='bottle' 有意義
 function qeHasOwnList() { const cid = $q('qf-company') ? $q('qf-company').value : ''; return !!(cid && typeof productsOf === 'function' && productsOf(cid).length); }
 function qeOwnUI() { return QE_KIND === 'ownbrand' || (QE_KIND === 'bottle' && qType === 'ownlabel'); }   // 品項要列公版酒的情況
@@ -178,7 +179,12 @@ const QE_TYPE_DESC = { bottle: '', banquet: '活動、宴會現場供酒：桶�
   ownbrand: '用我們自己的標出貨的公版酒（買斷）。要貼客戶的標請改選「代工 → 客製前標」。', custom: '品名、數量、單價都自己填，不套價目表。' };
 function qeTypeButtons() {
   $q('qe-types').innerHTML = QE_TYPES.map(([k, n]) => `<button type="button" data-k="${k}">${n}</button>`).join('');
-  { const d = document.createElement('div'); d.id = 'qe-typedesc'; d.className = 'qe-typedesc'; ($q('qe-ownsub') || $q('qe-types')).after(d); }
+  { const d = document.createElement('div'); d.id = 'qe-typedesc'; d.className = 'qe-typedesc'; ($q('qe-ownsub') || $q('qe-types')).after(d);
+    // v5.33 客製前標的級距方案（企業／婚禮・個人）：有統編預設企業，可改
+    const lp = document.createElement('div'); lp.id = 'qe-lplan'; lp.className = 'qe-sub'; lp.style.display = 'none'; lp.style.alignItems = 'center';
+    lp.innerHTML = '<span style="font-size:13px;color:#7d6e5d">級距方案</span><button type="button" data-p="corp">企業（85／75／65 折）</button><button type="button" data-p="wed">婚禮・個人（9／8／7 折）</button><span id="qe-lplan-note" style="font-size:12px;color:#7d6e5d"></span>';
+    d.after(lp);
+    lp.addEventListener('click', e => { const b = e.target.closest('button'); if (b && typeof obLabelSetPlan === 'function') obLabelSetPlan(b.dataset.p); }); }
   $q('qe-types').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { QE_KIND_PICKED = true; qeSetKind(b.dataset.k); } });
 }
 function qeSetKind(k, quiet, keepQType) {   // keepQType：開舊單時只切畫面，不動已存的類型
@@ -209,8 +215,13 @@ function qeSync() {
   [...$q('qe-ownsub').children].forEach(b => b.classList.toggle('on', b.dataset.s === QE_SUB));
   { const td = $q('qe-typedesc'); if (td) td.textContent = k === 'bottle'
       ? (QE_SUB === 'oem' ? 'OEM：客戶自己的酒。選了客戶會列出他的價目，點一下就帶入。'
-        : (qType === 'ownlabel' ? '客製前標：照公版牌價加前標費，點公版酒帶入。' : '客製前標：這位客戶有專屬價目，點品項帶入。'))
+        : (qType === 'ownlabel' ? '客製前標：公版牌價，依整張單酒款合計公升數自動打折（前標印製免費）。另外談好的優惠，直接改那一列的折數。' : '客製前標：這位客戶有專屬價目，點品項帶入。'))
       : (QE_TYPE_DESC[k] || ''); }
+  { const lp = $q('qe-lplan'); if (lp && typeof obLabelPlan === 'function') {
+      const on = k === 'bottle' && qType === 'ownlabel'; lp.style.display = on ? 'flex' : 'none';
+      if (on) { const p = obLabelPlan(); [...lp.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.p === p));
+        $q('qe-lplan-note').textContent = p === 'legacy' ? '舊單：折數照原本的，選了才套現行級距' : (OB_LABEL_PLAN === 'auto' ? '（依有沒有統編自動判斷，可改）' : '');
+        if (OB_LABEL_PLAN === 'auto') { if (QE_LPLAN_SEEN && QE_LPLAN_SEEN !== p) obLabelRetier(null); QE_LPLAN_SEEN = p; } else QE_LPLAN_SEEN = null; } } }
   { const ac = $q('qe-acc'); if (ac) ac.style.display = (k === 'bottle' || (k === 'ownbrand' && qType !== 'consign')) ? '' : 'none'; }
   qeCbShow(); qeCusSum();
   qeChips(); qeBar(); qeLiveSoon();

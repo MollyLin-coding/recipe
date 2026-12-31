@@ -405,7 +405,7 @@ function exportCustomWord(){
   calcCustom();
   setTimeout(async ()=>{
     /* Word 用連續排版（Word 會自行分頁），不用固定高度的頁面切割 */
-    const P = buildCustomDocParts();
+    const P0 = buildCustomDocParts(); const P = Object.assign(qpBigParts(P0), { client: qpBig(P0.client), totals: qpBig(P0.totals), terms: qpBig(P0.terms) });   // v5.33 Word 字級跟 PDF 一致
     const pcon = `<div style="font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;color:#22241F">${P.header}${P.client}${P.mkTable(P.thead+'<tbody>'+P.rows.join('')+'</tbody>')}${P.totals}${P.terms}</div>`;
     const fname = await customExportName();
     const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">

@@ -109,8 +109,49 @@ function obStorageToggle(){
   const ta=document.getElementById('ob-storage-terms');
   if(ta){ ta.style.display=on?'block':'none'; if(on && !ta.value.trim()) ta.value=OB_STORAGE_DEFAULT; }
 }
-/* 公版酒客製標 折率：預設公版原價（×1）；某款達 300 瓶↑自動 6 折（可手改） */
-function labelDiscountForQty(qty){ return qty>=300 ? 0.6 : 1; }
+/* ---- v5.33（Molly 12/31）客製前標級距：跟對外的方案說明一致 ----
+   ・看「整張單酒款合計公升數」（每 50 瓶可選一種口味，所以不是每款各算）：10／15／20／30 公升
+   ・企業：原價／85 折／75 折／65 折；婚禮・個人：原價／9 折／8 折／7 折
+   ・方案：有統編＝企業，沒有＝婚禮・個人，可手動改；存在 docopts.labelPlan
+   ・另外談好的優惠：直接改那一列的折數（標記手改，不會被自動級距蓋掉）
+   ・舊單（沒存 labelPlan）＝legacy：折數照原本存的，不自動改；選了方案才套現行級距 */
+const OB_LABEL_PLANS={ corp:{name:'企業', tiers:[[10,1],[15,0.85],[20,0.75],[30,0.65]]}, wed:{name:'婚禮・個人', tiers:[[10,1],[15,0.9],[20,0.8],[30,0.7]]} };
+let OB_LABEL_PLAN='auto', OB_LABEL_RETIER=false;
+function obLabelPlan(){
+  if(OB_LABEL_PLAN==='corp'||OB_LABEL_PLAN==='wed'||OB_LABEL_PLAN==='legacy') return OB_LABEL_PLAN;
+  return String((document.getElementById('f-tax')||{}).value||'').trim() ? 'corp' : 'wed';
+}
+function obLabelWineRows(){ return botItems.map(id=>document.getElementById(`r-${id}`)).filter(r=>r && (typeof qpRowIsOwnWine!=='function' || qpRowIsOwnWine(r))); }
+function obLabelLiters(){ let L=0; obLabelWineRows().forEach(r=>{ L+=obLiters(gv(r,'qty'), obRowVolMl(r)); }); return Math.round(L*1000)/1000; }
+function obLabelDisc(){
+  const pl=OB_LABEL_PLANS[obLabelPlan()]; if(!pl) return 1;
+  const L=obLabelLiters(); let d=1; pl.tiers.forEach(t=>{ if(L+1e-9>=t[0]) d=t[1]; }); return d;
+}
+function labelDiscountForQty(){ return obLabelDisc(); }
+/* 合計公升數變了（改瓶數、刪列、換方案）：其他沒手改的列跟著重套 */
+function obLabelRetier(skipId){
+  if(qType!=='ownlabel' || OB_LABEL_RETIER || obLabelPlan()==='legacy') return;
+  OB_LABEL_RETIER=true;
+  try{ botItems.forEach(id=>{ if(id!==skipId) autoDiscForRow(id,false); }); } finally{ OB_LABEL_RETIER=false; }
+}
+/* 重開已存方案的單：折數等於級距價的列不算手改（之後改瓶數才會跟著級距走）；跟級距不同的才是另外談的優惠 */
+function obLabelAfterLoad(){
+  if(qType!=='ownlabel' || !OB_LABEL_PLANS[obLabelPlan()]) return;
+  const d=obLabelDisc(), want=d>=1?'':String(+(d*10).toFixed(2));
+  obLabelWineRows().forEach(r=>{ const di=r.querySelector('[data-f="disc"]'); if(di && di.dataset.manual==='1' && String(di.value).trim()!=='' && parseFloat(di.value)===parseFloat(want)) delete di.dataset.manual; });
+}
+function obLabelReset(){   // 手改過的折數全部改回級距價
+  if(qType!=='ownlabel' || obLabelPlan()==='legacy') return;
+  OB_LABEL_RETIER=true;
+  try{ botItems.forEach(id=>autoDiscForRow(id,true)); } finally{ OB_LABEL_RETIER=false; }
+  FORM_DIRTY=true; calc();
+}
+function obLabelSetPlan(p){
+  if(!OB_LABEL_PLANS[p]) return;
+  OB_LABEL_PLAN=p; FORM_DIRTY=true; obLabelRetier(null); calc();
+  if(typeof qeSync==='function') qeSync();
+}
+onHook('afterReset', function(){ OB_LABEL_PLAN='auto'; });
 async function loadOwnbrandProducts(){
   try{ await loadOwnbrandData(); }catch(e){ toast(e.message||'載入公版酒失敗','err'); return; }
   const sel=document.getElementById('ob-product'); if(!sel) return;
@@ -192,17 +233,19 @@ function autoDiscForRow(id, force){
   const auto=document.getElementById('ob-autotier');
   const row=document.getElementById(`r-${id}`); if(!row) return;
   const di=row.querySelector('[data-f="disc"]'); if(!di){ calc(); return; }
+  if(qType==='ownlabel' && obLabelPlan()==='legacy'){ recalcOwnRow(id); return; }   // v5.33 舊單：折數照存的，不自動改
   if(!force && (!auto || !auto.checked)){ recalcOwnRow(id); return; }
-  if(!force && di.dataset.manual==='1'){ recalcOwnRow(id); return; }
+  if(!force && di.dataset.manual==='1'){ recalcOwnRow(id); if(qType==='ownlabel') obLabelRetier(id); return; }
   const q=gv(row,'qty');
   /* 2026-12-23：品項自己有量價級距（1L 商務瓶濃縮原液）→ 照品項級距依瓶數算，不套公升折扣 */
   const own=(qType==='ownbrand')?obOwnTierDisc(row,q):null;
-  const d01=own!=null?own:(q>0?(qType==='ownlabel'?labelDiscountForQty(q):buyoutDiscountForQty(q, obRowVolMl(row))):1);
+  const d01=own!=null?own:(q>0?(qType==='ownlabel'?((typeof qpRowIsOwnWine!=='function'||qpRowIsOwnWine(row))?obLabelDisc():1):buyoutDiscountForQty(q, obRowVolMl(row))):1);   // v5.33 客製前標：看整張單合計公升數；提盒等配件不打折
   { const nv = d01>=1 ? '' : String(+(d01*10).toFixed(2)); if(String(di.value)!==nv) delete row.dataset.rnd; di.value = nv; }   // ×1（原價）→ 折欄留空；否則填折數（6/5.5/5）
   if(force) delete di.dataset.manual;
   recalcOwnRow(id);
   /* 2026-12-29：1L 商務瓶級距看六款合計瓶數 → 這一列瓶數變了，其他 1L 商務瓶列也要重套 */
   if(own!=null && !OB_BISTRO_RETIER && obIsBistro(obProdOfRow(row))) obBistroRetier(id);
+  if(qType==='ownlabel') obLabelRetier(id);
 }
 /* ---- 2026-12-23（Molly）1L 商務瓶濃縮原液（餐酒商務方案，主檔代碼 CON）----
    ・價格：照品項主檔的量價級距，不套一次性採購的公升折扣

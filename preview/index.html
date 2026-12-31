@@ -778,7 +778,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.32-preview';
+const APP_VERSION='v5.33-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -11279,7 +11279,7 @@ const poMd = s => s ? Number(s.slice(5, 7)) + '/' + Number(s.slice(8, 10)) : '';
 // 2026-12-28（Molly）原料庫裡歸在「南坡萬自製」、其實是跟廠商買的品項：在這裡指定叫料時放哪個大分類、跟誰叫、叫料單上怎麼寫。
 //   不直接改原料庫的分類——酒譜的原料名稱＝品牌＋品名＋分類（fullIngName），分類一改，用到它的酒譜會全部對不上。
 //   95% 糖蜜酒精＝食用酒精（法規上自成一類「酒精」），選單放「其他蒸餾酒」；40%／47%／青花椒糖蜜酒是廠內用它稀釋、浸泡的，維持自製、不出現在叫料。
-const PO_BUY_OVERRIDE = [{ name: '95%糖蜜酒', group: '其他蒸餾酒', vendor: '大欣酒精', show: '95% 糖蜜酒精（食用酒精）' }];
+const PO_BUY_OVERRIDE = [];   // v5.33：95% 糖蜜酒精已在原料庫正名（其他蒸餾酒／大欣酒精，12/31），這裡不再需要例外
 const poOv = it => PO_BUY_OVERRIDE.find(o => o.name === String((it && it.name) || '').trim() && /自製/.test(String(it.category || '')));
 const poItemName = it => (it._show || [it.brand, it.name].filter(Boolean).join(' ')) + (Number(it.vol) > 1 ? ' ' + it.vol + (it.isSolid ? 'g' : 'ml') : '');
 const poItems = () => (_poInv || []).filter(it => it.category && (!/自製/.test(it.category) || poOv(it)))   // 拿掉「南坡萬自製」（外購的例外見上）
