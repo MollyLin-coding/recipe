@@ -975,7 +975,7 @@ function recLotOf(no, tagLot){
   return (typeof shpLotText==='function') ? shpLotText(raw) : raw;
 }
 function recTypeBadge(t){
-  const map={ bottle:['bottle','瓶裝酒代工'], ownbrand:['ownbrand','公版酒・買斷'], ownlabel:['ownbrand','公版酒・客製貼標'],
+  const map={ bottle:['bottle','代工'], ownbrand:['ownbrand','公版酒'], ownlabel:['ownbrand','代工・客製前標'],
               consign:['consign','寄售月結'], custom:['custom','自訂品項'], banquet:['banquet','宴會酒水'] };
   const x=map[t]||map.banquet;
   return `<span class="rec-badge ${x[0]}">${x[1]}</span>`;

@@ -778,7 +778,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.29';
+const APP_VERSION='v5.30';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -3550,13 +3550,13 @@ const TYPE_CONSIGN_UI = '經銷商寄售訂單';
 //   換前標的持久標記＝客戶名前綴「換前標-」（自行輸入新客戶時自動補上），編輯舊單時靠它還原成哪個選項。
 const TYPE_OEM = '代工訂單(全客製/換前標)';
 const TYPE_OEM_CUSTOM_UI = '代工訂單(OEM)';   // v4.42（Molly 12/11）：全客製改稱 OEM（只活在表單；存檔仍是 TYPE_OEM）
-const TYPE_OEM_RELABEL_UI = '代工訂單(換前標)';
+const TYPE_OEM_RELABEL_UI = '代工訂單(客製前標)';   // v5.30 畫面統一叫「客製前標」（只活在表單；存檔仍是 TYPE_OEM，客戶名前綴仍是「換前標-」）
 const ORDER_TYPES = [TYPE_OEM_CUSTOM_UI, TYPE_OEM_RELABEL_UI, '南坡萬自有酒款投產單，無金流', TYPE_SHIP, TYPE_SAMPLE, TYPE_CONSIGN_UI, '自行keyin'];
 const TYPE_NO_FINANCE = '南坡萬自有酒款投產單，無金流'; // 投產單：建單隱藏金流＋配送區塊
 function _isShipType(t) { return t === TYPE_SHIP || t === TYPE_SHIP_OLD || t === TYPE_CONSIGN_UI; }   // v3.39 表單偽類型視同出貨單
 function _isOwnStockOutType(t) { return _isShipType(t) || t === TYPE_SAMPLE; } // 出貨/樣品：皆出自有成品庫存（比對庫存、帶自有全酒款、不佔玻璃瓶）
 // 2026-12-25（Molly）客製訂單卡片上標明是哪一種：存檔類型都是 TYPE_OEM，客戶名「換前標-」開頭＝公版酒客製貼標，其餘＝OEM
-function ocKindTag(o) { if (!o || o.orderType !== TYPE_OEM) return ''; return String(o.client || '').startsWith('換前標-') ? '<span class="oc-kind k-lbl">客製貼標</span>' : '<span class="oc-kind k-oem">OEM</span>'; }
+function ocKindTag(o) { if (!o || o.orderType !== TYPE_OEM) return ''; return String(o.client || '').startsWith('換前標-') ? '<span class="oc-kind k-lbl">客製前標</span>' : '<span class="oc-kind k-oem">OEM</span>'; }
 function _isProdDone(o) { return !!o && o.orderType === TYPE_NO_FINANCE && o.status === '已完成'; }   // v4.27 已完成投產的自有品牌投產單
 const PROD_DONE_LABEL = '此單已完成投產';
 // v4.80 全站訂單狀態顏色統一（Molly 12/14）：完成＝綠、逾期未完成＝紅、製作中＝黃、待製作＝灰
@@ -4298,7 +4298,7 @@ function renderMonthOrders(orders) {
   const _none = t => `<div style="text-align:center;color:var(--ink3);padding:10px;font-size:12px;">${_orderScopeAll ? '（' + t + '尚無）' : ym.replace('-', ' 年 ') + ' 月' + t + '尚無'}</div>`;
   // 一排切換鈕，點哪區只顯示那區（Molly 12/14）
   // 2026-12-25（Molly）三區改名＋小字說明：代工→客製訂單（OEM 與公版酒客製貼標都在這）、自有投產→自家備貨、出貨→現貨出貨（代工單也要出貨，原名容易誤會）
-  const _secs = [['oem', '🏭 客製訂單', _oemL, '客製訂單', '代工、客製貼標'], ['own', '🍶 自家備貨', _ownL, '備貨單', '做好放進庫存'], ['ship', '📦 現貨出貨', _shipL, '現貨出貨單', '寄售、公版酒直接出']];
+  const _secs = [['oem', '🏭 客製訂單', _oemL, '客製訂單', '代工：OEM、客製前標'], ['own', '🍶 自家備貨', _ownL, '備貨單', '做好放進庫存'], ['ship', '📦 現貨出貨', _shipL, '現貨出貨單', '寄售、公版酒直接出']];
   const _cur = _secs.find(s => s[0] === _ordSec) || _secs[0];
   let html = hd
     + `<div class="ord-chips">${_secs.map(s => `<button type="button" class="ord-chip${s === _cur ? ' on' : ''}" onclick="setOrdSec('${s[0]}')">${s[1]}<b>${s[2].length}</b><span class="ord-chip-sub">${s[4]}</span></button>`).join('')}</div>`
@@ -5053,7 +5053,7 @@ function spLblCalc() {
     const before = x.stock - (run[x.item] || 0), after = before - q; run[x.item] = (run[x.item] || 0) + q;
     rows.push(`<div${after < 0 ? ' style="color:#c0392b;"' : ''}>・${rcEsc(x.item)}：扣 <b>${q}</b> 張（${before} → <b>${after}</b>${after < 0 ? '，帳上不夠，請盤點' : ''}）</div>`);
   });
-  box.innerHTML = '<b style="color:var(--gold-dk);">🏷 換前標訂單：儲存後自動扣酒標庫存</b><span style="color:var(--ink3);">（前標、後標各扣「本次出貨瓶數 ×1.05」，含 5% 耗損，無條件進位）</span>' + (rows.length ? rows.join('') : '<div style="color:var(--ink3);">（本次出貨數量都是 0）</div>');
+  box.innerHTML = '<b style="color:var(--gold-dk);">🏷 客製前標訂單：儲存後自動扣酒標庫存</b><span style="color:var(--ink3);">（前標、後標各扣「本次出貨瓶數 ×1.05」，含 5% 耗損，無條件進位）</span>' + (rows.length ? rows.join('') : '<div style="color:var(--ink3);">（本次出貨數量都是 0）</div>');
 }
 function spLblResult(orderNo, res) {
   const out = res.labelDeducted || [], sk = res.labelSkipped || [];
@@ -5156,7 +5156,7 @@ function orderDraftTryRestore(){
   const s=orderDraftTryRestore._go.snap;
   // 1) 訂單類型：dispatch change 讓客戶欄位連動重建
   const typeEl=document.getElementById('om_type');
-  if(typeEl&&s.header.om_type){ typeEl.value=(s.header.om_type.v==='代工訂單(全客製)'?TYPE_OEM_CUSTOM_UI:s.header.om_type.v); typeEl.dispatchEvent(new Event('change')); }
+  if(typeEl&&s.header.om_type){ typeEl.value=(s.header.om_type.v==='代工訂單(全客製)'?TYPE_OEM_CUSTOM_UI:s.header.om_type.v==='代工訂單(換前標)'?TYPE_OEM_RELABEL_UI:s.header.om_type.v); typeEl.dispatchEvent(new Event('change')); }
   // 2) 客戶：只設值不觸發 change(orderModalClientChange 會清空酒款列/覆蓋配送)
   const cEl=document.getElementById('om_client');
   if(cEl&&s.header.om_client) cEl.value=s.header.om_client.v;
@@ -5868,7 +5868,7 @@ function renderTodayPage(mc) {
   html += card('🚚 今天／逾期要出貨', t.ship.length, shipRows, '沒有逾期未出貨的訂單');
   if (curUser && (curUser.role === 'admin' || curUser.role === 'PM' || curUser.role === '倉管')) {   // v4.67 前標發包製作（v4.67b +倉管）
     const lr = (t.lbl || []).map(x => row(`${e(clientLabel(x.client))} ${lotTxt(x)}`, `${e(x.orderNo)}・表訂出貨 ${e(x.ship)}・提醒日 ${e(x.start)}・${e(x.st)}${x.pm ? '・PM ' + e(x.pm) : ''}`, `${red}${lblDaysTxt(x)}${endr}`, '', x.orderNo, tdBtn('🏷 更新酒標', `lblGoEdit('${e(x.orderNo)}')`)));
-    html += card('🏷 前標發包製作（客製貼標，出貨前 30 天）', lr.length, lr, '沒有要發包的酒標') + `<div style="font-size:11px;color:var(--ink3);margin:-4px 0 10px;">代工訂單（OEM／換前標）出貨日前 30 天起出現；PM／倉管在訂單明細把酒標狀態改成「已送印／已到貨／不需製作」就不再提醒。</div>`;
+    html += card('🏷 前標發包製作（客製前標，出貨前 30 天）', lr.length, lr, '沒有要發包的酒標') + `<div style="font-size:11px;color:var(--ink3);margin:-4px 0 10px;">代工訂單（OEM／換前標）出貨日前 30 天起出現；PM／倉管在訂單明細把酒標狀態改成「已送印／已到貨／不需製作」就不再提醒。</div>`;
   }
   if (t.isAdmin) {
     if (!t.dgOk) html += `<div class="card" style="color:var(--red);font-size:13px;">尾款／發票讀取失敗，請重新整理</div>`;
@@ -6855,7 +6855,7 @@ document.getElementById('loginPass').addEventListener('keydown', e => { if(e.key
 //   這版先做「列表＋查看」；開單／改單／轉訂單／PDF 下一版。後端 quoteList／quoteGet（factory-api v43）。
 // ════════════════════════════════════════════════
 // 類型名稱照報價系統報價紀錄（recTypeBadge）
-const QT_TYPE_LABEL = { bottle: '瓶裝酒代工', banquet: '宴會酒水', ownbrand: '公版酒・買斷', ownlabel: '公版酒・客製貼標', consign: '寄售月結', custom: '自訂品項' };
+const QT_TYPE_LABEL = { bottle: '代工', banquet: '宴會酒水', ownbrand: '公版酒', ownlabel: '代工・客製前標', consign: '寄售月結', custom: '自訂品項' };
 let _qt = null, _qtKw = '', _qtType = '';
 function canQuote() { return !!(curUser && (curUser.role === 'admin' || curUser.role === 'PM')); }
 function _qN(v) { const n = Number(v); return (v === '' || v == null || isNaN(n)) ? _uEsc(v == null ? '' : v) : n.toLocaleString('en-US'); }
@@ -6984,7 +6984,7 @@ function qtRender() {
   const list = _qtKind === 'order' ? all.filter(q => !q.qo) : _qtKind === 'qo' ? all.filter(q => q.qo) : all;
   const chip = (k, label, n) => '<span class="chip' + (_qtKind === k ? ' on' : '') + '" onclick="qtSetKind(\'' + k + '\')" style="cursor:pointer;display:inline-block;border:1px solid var(--border);border-radius:999px;padding:3px 11px;font-size:12px;margin-right:6px;' + (_qtKind === k ? 'background:var(--gold-dk);color:#fff;border-color:var(--gold-dk);' : 'background:var(--card);') + '">' + label + ' ' + n + '</span>';
   const typeSel = '<select class="inp" style="margin:0;width:auto;font-size:12px;padding:4px 8px;" onchange="_qtType=this.value;qtRender()">'
-    + [['', '全部類型'], ['bottle', '瓶裝酒代工'], ['banquet', '宴會酒水'], ['ownbrand', '公版酒・買斷'], ['ownlabel', '公版酒・客製貼標'], ['consign', '寄售月結'], ['custom', '自訂品項']]
+    + [['', '全部類型'], ['bottle', '代工'], ['banquet', '宴會酒水'], ['ownbrand', '公版酒'], ['ownlabel', '代工・客製前標'], ['consign', '寄售月結'], ['custom', '自訂品項']]
       .map(o => '<option value="' + o[0] + '"' + (_qtType === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
   const isAdmin = curUser && curUser.role === 'admin';
   // 依報價月份分段（報價日沒填就用單號前 6 碼），同報價系統
@@ -7045,6 +7045,7 @@ async function qtDelete(no, isCustom) {
 //   後端 getMasters／masterSave／masterLogList。改客戶名或酒款內部名稱時，舊名會自動留在寫法對照，舊單照樣對得到。
 // ════════════════════════════════════════════════
 const MS_TYPES = ['代工', '換前標', '買斷', '寄售', '零售'];
+const msTypeLbl = t => t === '換前標' ? '客製前標' : (t === '代工' ? '代工（OEM）' : t);   // v5.30 存的值不變（程式到處用這個值比對），只改顯示
 let _ms = null, _msTab = 'cust', _msKw = '', _msOwner = '__pub';
 const _mE = _uEsc;
 function _mN(v) { return (v == null || v === '') ? '' : String(Number(v)); }
@@ -7474,7 +7475,7 @@ function ctGenDlg(no) {   // no＝既有合約號 → 用上次的條件再產�
     if (!mr || !mr.ok) { toast('讀客戶失敗'); return; }
     M = mr; QS = ((qr && qr.quotes) || []).sort((a, b) => String(b.quoteNo).localeCompare(String(a.quoteNo)));
     const cu = M.customers.filter(c => c.active).sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-Hant'));
-    q('cg_cust').innerHTML = '<option value="">— 選客戶（或直接在下面填）—</option>' + cu.map(c => '<option value="' + e(c.customer_id) + '"' + (old && old.customer_id === c.customer_id ? ' selected' : '') + '>' + e(c.name) + (c.customer_type ? '（' + e(c.customer_type) + '）' : '') + '</option>').join('');
+    q('cg_cust').innerHTML = '<option value="">— 選客戶（或直接在下面填）—</option>' + cu.map(c => '<option value="' + e(c.customer_id) + '"' + (old && old.customer_id === c.customer_id ? ' selected' : '') + '>' + e(c.name) + (c.customer_type ? '（' + e(msTypeLbl(c.customer_type)) + '）' : '') + '</option>').join('');
     q('cg_quote').innerHTML = '<option value="">— 不帶報價單 —</option>' + QS.map(x => '<option value="' + e(x.quoteNo) + '">' + e(x.quoteNo) + '｜' + e(x.clientName) + '</option>').join('');
     if (P.quoteNo) q('cg_quote').value = P.quoteNo;
     ctRenderCsList();
@@ -7622,10 +7623,10 @@ function msRenderCust() {
   const rows = list.map(function (c) {
     const cs = _mCs(c.customer_id);
     let head = '';
-    if (grpOf(c) !== _lastGrp) { _lastGrp = grpOf(c); const g = MS_ORDER[_lastGrp] || '未分類'; const n = list.filter(x => grpOf(x) === _lastGrp).length; head = '<tr><td colspan="6" style="background:var(--gold-lt);color:var(--gold-dk);font-weight:700;font-size:12px;padding:6px 10px;">' + _mE(g) + '（' + n + '）</td></tr>'; }
+    if (grpOf(c) !== _lastGrp) { _lastGrp = grpOf(c); const g = msTypeLbl(MS_ORDER[_lastGrp]) || '未分類'; const n = list.filter(x => grpOf(x) === _lastGrp).length; head = '<tr><td colspan="6" style="background:var(--gold-lt);color:var(--gold-dk);font-weight:700;font-size:12px;padding:6px 10px;">' + _mE(g) + '（' + n + '）</td></tr>'; }
     return head + '<tr style="cursor:pointer;' + (c.active ? '' : 'opacity:.5;') + '" onclick="msEditCust(\'' + _mE(c.customer_id) + '\')">'
       + '<td><b>' + _mE(c.name) + '</b>' + (c.legacy_price ? ' <span style="font-size:11px;color:var(--ink3);">舊價</span>' : '') + '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.customer_id) + '</div></td>'
-      + '<td>' + _mE(c.customer_type || '—') + '</td><td>' + _mE(c.invoice_title) + (c.tax_id ? '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.tax_id) + '</div>' : '') + '</td>'
+      + '<td>' + _mE(msTypeLbl(c.customer_type) || '—') + '</td><td>' + _mE(c.invoice_title) + (c.tax_id ? '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.tax_id) + '</div>' : '') + '</td>'
       + '<td>' + _mE(c.contact) + (c.phone ? '<div style="font-size:11px;color:var(--ink3);">' + _mE(c.phone) + '</div>' : '') + '</td>'
       + '<td>' + (cs ? (cs.active ? '' : '（停）') + _mN(cs.discount) + ' 折率' : '') + '</td><td>' + (c.active ? '啟用' : '停用') + '</td></tr>';
   }).join('');
@@ -7638,7 +7639,7 @@ function msEditCust(id) {
   const c = id ? _mCust(id) : { active: true };
   if (id && !c) { toast('找不到客戶 ' + id); return; }
   const cs = id ? _mCs(id) : null;
-  const typeOpts = '<option value="">（未分類）</option>' + MS_TYPES.map(function (t) { return '<option' + (t === c.customer_type ? ' selected' : '') + '>' + t + '</option>'; }).join('');
+  const typeOpts = '<option value="">（未分類）</option>' + MS_TYPES.map(function (t) { return '<option value="' + t + '"' + (t === c.customer_type ? ' selected' : '') + '>' + msTypeLbl(t) + '</option>'; }).join('');
   const m = makeModal('<div class="modal-title">' + (id ? '✏️ ' + _mE(c.name) + ' <span style="font-size:12px;color:var(--ink3);">' + _mE(id) + '</span>' : '＋ 新增客戶') + '</div>'
     + '<div class="form-row">' + _mF('msc_name', '名稱（品牌名）', c.name) + '<div class="fg" style="flex:0 0 120px"><label>類型</label><select id="msc_type">' + typeOpts + '</select></div></div>'
     + '<div class="form-row">' + _mF('msc_type_note', '類型備註', c.type_note) + _mF('msc_qs', '報價系統公司代碼', c.qs_company_id) + '</div>'

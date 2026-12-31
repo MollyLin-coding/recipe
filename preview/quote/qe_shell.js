@@ -93,8 +93,20 @@ async function exportWordStd() {
 }
 
 /* ---------- ② 畫面 ---------- */
-const QE_TYPES = [['bottle', '瓶裝酒代工'], ['banquet', '宴會酒水'], ['ownbrand', '公版酒'], ['custom', '自訂品項']];
-let QE_KIND = 'bottle';   // bottle／banquet／ownbrand（含 ownlabel）／custom
+const QE_TYPES = [['bottle', '代工'], ['banquet', '宴會酒水'], ['ownbrand', '公版酒'], ['custom', '自訂品項']];
+let QE_KIND = 'bottle';   // bottle＝代工（OEM＋客製前標）／banquet／ownbrand＝公版酒（只剩用我們的標：買斷、寄售月結）／custom
+// v5.30（Molly 12/31）：不是貼我們自己的標就算代工。代工底下分「OEM」（客戶自己的酒）與「客製前標」（公版酒貼客戶的標）。
+//   客製前標的價格來源系統自己判斷：客戶有專屬價目 → 用他的價目（存成 bottle）；沒有 → 公版牌價＋前標費（存成 ownlabel）。
+//   存檔的類型（bottle／ownlabel）、轉訂單加「換前標-」的規則都沒改，舊單照常開。
+let QE_SUB = 'oem';       // oem／label，只在 QE_KIND==='bottle' 有意義
+function qeHasOwnList() { const cid = $q('qf-company') ? $q('qf-company').value : ''; return !!(cid && typeof productsOf === 'function' && productsOf(cid).length); }
+function qeOwnUI() { return QE_KIND === 'ownbrand' || (QE_KIND === 'bottle' && qType === 'ownlabel'); }   // 品項要列公版酒的情況
+function qeKindOfType(t, cusTag) { if (t === 'ownlabel') { QE_SUB = 'label'; return 'bottle'; } if (t === 'bottle') { QE_SUB = cusTag === '換前標' ? 'label' : 'oem'; return 'bottle'; } return (t === 'consign' || t === 'ownbrand') ? 'ownbrand' : t; }
+function qeSubFix() {   // 代工的子類型或客戶換了：把存檔類型對到正確的價格來源
+  if (QE_KIND !== 'bottle') return;
+  const want = (QE_SUB === 'label' && !qeHasOwnList()) ? 'ownlabel' : 'bottle';
+  if (qType !== want) { setType(want); if (want === 'ownlabel' && typeof loadOwnbrandProducts === 'function') loadOwnbrandProducts().catch(() => {}); }
+}
 const $q = id => document.getElementById(id);
 function qeMove(id, dest) { const e = $q(id); if (e && dest) dest.appendChild(e); return e; }
 function qeLayout() {
@@ -136,9 +148,9 @@ function qeLayout() {
   [...pn.querySelectorAll(':scope > .pills, :scope > .tsw, :scope > #own-submodes')].forEach(e => hid.appendChild(e));
   // 自有品牌兩種：一次性採購／公版酒客製標（放在品項段最上面）
   const sm = document.createElement('div'); sm.id = 'qe-ownsub'; sm.className = 'qe-sub';
-  sm.innerHTML = '<button type="button" data-t="ownbrand">買斷</button><button type="button" data-t="ownlabel">客製貼標</button>';
-  ($q('qe-typedesc') || $q('qe-types')).after(sm);   // v5.20：買斷／客製貼標是「單型」的一部分，跟著類型放在第 1 段（原本在品項段，選完類型還要往下找）
-  sm.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setType(b.dataset.t); qeSync(); } });
+  sm.innerHTML = '<button type="button" data-s="oem">OEM（客戶自己的酒）</button><button type="button" data-s="label">客製前標（公版酒貼客戶的標）</button>';
+  $q('qe-types').after(sm);   // v5.20：買斷／客製貼標是「單型」的一部分，跟著類型放在第 1 段（原本在品項段，選完類型還要往下找）
+  sm.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { QE_KIND_PICKED = true; QE_SUB = b.dataset.s; qeSubFix(); qeSync(); } });
   // 自訂單：整頁放進「自訂」區
   $q('qe-custom').appendChild(pc);
   const cc = [...pc.querySelectorAll(':scope > .card')];
@@ -162,14 +174,14 @@ function qeRowLabels() {
 // v5.22 包裝配件：[按鈕字, 帶入的品名, 說明]。品名跟廠務扣庫存的規則對應（含「品牌提盒」的出貨會扣一入提盒庫存），改品名要一起改後端 ACC_STOCK
 const QE_ACC_ITEMS = [['一入提盒', '南坡萬品牌提盒', '單瓶提盒・出貨扣庫存'], ['四入禮盒', '四入禮盒含ISO杯', '四瓶＋ISO 杯']];
 // v5.20 每種單型一句話說明（選的時候不用猜）
-const QE_TYPE_DESC = { bottle: '客戶自己的酒（OEM／換前標代工）。選了客戶會列出他的價目，點一下就帶入。', banquet: '活動、宴會現場供酒：桶裝、杯數與調酒師服務。',
-  ownbrand: '南坡萬公版酒。「買斷」＝用我們的標整批買；「客製貼標」＝同一支酒貼客戶的前標。', custom: '品名、數量、單價都自己填，不套價目表。' };
+const QE_TYPE_DESC = { bottle: '', banquet: '活動、宴會現場供酒：桶裝、杯數與調酒師服務。',
+  ownbrand: '用我們自己的標出貨的公版酒（買斷）。要貼客戶的標請改選「代工 → 客製前標」。', custom: '品名、數量、單價都自己填，不套價目表。' };
 function qeTypeButtons() {
   $q('qe-types').innerHTML = QE_TYPES.map(([k, n]) => `<button type="button" data-k="${k}">${n}</button>`).join('');
-  { const d = document.createElement('div'); d.id = 'qe-typedesc'; d.className = 'qe-typedesc'; $q('qe-types').after(d); }
+  { const d = document.createElement('div'); d.id = 'qe-typedesc'; d.className = 'qe-typedesc'; ($q('qe-ownsub') || $q('qe-types')).after(d); }
   $q('qe-types').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { QE_KIND_PICKED = true; qeSetKind(b.dataset.k); } });
 }
-function qeSetKind(k, quiet) {
+function qeSetKind(k, quiet, keepQType) {   // keepQType：開舊單時只切畫面，不動已存的類型
   QE_KIND = k;
   const custom = k === 'custom';
   $q('qe-std').style.display = custom ? 'none' : '';
@@ -182,8 +194,9 @@ function qeSetKind(k, quiet) {
     if (ex && !ex.value && dt && dt.value) { const [y, m, d] = dt.value.split('-').map(Number); const last = new Date(y, m + 1, 0).getDate(); const t = new Date(y, m, Math.min(d, last)); ex.value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
     if (typeof syncCustomPills === 'function') syncCustomPills();
   }
-  if (!custom) {
-    const t = k === 'ownbrand' ? ((qType === 'ownlabel' || qType === 'consign') ? qType : 'ownbrand') : k;   // 寄售月結單（consign）歸在自有品牌，類型不改
+  if (!custom && !keepQType) {
+    const t = k === 'ownbrand' ? (qType === 'consign' ? 'consign' : 'ownbrand')   // 寄售月結單（consign）歸在公版酒，類型不改
+      : k === 'bottle' ? ((QE_SUB === 'label' && !qeHasOwnList()) ? 'ownlabel' : 'bottle') : k;
     if (qType !== t) setType(t);
   }
   if (!quiet && $q('qe-cus').value) qeApplyCustomer($q('qe-cus').value, true);
@@ -192,9 +205,12 @@ function qeSetKind(k, quiet) {
 function qeSync() {
   const k = QE_KIND;
   [...$q('qe-types').children].forEach(b => b.classList.toggle('on', b.dataset.k === k));
-  $q('qe-ownsub').style.display = (k === 'ownbrand' && qType !== 'consign') ? 'flex' : 'none';   // 寄售月結單不顯示一次性採購／客製標切換
-  [...$q('qe-ownsub').children].forEach(b => b.classList.toggle('on', b.dataset.t === qType));
-  { const td = $q('qe-typedesc'); if (td) td.textContent = QE_TYPE_DESC[k] || ''; }
+  $q('qe-ownsub').style.display = k === 'bottle' ? 'flex' : 'none';   // v5.30 這一排改成代工的「OEM／客製前標」
+  [...$q('qe-ownsub').children].forEach(b => b.classList.toggle('on', b.dataset.s === QE_SUB));
+  { const td = $q('qe-typedesc'); if (td) td.textContent = k === 'bottle'
+      ? (QE_SUB === 'oem' ? 'OEM：客戶自己的酒。選了客戶會列出他的價目，點一下就帶入。'
+        : (qType === 'ownlabel' ? '客製前標：照公版牌價加前標費，點公版酒帶入。' : '客製前標：這位客戶有專屬價目，點品項帶入。'))
+      : (QE_TYPE_DESC[k] || ''); }
   { const ac = $q('qe-acc'); if (ac) ac.style.display = (k === 'bottle' || (k === 'ownbrand' && qType !== 'consign')) ? '' : 'none'; }
   qeCbShow(); qeCusSum();
   qeChips(); qeBar(); qeLiveSoon();
@@ -235,7 +251,7 @@ function qeCbRows(kw) {
   const act = m.customers.filter(c => c.active !== 'N' && qeCusMatch(c, kw));
   const rows = [];
   if (!kw) { const rc = qeCbRecent().map(id => act.find(c => c.customer_id === id)).filter(Boolean); if (rc.length) { rows.push({ head: '最近用過' }); rc.forEach(c => rows.push({ c })); } }
-  order.forEach(g => { const l = act.filter(c => (order.includes(c.tags) ? c.tags : '') === g).sort(cmp); if (!l.length) return; rows.push({ head: g || '其他' }); l.forEach(c => rows.push({ c })); });
+  order.forEach(g => { const l = act.filter(c => (order.includes(c.tags) ? c.tags : '') === g).sort(cmp); if (!l.length) return; rows.push({ head: g === '換前標' ? '客製前標' : (g || '其他') }); l.forEach(c => rows.push({ c })); });
   return rows;
 }
 function qeCbOpen(fromFocus) {
@@ -296,6 +312,7 @@ function qeApplyCustomer(cid, keepType) {
   const c = qeCustomer(cid); if (!c) return;
   if (!keepType && !QE_KIND_PICKED) {
     const k = QE_TYPE_OF_TAG[c.tags] || 'bottle';
+    if (k === 'bottle' && (c.tags === '換前標' || c.tags === '代工')) QE_SUB = c.tags === '換前標' ? 'label' : 'oem';
     if (QE_KIND !== 'custom' && QE_KIND !== k) qeSetKind(k, true);
   }
   if (QE_KIND === 'custom') {
@@ -319,11 +336,12 @@ function qeApplyCustomer(cid, keepType) {
     if (typeof cusApplyPayHabit === 'function') cusApplyPayHabit(c.pay_habit);
     if (typeof qfApplyLastPay === 'function') qfApplyLastPay(c.name);
     if (typeof psSyncLegacyBox === 'function') psSyncLegacyBox();
+    qeSubFix();   // v5.30 客戶的公司報價檔帶好之後，才知道他有沒有專屬價目
     upNo(); calc();
   }
   FORM_DIRTY = true;
   const bits = [];
-  bits.push(c.tags || '未分類');
+  bits.push(c.tags === '換前標' ? '客製前標' : (c.tags || '未分類'));
   bits.push(c.quote_tax_mode === 'exc' ? '未稅' : '含稅');
   if (c.pay_habit) bits.push('付款習慣：' + escHtml(c.pay_habit));
   hint.innerHTML = '已帶入聯絡資料・' + bits.join('・') + (c.note ? `<div class="qe-note">客戶備註：${escHtml(c.note)}</div>` : '');
@@ -349,8 +367,7 @@ async function qeUseLast(no) {
   if (!d || !d.ok) { toast((d && d.error) || '讀不到 ' + no, 'err'); return; }
   const cid = $q('qe-cus').value;
   loadQuoteIntoForm(d.quote);
-  const t = qType === 'ownlabel' || qType === 'consign' ? 'ownbrand' : qType;
-  QE_KIND_PICKED = true; qeSetKind(t === 'ownbrand' ? 'ownbrand' : t, true);
+  QE_KIND_PICKED = true; qeSetKind(qeKindOfType(qType, (qeCustomer(cid) || {}).tags), true, true);
   await detachAsNewQuote_();
   { const sd = $q('f-shipdate'); if (sd) sd.value = ''; const lt = $q('f-tag-lot'); if (lt) { lt.value = ''; delete lt.dataset.autoLot; } }
   $q('qe-cus').value = cid; FORM_DIRTY = true;
@@ -414,7 +431,7 @@ function qeChipsRender(head, list, nameOf, volOf, btnOf) {
 }
 function qeChips() {
   const box = $q('qe-chips'); if (!box) return;
-  if (QE_KIND === 'bottle' || QE_KIND === 'banquet') {
+  if ((QE_KIND === 'bottle' && !qeOwnUI()) || QE_KIND === 'banquet') {
     const cid = $q('qf-company') ? $q('qf-company').value : '';
     const ps = cid && typeof productsOf === 'function' ? productsOf(cid) : [];
     const btnOf = (p, label, volLayer) => {
@@ -425,7 +442,7 @@ function qeChips() {
     box.innerHTML = ps.length
       ? qeChipsRender((QE_KIND === 'banquet' ? '點品項加到下面「加購項目」（價目來自「客戶與價目」）' : '點品項帶入（價目來自「客戶與價目」）'), ps, p => p.name, p => p.spec, btnOf)
       : (cid ? '' : '<div class="qe-chiph">先在上面選客戶，就會列出他的價目</div>');
-  } else if (QE_KIND === 'ownbrand' && qType !== 'consign') {   // 寄售月結單：品項由月結帶入，不列公版酒膠囊
+  } else if (qeOwnUI() && qType !== 'consign') {   // 寄售月結單：品項由月結帶入，不列公版酒膠囊
     const ps = (typeof OWNBRAND_PRODUCTS !== 'undefined' && OWNBRAND_PRODUCTS) || [];
     const btnOf = (p, label, volLayer) => `<button type="button" class="qe-chip" data-sku="${escAttr(p.sku_id)}"><b>${label}</b> <span>${volLayer ? '' : escHtml(p.volume) + '・'}$${escHtml(String(p.list_price))}</span></button>`;
     box.innerHTML = ps.length ? qeChipsRender('點公版酒帶入（折數依量價級距自動算）', ps, p => p.name, p => p.volume, btnOf) : '';
@@ -686,7 +703,7 @@ async function qeBoot() {
     await qeMasters();
     await loadCompanyData(true);
     if (typeof cusEnsureMaster === 'function') await cusEnsureMaster();
-    if (typeof loadOwnbrandData === 'function') loadOwnbrandData().then(() => { if (QE_KIND === 'ownbrand') { loadOwnbrandProducts().catch(() => {}); qeChips(); } }).catch(() => {});
+    if (typeof loadOwnbrandData === 'function') loadOwnbrandData().then(() => { if (qeOwnUI()) { loadOwnbrandProducts().catch(() => {}); qeChips(); } }).catch(() => {});
   } catch (e) { toast(e.message || '讀取廠務主檔失敗', 'err'); }
   qeFillCustomers();
   // 網址帶單號：?no=單號（&kind=custom）（&copy=1）
@@ -699,8 +716,8 @@ async function qeBoot() {
       if (!d || !d.ok) { toast((d && d.error) || '讀不到 ' + no, 'err'); }
       else {
         loadQuoteIntoForm(d.quote);
-        const t = qType === 'ownlabel' || qType === 'consign' ? 'ownbrand' : qType;
-        qeSetKind(t === 'ownbrand' ? 'ownbrand' : t, true);
+        { const cn = String(d.quote.clientName || '').replace(/[\s　]/g, '').toLowerCase(), cu = ((QE_M && QE_M.customers) || []).find(x => String(x.name || '').replace(/[\s　]/g, '').toLowerCase() === cn);
+          qeSetKind(qeKindOfType(qType, cu && cu.tags), true, true); }
         if (copy) await detachAsNewQuote_();
       }
     }
@@ -749,7 +766,7 @@ function qeSelectCustomerByName(name) {
   const k = s => String(s || '').toLowerCase().replace(/[\s　]/g, '');
   const c = QE_M.customers.find(x => k(x.name) === k(name)) || (QE_M.aliases.find(a => k(a.alias) === k(name)) && qeCustomer(QE_M.aliases.find(a => k(a.alias) === k(name)).customer_id));
   if (c) {
-    $q('qe-cus').value = c.customer_id; $q('qe-cushint').textContent = (c.tags || '') + (c.note ? '・客戶備註：' + c.note : '');
+    $q('qe-cus').value = c.customer_id; $q('qe-cushint').textContent = (c.tags === '換前標' ? '客製前標' : (c.tags || '')) + (c.note ? '・客戶備註：' + c.note : '');
     // 舊單：只把價目接上（品項按鈕、級距），不重新帶客戶資料、不動已存的內容
     if (QE_KIND !== 'custom' && c.company_id && typeof companyById === 'function') {
       const cs = $q('qf-company'); if (cs) cs.value = c.company_id;
