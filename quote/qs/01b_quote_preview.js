@@ -17,7 +17,9 @@ function buildStdDocParts(){
   const ph=escHtml(document.getElementById('f-ph').value||'');
   const ad=escHtml(document.getElementById('f-ad').value||'');
   const hdl=escHtml(document.getElementById('f-hdl').value||'');
-  const note=escHtml(document.getElementById('f-note').value||'');
+  /* 2026-12-31（v5.18，Molly）備註第一行若是系統留的來源紀錄「由廠務訂單 ○○ 自動帶入（誰）；單價…」＝內部備註，不印給客戶看。
+     資料照留在備註欄（查帳用），只是預覽／列印／PDF 不顯示；後端轉訂單（qoNoteSection）也是同樣略過這一行。 */
+  const note=escHtml(String(document.getElementById('f-note').value||'').replace(/^\s*由廠務訂單[^\r\n]*(\r?\n|$)/,''));
   const tot=document.getElementById('t-tot').textContent;
   const tsub=document.getElementById('t-sub').textContent;
   const ttax=document.getElementById('t-tax').textContent;
