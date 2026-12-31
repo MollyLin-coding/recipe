@@ -269,7 +269,19 @@ function buildCustomDocParts(){
 
 /* ---- 共用分頁引擎：量測各區塊高度後分成一頁頁 A4（自訂／瓶裝／宴會三種模式共用）----
    P = {header, topFirst, contNote, thead, rows[], tailBlocks[], footer(p,t), mkTable, font} */
+/* 2026-12-31（Molly：客戶反應印出來字太小，預覽後核可）報價單 PDF／預覽字級整體放大約 18%（內文 10.5→12.5px）。
+   在分頁量測「之前」放大各區塊，分頁照放大後的高度算；18px 以上的大標不動。標準單與自訂單共用這裡，一起放大。 */
+const QP_FONT_SCALE = 1.18;
+function qpBig(s){ return String(s == null ? '' : s).replace(/font-size:\s*([0-9.]+)px/g, (m, n)=>{ n = +n; return n < 16 ? 'font-size:' + (Math.round(n * QP_FONT_SCALE * 2) / 2) + 'px' : m; }); }
+function qpBigParts(P){   // mkTable 只放大外層表格，內容（已放大的列）不重複放大
+  const mk = P.mkTable, ft = P.footer;
+  return Object.assign({}, P, { header: qpBig(P.header), topFirst: qpBig(P.topFirst), contNote: qpBig(P.contNote),
+    thead: qpBig(P.thead).replace(/<th style="/g, '<th style="white-space:nowrap;'),
+    rows: (P.rows || []).map(qpBig), tailBlocks: (P.tailBlocks || []).map(b => b ? qpBig(b) : b),
+    mkTable: function(inner){ return qpBig(mk.call(this, '\u0001')).replace('\u0001', () => inner); }, footer: function(){ return qpBig(ft.apply(this, arguments)); } });
+}
 function buildQuotePagesHtml(P, extraPageStyle){
+  P = qpBigParts(P);
   const font = P.font || "'Noto Sans TC','Microsoft JhengHei',sans-serif";
   /* 量測沙盒（寬度＝頁面內容寬，overflow:hidden 讓 margin 一併計入） */
   const sb = document.createElement('div');

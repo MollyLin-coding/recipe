@@ -104,8 +104,27 @@ body.nav2 #sidebar{display:flex;flex-direction:column;width:224px;flex-shrink:0;
   body.nav2 #mnav{display:flex;background:var(--card);border-top:2px solid var(--npw-gold-2);flex-shrink:0;padding-bottom:var(--safe-b);}
   body.nav2 #mnav .nav-tab{flex:1;}
 }
+.oc-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
+.oc-chip{font-size:11.5px;padding:2px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--ink2);white-space:nowrap;}
+.oc-chip b{font-weight:700;}
+.oc-chip.w{border-color:#e0b15a;background:#fdf3dc;color:#8a5a12;}.oc-chip.r{border-color:#e7a39b;background:#fdecea;color:#a93226;}.oc-chip.g{border-color:#9bc7a5;background:#e8f2ea;color:#1f5a33;}
+.oc-note{font-size:12px;background:#fff8e1;border-left:3px solid #e0b15a;padding:4px 8px;border-radius:4px;margin-top:6px;color:var(--ink);}
+.oc-rows{margin-top:7px;border-top:1px solid var(--border);cursor:default;}
+.oc-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;}
+.oc-row .oc-rn{flex:1 1 auto;min-width:0;}.oc-row .oc-rq{flex:0 0 auto;color:var(--ink3);white-space:nowrap;}.oc-row .oc-rp{flex:0 0 auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;align-items:center;}
+.oc-row .oc-bt{color:var(--ink3);font-size:10.5px;}.oc-row .oc-shp{font-size:11px;color:var(--gold-dk);font-weight:600;white-space:nowrap;}
+.oc-pill{padding:2px 8px !important;font-size:11px !important;border-radius:999px !important;cursor:pointer;white-space:nowrap;}
+.oc-pill.n{border:1px dashed var(--ink3);background:transparent;color:var(--ink3);}.oc-pill.y{border:1px solid var(--yellow);background:#faf0dc;color:var(--yellow);font-weight:600;}.oc-pill.g{border:1px solid var(--green);background:#e8f2ea;color:var(--green);font-weight:600;}
+.oc-rows .btn{padding:2px 8px !important;font-size:11px !important;border-radius:999px !important;}
+.oc-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:11px;color:var(--ink3);}
+.oc-nx2{font-size:12px;font-weight:700;color:#fff;background:var(--green);border-radius:7px;padding:3px 11px;white-space:nowrap;}
+.oc-cd{font-size:11px;font-weight:700;}
 .oc-sum{display:none;}
 @media(max-width:767px){
+  .oc-nx2{display:none;}
+  .oc .oc-hd{min-height:52px;}
+  .oc .oc-sum{padding-right:0 !important;}
+  .oc-row{flex-wrap:wrap;}.oc-row .oc-rn{flex:1 1 60%;}.oc-row .oc-rp{flex:1 1 100%;justify-content:flex-start;}
   .oc-sum{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink2);margin-top:2px;padding:5px 0 3px;}
   .oc-sum .oc-tg{flex:0 0 auto;color:var(--gold-dk);font-weight:700;font-size:13px;width:14px;}
   .oc-sum .oc-st{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -759,7 +778,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.28-preview';
+const APP_VERSION='v5.29-preview';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -4218,30 +4237,53 @@ function renderMonthOrders(orders) {
       if (rcSt.done) return `<button class="btn btn-sm" style="${common}border:1px solid var(--green);background:#e8f2ea;color:var(--green);font-weight:600;" onclick="event.stopPropagation();rcShowHistoryByNo('${o.orderNo}',${i})">✔ ${nm}（已完成）</button>`;
       return `<button class="btn btn-sm" style="${common}border:1px solid var(--yellow);background:#faf0dc;color:var(--yellow);font-weight:600;" onclick="event.stopPropagation();rcShowHistoryByNo('${o.orderNo}',${i})">📋 ${nm}（進行中）</button>`;
     }).join('') + accBtnsFor(o) + qcBtnsFor(o) + tsBtnHtml(o) : '';   // v3.80 🔬 出貨品管鈕   // v3.83 🥃 基酒品評鈕
+    // v5.29 卡片重排（Molly 12/31 預覽核可）：上方一排進度、品項一款一行（Run Card／品管變小標籤）、最下面一顆「下一步」
+    const _opn = ordOpen(o), _rcOn = !!(window._rcIdx && o.orderType !== TYPE_CONSIGN_SETTLE && !_isOwnStockOutType(o.orderType));
+    const _wi = oiW(o.items).filter(it => it && it.product);
+    const _chip = (cls, h) => `<span class="oc-chip${cls ? ' ' + cls : ''}">${h}</span>`, _chips = [];
+    if (_opn && _rcOn && _wi.length) {
+      const ss = _wi.map(it => window._rcIdx.get(o.orderNo + '||' + (it.product || ''))), dn = ss.filter(x => x && x.done).length, ing = ss.filter(x => x && !x.done).length, none = ss.length - dn - ing;
+      _chips.push(dn === ss.length ? _chip('g', `🧪 製作 <b>${dn}／${ss.length} 款完成</b>`) : (dn + ing === 0 ? _chip('r', '🧪 製作 <b>還沒建 Run Card</b>') : _chip('w', `🧪 製作 <b>${dn}／${ss.length} 款完成${ing ? '・' + ing + ' 款進行中' : ''}${none ? '・' + none + ' 款未建' : ''}</b>`)));
+    }
+    { const a = lblAlert(o); if (a) _chips.push(_chip('r', `🏷 酒標 <b>${a.which}尚未製作</b>`)); }
+    if (_opn && _rcOn && _wi.length && qcCanUse() && window._qcIdx) { const ok = _wi.filter(it => { const x = qcStateOf(o, it); return x && (x.waived || x.verdict === '放行'); }).length; _chips.push(_chip(ok === _wi.length ? 'g' : '', `🔬 品管 <b>${ok}／${_wi.length}</b>`)); }
+    if (!(o.orderType === TYPE_NO_FINANCE || o.orderType === TYPE_CONSIGN_SETTLE || !_ordTot)) _chips.push(_chip(_left === 0 ? 'g' : (o.shipBatches > 0 ? 'w' : ''), `🚚 出貨 <b>${_hasAcc ? (o.shipBatches > 0 ? oiShipTxt(o.items) : '0／' + oiQtyTxt(o.items)) : (_shpTot + '／' + _ordTot + ' 瓶')}</b>`));
+    if (!_isNoFinanceType(o.orderType) && !isConsignOrder(o) && o.orderType !== TYPE_CONSIGN_SETTLE && (+o.balance || 0) > 0) _chips.push(_chip('r', `💰 未收 <b>${Number(o.balance).toLocaleString('en-US')}</b>`));
+    if (o.orderType === TYPE_OEM && !o.qsQuoteNo) _chips.push(_chip('r', '⚠ 未填報價單號'));
+    const _dTxt = (() => { const d = String(o.deliveryDate || '').slice(0, 10); if (!/^\d{4}-\d\d-\d\d$/.test(d)) return { d: o.deliveryDate || '—', c: '' };
+      const wk = '日一二三四五六'[new Date(d + 'T00:00:00').getDay()], n = Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(_localDate() + 'T00:00:00Z')) / 86400000);
+      return { d: ((_opn || d.slice(0, 4) === _localDate().slice(0, 4)) ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : d) + '（' + wk + '）', c: !_opn ? '' : n < 0 ? `<span style="color:var(--red);">逾期 ${-n} 天</span>` : n === 0 ? '<span style="color:var(--red);">今天出貨</span>' : `<span style="color:${n <= 7 ? 'var(--gold-dk)' : 'var(--ink3)'};">還有 ${n} 天</span>` }; })();
+    const _pill = (st, txt, click) => `<button class="btn btn-sm oc-pill ${st}" onclick="event.stopPropagation();${click}">${txt}</button>`;
+    const _rows = (o.items || []).map((it, i) => {
+      const acc = oiIsAcc(it), rc = (!acc && _rcOn && it.product) ? window._rcIdx.get(o.orderNo + '||' + (it.product || '')) : undefined;
+      const rcP = (acc || !_rcOn) ? '' : (!rc ? _pill('n', '未建 Run Card', `rcShowHistoryByNo('${o.orderNo}',${i})`) : rc.done ? _pill('g', '✔ 製作完成', `rcShowHistoryByNo('${o.orderNo}',${i})`) : _pill('y', '📋 製作中', `rcShowHistoryByNo('${o.orderNo}',${i})`));
+      const shp = (+it.shipped || 0) > 0 ? `<span class="oc-shp">已出 ${+it.shipped}</span>` : '';
+      return `<div class="oc-row"><div class="oc-rn"${acc ? ' style="color:var(--ink3);"' : ''}>${rcEsc(it.product || ('酒款' + (i + 1)))}<span class="oc-bt">${acc ? '（配件）' : it.bottleType ? '（' + rcEsc(it.bottleType) + '）' : ''}</span>${it.sample && it.sample.qty ? `<span class="oc-bt">〔🧪試飲${rcEsc(it.sample.bottleType || '')}×${it.sample.qty}〕</span>` : ''}</div><div class="oc-rq">${+it.qty || 0} ${oiUnit(it)}</div><div class="oc-rp">${shp}${rcP}${(!acc && _rcOn) ? qcBtnHtml(o, it, i, true) : ''}</div></div>`;
+    }).join('');
+    const _extraBtns = _rcOn ? (accBtnsFor(o) + tsBtnHtml(o)) : '';
+    const _nx = ordNextStep(o);
+    const _noQuoteTxt = o.qsQuoteNo ? ('報價單 ' + _escf(o.qsQuoteNo)) : (o.orderType === TYPE_OEM ? '' : (o.orderType === TYPE_NO_FINANCE ? '自家投產・無報價單' : o.orderType === TYPE_SAMPLE ? '樣品・無報價單' : isConsignOrder(o) ? '寄售・無報價單' : '無報價單'));
     return `<div class="oc${_ocOpen ? ' open' : ''}" onclick="showOrderDetail('${o.orderNo}')" style="cursor:pointer;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;background:${_isProdDone(o) ? '#e3f3e6' : 'var(--card)'};">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
       <div style="flex:1;min-width:0;">
-        <div class="oc-hd" style="font-weight:600;font-size:13px;">${clientLabel(o.client)}${ocKindTag(o)} <span class="oc-m2" style="color:var(--ink3);font-weight:400;font-size:11px;">${o.orderNo}</span> ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span>${lblBadge(o)}</div>
-        <div class="oc-who" style="font-size:11px;color:var(--ink3);margin-top:1px;">👤 PM ${o.pm ? `<b style="color:var(--ink2);">${rcEsc(o.pm)}</b>` : `<b style="color:var(--red);">未指派</b>`}${((curUser && curUser.role === 'admin') || isPM()) && ordOpen(o) ? ` <a href="javascript:void(0)" style="color:var(--gold-dk);" onclick="event.stopPropagation();orderPmAssign('${o.orderNo}')">${o.pm ? '改' : '指派'}</a>` : ''}${o.orderCreator ? `　✍ 建單 ${rcEsc(o.orderCreator)}` : ''}</div>
+        <div class="oc-hd" style="font-weight:600;font-size:13px;">${clientLabel(o.client)}${ocKindTag(o)} ${_isProdDone(o) ? `<span style="color:var(--green);font-weight:700;font-size:12px;">✅ ${PROD_DONE_LABEL}</span> ` : ''}<span style="font-weight:400;font-size:11px;${o.lot ? 'color:var(--gold-dk);' : 'color:var(--red);opacity:.7;'}">${o.lot ? ('Lot ' + o.lot) : '未填寫Lot數'}</span></div>
+        ${_chips.length ? `<div class="oc-chips">${_chips.join('')}</div>` : ''}
+        ${o.orderNote ? `<div class="oc-note">📝 ${_escf(o.orderNote)}</div>` : ''}
         <div class="oc-sum" onclick="event.stopPropagation();ocToggle(this,'${o.orderNo}')"><span class="oc-tg">${_ocOpen ? '▾' : '▸'}</span><span class="oc-st">${_sumTxt}</span>${ordNextStep(o) ? `<span class="oc-nx">→ ${ordNextStep(o)}</span>` : ''}</div>
         <div class="oc-more">
-        <div class="oc-items" style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${itemsTxt || '—'}</div>
-        ${shipLine}
-        ${o.qsQuoteNo
-            ? `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">報價單 ${_escf(o.qsQuoteNo)}</div>`
-            : (o.orderType === TYPE_OEM
-                ? `<div style="font-size:11px;margin-top:2px;color:var(--red);font-weight:600;">⚠ 未填報價單號</div>`
-                : `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">${o.orderType === TYPE_NO_FINANCE ? '自家投產・無報價單' : o.orderType === TYPE_SAMPLE ? '樣品・無報價單' : isConsignOrder(o) ? '寄售・無報價單' : '無報價單'}</div>`)}<!-- 2026-12-21：訂單與報價單號成對顯示；代工漏填標紅，自家投產標明本來就沒有 -->
-        ${o.orderNote ? `<div style="font-size:11px;margin-top:2px;color:var(--gold-dk);font-weight:600;">📝 客戶備註：${_escf(o.orderNote)}</div>` : ''}
+        <div class="oc-rows" onclick="event.stopPropagation()">${_rows || '<div class="oc-row">—</div>'}</div>
+        ${o.shipBatches > 0 ? shipLine : ''}
         ${isConsignOrder(o) ? `<div style="font-size:11px;margin-top:2px;color:var(--ink3);">🤝 寄售訂單・只看出貨量，金額結算見「經銷商寄售統計」${/^經銷商叫貨/.test(o.orderCreator || '') ? '　<b style="color:var(--gold-dk);">📥 經銷商主動叫貨</b>' : ''}</div>` : o.orderType === TYPE_CONSIGN_SETTLE ? `<div style="font-size:11px;margin-top:2px;color:var(--green);font-weight:600;">🤝 寄售月結認列 NT${(o.total || 0).toLocaleString()}${o.finalPaidDate ? '・入帳 ' + o.finalPaidDate : ''}</div>` : (!_isNoFinanceType(o.orderType) && o.depositPaidDate !== undefined) ? `<div style="font-size:11px;margin-top:2px;"><span style="color:${o.depositPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">訂金${o.depositPaidDate ? ' ✓已收' : ' 未收'}</span><span style="margin:0 6px;color:var(--border);">|</span><span style="color:${o.finalPaidDate ? 'var(--green)' : 'var(--yellow)'};font-weight:600;">尾款${o.finalPaidDate ? ' ✓已收' : ' 未收'}</span></div>` : ''}
         </div>
       </div>
       <div class="oc-r" style="text-align:right;flex:0 0 auto;">
-        <div style="font-size:12px;font-weight:600;">${o.deliveryDate || '—'}</div>
+        <div style="font-size:12px;font-weight:600;">${_dTxt.d}</div>
+        ${_dTxt.c ? `<div class="oc-cd">${_dTxt.c}</div>` : ''}
         <span class="badge ${ordStCls(o)}" style="font-size:9px;">${_isProdDone(o) ? PROD_DONE_LABEL : (o.status || '製作中')}</span>
       </div>
       </div>
-      ${rcBtns ? `<div class="oc-more oc-rc" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);" onclick="event.stopPropagation()">${rcBtns}</div>` : ''}
+      ${_extraBtns ? `<div class="oc-more oc-rc" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;" onclick="event.stopPropagation()">${_extraBtns}</div>` : ''}
+      <div class="oc-meta"><span class="oc-who">${o.orderNo}${_noQuoteTxt ? '・' + _noQuoteTxt : ''}・👤 PM ${o.pm ? `<b style="color:var(--ink2);">${rcEsc(o.pm)}</b>` : `<b style="color:var(--red);">未指派</b>`}${((curUser && curUser.role === 'admin') || isPM()) && ordOpen(o) ? ` <a href="javascript:void(0)" style="color:var(--gold-dk);" onclick="event.stopPropagation();orderPmAssign('${o.orderNo}')">${o.pm ? '改' : '指派'}</a>` : ''}${o.orderCreator ? `・✍ 建單 ${rcEsc(o.orderCreator)}` : ''}</span>${_nx ? `<span class="oc-nx2">下一步：${_nx}</span>` : ''}</div>
     </div>`;
   };
   // v3.14 樣品酒獨立集中區（主公指示）：樣品單抽離主列表、集中在最下緣深綠區塊＝一眼看出當月樣品出量與行銷材料成本
@@ -5680,11 +5722,12 @@ function ktRender() {
     return `<div class="card" style="margin-bottom:8px;padding:10px 12px;${t.urgency === '急' && !fin ? 'border-left:4px solid var(--red);' : ''}">
       <div style="display:flex;justify-content:space-between;gap:10px;cursor:pointer;" onclick="_ktOpen['${_escf(t.todo_id)}']=!_ktOpen['${_escf(t.todo_id)}'];ktRender()">
         <div style="min-width:0;"><div style="font-weight:700;font-size:14px;${fin ? 'text-decoration:line-through;color:var(--ink3);' : ''}">${t.urgency === '急' ? '<span class="badge bg-red" style="margin-right:4px;">急</span>' : ''}${_escf(t.title)}</div>
-          <div style="font-size:11.5px;color:var(--ink3);margin-top:2px;">${rel ? rel + '・' : ''}${_escf(t.creator)} 建${(t.replies || []).length ? `・💬 ${(t.replies || []).length}` : ''}</div></div>
+          <div style="font-size:11.5px;color:var(--ink3);margin-top:2px;">${rel ? rel + '・' : ''}${_escf(t.creator)} 建${(t.replies || []).length ? `・💬 ${(t.replies || []).length}` : ''}${(t.images || []).length ? `・🖼 ${(t.images || []).length}` : ''}</div></div>
         <div style="text-align:right;white-space:nowrap;"><span class="badge ${stCls[t.status] || 'bg-gray'}">${_escf(t.status)}</span>${di.txt && !fin ? `<div style="font-size:11.5px;margin-top:3px;${di.late >= 0 ? 'color:var(--red);font-weight:700;' : 'color:var(--ink2);'}">${di.txt}</div>` : ''}</div>
       </div>
       ${isOpen ? `<div style="margin-top:8px;">
         ${t.note ? `<div style="white-space:pre-wrap;font-size:13px;background:var(--gold-lt);border-radius:8px;padding:8px 10px;margin-bottom:6px;">${_escf(t.note)}</div>` : ''}
+        ${(t.images || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">${t.images.map(x => `<img data-ktimg="${_escf(x.id)}" alt="${_escf(x.name)}" title="${_escf(x.name)}・${_escf(x.createdBy || '')} ${_escf(String(x.createdAt || '').slice(5, 16))}" src="${_ktImgCache[x.id] || ''}" onclick="event.stopPropagation();if(this.src)ktImgZoom(this.src)" style="width:120px;height:120px;object-fit:cover;border:1px solid var(--border);border-radius:8px;background:var(--bg);cursor:zoom-in;">`).join('')}</div>` : ''}
         ${reps}
         <div style="display:flex;gap:6px;margin-top:6px;"><input class="inp" id="ktRep_${_escf(t.todo_id)}" placeholder="留言…" style="flex:1;margin:0;" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();ktReply('${_escf(t.todo_id)}',this.nextElementSibling)}"><button class="btn btn-primary btn-sm" onclick="ktReply('${_escf(t.todo_id)}',this)">送出</button></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${fin ? stBtn('待處理') : (t.status === '待處理' ? stBtn('進行中') : '') + stBtn('完成')}<button class="btn btn-ghost btn-sm" onclick="ktEdit('${_escf(t.todo_id)}')">✏️ 編輯</button><button class="btn btn-ghost btn-sm" style="color:var(--red);" onclick="event.stopPropagation();ktDelete('${_escf(t.todo_id)}',this)">🗑 刪除</button>
@@ -5694,7 +5737,18 @@ function ktRender() {
   };
   el.innerHTML = `<div class="ord-sec">⏳ 未完成<span>${open.length} 件</span></div>` + (open.length ? open.map(card).join('') : '<div style="text-align:center;color:var(--ink3);padding:12px;font-size:12px;">沒有未完成的待辦</div>')
     + `<div class="ord-sec" style="cursor:pointer;" onclick="_ktShowDone=!_ktShowDone;ktRender()">✅ 已完成／取消 ${_ktShowDone ? '▾' : '▸'}<span>${done.length} 件</span></div>` + (_ktShowDone ? done.slice(0, 50).map(card).join('') : '');
+  el.querySelectorAll('img[data-ktimg]').forEach(async im => { if (im.getAttribute('src')) return; const d = await ktImgSrc(im.dataset.ktimg); if (d && im.isConnected) im.src = d; });   // 展開的待辦才有圖，點開才讀
 }
+// v5.29 Kevin待辦貼圖：圖片內容點開才讀、讀過的留在記憶體；貼上／選檔的圖先縮到長邊 1600、JPEG
+const _ktImgCache = {};
+async function ktImgSrc(id) { if (_ktImgCache[id]) return _ktImgCache[id]; const r = await api({ action: 'ktImgGet', id }, true).catch(() => null); if (!r || !r.ok) return ''; return (_ktImgCache[id] = 'data:' + (r.mime || 'image/jpeg') + ';base64,' + r.data); }
+function ktImgShrink(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const img = new Image(); img.onerror = rej; img.onload = () => {
+    let out = ''; for (const [mx, q] of [[1600, 0.85], [1400, 0.75], [1200, 0.65], [1000, 0.55]]) { const k = Math.min(1, mx / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q).split(',')[1]; if (out.length <= 1200000) break; }
+    res(out); }; img.src = fr.result; }; fr.readAsDataURL(file); });
+}
+function ktImgZoom(src) { const m = makeModal(`<div style="text-align:right;margin-bottom:6px;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">✕ 關閉</button></div><img src="${src}" style="max-width:100%;display:block;margin:0 auto;border-radius:6px;">`); const b = m.querySelector('.modal-box'); if (b) b.style.maxWidth = 'min(96vw, 1100px)'; }
 async function ktSetStatus(id, st, btn) {
   const t = ((_kt && _kt.todos) || []).find(x => x.todo_id === id); if (!t) return;
   await lockRun(btn, async () => {
@@ -5734,9 +5788,24 @@ async function ktEdit(id) {
       <div class="fg" style="flex:2 1 220px"><label>關聯訂單（選填，可打字搜尋）</label><input class="inp" id="kt_ord" list="ktOrdDl" autocomplete="off" value="${_escf(curOrd)}" placeholder="打客戶名或單號"><datalist id="ktOrdDl">${ordOpts}</datalist></div>
       <div class="fg" style="flex:1 1 140px"><label>或關聯客戶（選填）</label><input class="inp" id="kt_cli" list="ktCliDl" autocomplete="off" value="${_escf(v.order_no ? '' : v.client)}"><datalist id="ktCliDl">${clients.map(c => `<option value="${_escf(c)}">`).join('')}</datalist></div>
     </div>
-    <div class="form-row"><div class="fg" style="flex:1 1 100%"><label>備註</label><textarea class="inp" id="kt_note" rows="3">${_escf(v.note)}</textarea></div></div>
+    <div class="form-row"><div class="fg" style="flex:1 1 100%"><label>備註<span style="font-weight:400;color:var(--ink3);">（可以直接 Ctrl+V 貼上截圖）</span></label><textarea class="inp" id="kt_note" rows="3" placeholder="文字照打；截圖在這個視窗裡按 Ctrl+V 就會貼成圖片">${_escf(v.note)}</textarea>
+      <div id="ktImgs" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;"></div>
+      <div style="margin-top:4px;"><label class="btn btn-ghost btn-sm" style="cursor:pointer;display:inline-block;">＋ 選圖片<input type="file" accept="image/*" multiple style="display:none;" id="ktImgPick"></label></div></div></div>
     <div id="ktErr" style="color:var(--red);font-size:12px;min-height:16px;"></div>
     <div class="fe" style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-bg').remove()">取消</button><button class="btn btn-primary btn-sm" id="ktSaveBtn">💾 儲存</button></div>`, { locked: true });
+  // v5.29（Molly 12/31）備註可以貼圖：old＝已存的（可按✕標記刪除），add＝這次貼上、還沒存的（存檔後才上傳）
+  const KI = { old: ((t && t.images) || []).map(x => ({ id: x.id, name: x.name, src: '', del: false })), add: [] };
+  const kiDraw = () => { const box = bg.querySelector('#ktImgs'); if (!box) return;
+    const cell = (src, del, onX, onV, tip) => `<div style="position:relative;width:86px;height:86px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg);${del ? 'opacity:.35;' : ''}">${src ? `<img src="${src}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in;" onclick="${onV}">` : '<div style="font-size:11px;color:var(--ink3);padding:30px 0;text-align:center;">讀取中…</div>'}<button type="button" title="${tip}" onclick="${onX}" style="position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;cursor:pointer;line-height:22px;padding:0;">${del ? '↩' : '✕'}</button></div>`;
+    box.innerHTML = KI.old.map((x, i) => cell(x.src, x.del, `window._ktKI.tog(${i})`, `ktImgZoom(this.src)`, x.del ? '復原' : '刪除這張')).join('') + KI.add.map((x, i) => cell('data:image/jpeg;base64,' + x.data, false, `window._ktKI.rm(${i})`, `ktImgZoom(this.src)`, '拿掉這張')).join(''); };
+  window._ktKI = { tog: i => { KI.old[i].del = !KI.old[i].del; kiDraw(); }, rm: i => { KI.add.splice(i, 1); kiDraw(); } };
+  const kiAddFiles = async files => { for (const f of files) { if (!f || !/^image\//.test(f.type)) continue; if (KI.old.filter(x => !x.del).length + KI.add.length >= 12) { toast('一件待辦最多 12 張圖'); break; }
+    try { KI.add.push({ data: await ktImgShrink(f), name: (f.name && f.name !== 'image.png') ? f.name : '貼上的圖片 ' + _localDate() + '.jpg' }); } catch (_e) { toast('這張圖讀不了'); } } kiDraw(); };
+  bg.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.items) || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); kiAddFiles(fs); } });
+  bg.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  bg.addEventListener('drop', e => { const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); kiAddFiles(fs); } });
+  bg.querySelector('#ktImgPick').onchange = function () { kiAddFiles([...this.files]); this.value = ''; };
+  kiDraw(); KI.old.forEach(async x => { const d = await ktImgSrc(x.id); if (d) { x.src = d; kiDraw(); } });
   bg.querySelector('#ktSaveBtn').onclick = () => lockRun(bg.querySelector('#ktSaveBtn'), async () => {
     const g = k => bg.querySelector('#kt_' + k), err = bg.querySelector('#ktErr');
     const title = g('title').value.trim(); if (!title) { err.textContent = '請填事項'; return; }
@@ -5748,6 +5817,10 @@ async function ktEdit(id) {
     }
     const r = await api({ action: 'ktSave', id: id || '', title, dueDate: g('due').value, status: g('st').value, urgency: g('urg').value, orderNo, orderLabel, client, note: g('note').value });
     if (!r || !r.ok) { err.textContent = '儲存失敗：' + ((r && r.error) || ''); return; }
+    const tid = r.id || id, bad = [];
+    for (const x of KI.old.filter(x => x.del)) { const d = await api({ action: 'ktImgDelete', id: x.id }); if (!d || !d.ok) bad.push('刪除「' + x.name + '」：' + ((d && d.error) || '')); else delete _ktImgCache[x.id]; }
+    for (const x of KI.add.slice()) { const u = await api({ action: 'ktImgAdd', todoId: tid, name: x.name, mime: 'image/jpeg', data: x.data }); if (!u || !u.ok) bad.push('上傳「' + x.name + '」：' + ((u && u.error) || '')); else KI.add.splice(KI.add.indexOf(x), 1); }
+    if (bad.length) { err.textContent = '文字已存，但圖片沒全部成功：' + bad.join('；') + '。可以再按一次儲存重試。'; id = tid; kiDraw(); await ktLoad(); return; }
     bg.remove(); toast(id ? '✅ 已更新' : '✅ 已新增待辦'); if (r.id) _ktOpen[r.id] = !!id && _ktOpen[r.id];
     await ktLoad(); ktTodayRefresh();
   });
