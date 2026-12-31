@@ -759,7 +759,7 @@ if (API !== 'https://lzbkbzrhwbnajoxkbcle.supabase.co/functions/v1/factory-api')
 }
 
 // APP 版本號：promote.sh 升版時自動以 sed 蓋上該次 tag（勿手改格式）
-const APP_VERSION='v5.25';
+const APP_VERSION='v5.26';
 /* v4.98 手機主畫面 App 不會自己拿新版（一直留著舊畫面，已修好的問題看起來像沒修）。
    開啟時、切回 App 時問一次線上版本：還沒登入就直接換新版；已登入就在下方提示，點了才換，不打斷正在填的資料。 */
 (function () {
@@ -10601,7 +10601,8 @@ async function payOpen(week) {
     // v5.25（後端 v85）流程：小李核對送審 → Molly 確認撥款 → 記支出。boss＝admin／財務；self＝本人
     boss: !!res.isBoss, self: !!res.isSelf, status: (sv && sv.status) || '', done: !!(sv && sv.status === '已確認'),
     locked: !!(sv && (sv.status === '已確認' || (sv.status === '已送審' && !res.isBoss))), fromPunch: !sv,
-    rows: sv ? (sv.rows || []).map(r => ({ date: r.date, company: r.company, in: r.in, out: r.out, restMin: +r.restMin || 0, trips: +r.trips || 0 })) : payFromPunch(res),
+    rows: sv ? (sv.rows || []).map(r => ({ date: r.date, company: r.company, in: r.in, out: r.out, restMin: +r.restMin || 0, trips: 0 })) : payFromPunch(res),
+    trips: sv ? (sv.rows || []).reduce((a, r) => a + (Math.floor(+r.trips) || 0), 0) : 0,   // v5.26 車資不跟日期：整週一個總趟數
     source: (sv && sv.source) || res.cfg.source || 'Molly零用金', payDate: (sv && sv.payDate) || res.end };
   let bg = document.getElementById('payModal');
   if (!bg) { bg = makeModal('<div id="payBox"></div>', { locked: true }); bg.id = 'payModal'; }
@@ -10609,13 +10610,15 @@ async function payOpen(week) {
 }
 function paySync() {   // 把畫面上填的收回 _pay.rows
   if (!_pay || _pay.locked) return;
-  _pay.rows = [...document.querySelectorAll('#payBox .pay-row')].map(el => ({ date: el.querySelector('.py-d').value, company: el.querySelector('.py-c').value, in: el.querySelector('.py-i').value, out: el.querySelector('.py-o').value, restMin: +el.querySelector('.py-r').value || 0, trips: +el.querySelector('.py-t').value || 0, auto: el.dataset.auto === '1' }));
+  _pay.rows = [...document.querySelectorAll('#payBox .pay-row')].map(el => ({ date: el.querySelector('.py-d').value, company: el.querySelector('.py-c').value, in: el.querySelector('.py-i').value, out: el.querySelector('.py-o').value, restMin: +el.querySelector('.py-r').value || 0, trips: 0, auto: el.dataset.auto === '1' }));
+  const te = document.getElementById('payTrips'); if (te) _pay.trips = Math.max(0, Math.floor(+te.value) || 0);
   const s = document.getElementById('paySrc'), d = document.getElementById('payDate'); if (s) _pay.source = s.value; if (d && d.value) _pay.payDate = d.value;
 }
 function payTotals() {
   const cfg = _pay.cfg, t = {}; Object.keys(cfg.rates).forEach(c => { t[c] = { hours: 0, trips: 0, rate: +cfg.rates[c] }; });
   let bad = 0;
-  _pay.rows.forEach(r => { if (!r.in && !r.out) return; const c = payRowCalc(r, cfg); if (!c) { bad++; return; } t[r.company].hours += c.hours; t[r.company].trips += c.trips; });
+  _pay.rows.forEach(r => { if (!r.in && !r.out) return; const c = payRowCalc(r, cfg); if (!c) { bad++; return; } t[r.company].hours += c.hours; });
+  if (t['南坡萬']) t['南坡萬'].trips = Math.max(0, Math.floor(+_pay.trips) || 0);
   let grand = 0; Object.keys(t).forEach(c => { t[c].wage = Math.round(t[c].hours * t[c].rate); t[c].tripAmt = t[c].trips * (+cfg.trip || 0); t[c].total = t[c].wage + t[c].tripAmt; grand += t[c].total; });
   return { t, grand, bad };
 }
@@ -10633,11 +10636,10 @@ function payRender() {
         <div class="fg" style="flex:1 1 118px;margin:0;"><label>上班</label><input class="inp py-i" type="time" step="60" style="margin:0;" value="${_escf(r.in)}" ${dis} onchange="payTime(this)"></div>
         <div class="fg" style="flex:1 1 118px;margin:0;"><label>下班</label><input class="inp py-o" type="time" step="60" style="margin:0;" value="${_escf(r.out)}" ${dis} onchange="payTime(this)"></div>
         <div class="fg" style="flex:1 1 92px;margin:0;"><label>中午休息</label><select class="inp py-r" style="margin:0;" ${dis} onchange="this.closest('.pay-row').dataset.auto='0';payEdit()">${PAY_REST.map(([v, lb]) => `<option value="${v}"${v === (+r.restMin || 0) ? ' selected' : ''}>${lb}</option>`).join('')}</select></div>
-        <div class="fg" style="flex:0 1 76px;margin:0;${r.company === '南坡萬' ? '' : 'visibility:hidden;'}"><label>車資(趟)</label><input class="inp py-t" type="number" min="0" step="1" inputmode="numeric" style="margin:0;" value="${+r.trips || 0}" ${dis} onchange="payEdit()"></div>
         ${L ? '' : `<button class="btn btn-ghost btn-sm" style="padding:6px 9px;" title="刪掉這一列" onclick="payDel(${i})">✕</button>`}
       </div>
       ${(() => { const ps = (P.punchSegs || []).filter(g => g.date === r.date); const t = ps.map(g => (g.in || '缺上班卡') + '–' + (g.out || '缺下班卡') + (ps.length > 1 || g.company !== r.company ? '（' + g.company + '）' : '')).join('、'); const same = ps.some(g => g.in === r.in && g.out === r.out); return `<div style="font-size:11px;margin-top:4px;color:${ps.length && !same ? '#b9770e' : 'var(--ink3)'};">打卡紀錄：${ps.length ? _escf(t) + (same ? '' : '（跟上面填的不一樣）') : '這天沒有打卡（手動加的）'}</div>`; })()}
-      <div style="font-size:12px;margin-top:5px;color:${miss ? '#c0392b' : 'var(--ink3)'};">${miss ? (!r.in ? '⚠ 缺上班時間（沒打上班卡？請補填）' : !r.out ? '⚠ 缺下班時間（沒打下班卡？請補填）' : '⚠ 下班要晚於上班（扣掉休息後要大於 0）') : c ? `實際 ${payHM(c.raw)} → 算 <b style="color:var(--ink);">${c.hours} 小時</b>×${cfg.rates[r.company]}${c.trips ? '＋車資 ' + c.trips + ' 趟' : ''}＝<b style="color:var(--gold-dk);">NT$${expW(c.amount)}</b>` : '（還沒填時間）'}</div>
+      <div style="font-size:12px;margin-top:5px;color:${miss ? '#c0392b' : 'var(--ink3)'};">${miss ? (!r.in ? '⚠ 缺上班時間（沒打上班卡？請補填）' : !r.out ? '⚠ 缺下班時間（沒打下班卡？請補填）' : '⚠ 下班要晚於上班（扣掉休息後要大於 0）') : c ? `實際 ${payHM(c.raw)} → 算 <b style="color:var(--ink);">${c.hours} 小時</b>×${cfg.rates[r.company]}＝<b style="color:var(--gold-dk);">NT$${expW(c.amount)}</b>` : '（還沒填時間）'}</div>
     </div>`; }).join('') || `<div style="font-size:13px;color:var(--ink3);padding:10px 0;">這一週沒有${_escf(P.user)}的打卡紀錄。要手動記請按「＋ 加一列」。</div>`;
   const T = payTotals();
   const sumHtml = Object.keys(T.t).map(c => { const x = T.t[c]; return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;padding:3px 0;"><span>${c}：${x.hours} 小時×${x.rate}＝${expW(x.wage)}${x.trips ? `＋車資補助 ${x.trips} 趟×${cfg.trip}＝${expW(x.tripAmt)}` : ''} ${P.boss ? `<span style="color:var(--ink3);font-size:11px;">→ 記「${_escf(P.cats[c] || '')}」</span>` : ''}</span><b>NT$${expW(x.total)}</b></div>`; }).join('');
@@ -10657,6 +10659,7 @@ function payRender() {
     ${rowsHtml}
     ${L ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button class="btn btn-ghost btn-sm" onclick="payAddRow()">＋ 加一列</button><button class="btn btn-ghost btn-sm" onclick="payReload()" title="用打卡紀錄重新帶入，會蓋掉這一週手動改過的內容">↻ 重新帶入打卡</button></div>`}
     <div style="border-top:1px solid var(--border);padding-top:8px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:2px 0 8px;"><label for="payTrips" style="font-weight:600;margin:0;">本週車資補助</label><input class="inp" id="payTrips" type="number" min="0" step="1" inputmode="numeric" style="margin:0;width:84px;font-size:16px;" value="${Math.floor(+P.trips) || 0}" ${dis} onchange="payEdit()"><span>趟</span><span style="color:var(--ink3);font-size:12px;">× ${cfg.trip} 元（南坡萬，填整週總趟數就好）</span></div>
       ${sumHtml}
       <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;padding-top:5px;border-top:1px dashed var(--border);margin-top:4px;"><span>本週應付合計</span><span style="color:var(--gold-dk);">NT$${expW(T.grand)}</span></div>
     </div>
@@ -10690,7 +10693,10 @@ async function paySave(btn, confirmIt) {
   if (submitIt && !await askConfirm({ title: '確認這一週的工時並送審？', danger: false, rows: [['週別', payMD(_pay.week) + '–' + payMD(_pay.end)]].concat(Object.keys(T.t).filter(c => T.t[c].total > 0).map(c => [c, T.t[c].hours + ' 小時' + (T.t[c].trips ? '＋車資 ' + T.t[c].trips + ' 趟' : '') + '＝NT$' + expW(T.t[c].total)]), [['合計', 'NT$' + expW(T.grand)]]), note: '送審後就不能再改，要改得請管理者退回。', ok: '確認送審' })) return;
   if (confirmIt && !await askConfirm({ title: '確認撥款並記入支出？', danger: false, rows: [['週別', payMD(_pay.week) + '–' + payMD(_pay.end)]].concat(Object.keys(T.t).filter(c => T.t[c].total > 0).map(c => [c + '（記「' + (_pay.cats[c] || '') + '」）', 'NT$' + expW(T.t[c].total)]), [['合計', 'NT$' + expW(T.grand)], ['付款出處', _pay.source], ['入帳日期', _pay.payDate]]), ok: '確認入帳' })) return;
   btn.disabled = true; const t = btn.textContent; btn.innerHTML = '<span class="btn-spin"></span>處理中…';
-  const body = { action: 'payWeekSave', week: _pay.week, rows: JSON.stringify(_pay.rows), source: _pay.source, payDate: _pay.payDate, confirm: confirmIt ? '1' : '', submit: submitIt ? '1' : '' };
+  // 總趟數掛在第一筆有工時的南坡萬列上送出（後端照列加總，金額與支出說明都一樣）
+  const sendRows = _pay.rows.map(r => Object.assign({}, r, { trips: 0 })), tripRow = sendRows.find(r => r.company === '南坡萬' && payRowCalc(r, _pay.cfg));
+  if (_pay.trips > 0) { if (!tripRow) { if (err) err.textContent = '有填車資趟數，但這一週沒有南坡萬的工時，請確認。'; btn.disabled = false; btn.textContent = t; return; } tripRow.trips = _pay.trips; }
+  const body = { action: 'payWeekSave', week: _pay.week, rows: JSON.stringify(sendRows), source: _pay.source, payDate: _pay.payDate, confirm: confirmIt ? '1' : '', submit: submitIt ? '1' : '' };
   let res = await api(body);
   if (!res.ok && res.code === 'NOT_SUBMITTED') {   // 小李還沒送審：管理者可以選擇直接入帳（例如他請假沒辦法按）
     btn.disabled = false; btn.textContent = t;
